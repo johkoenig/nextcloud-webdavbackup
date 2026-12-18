@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: CI
+
+# Single quality gate: runs on every pull request and every push to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: php lint and info.xml check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions pinned to full commit SHA (version in comment).
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af685 # v6.0.1
+        with:
+          persist-credentials: false
+      # ubuntu-latest ships PHP; pin setup-php to a SHA when the composer chain lands.
+      - name: PHP lint
+        run: |
+          set -eu
+          find appinfo lib -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: info.xml well-formed
+        run: php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
+      # Next steps with the first real code (blocking, same job): composer install,
+      # Psalm with OCP stubs, PHPUnit (sqlite), composer audit, CodeQL.
+
+  repo-contract:
+    name: repository contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af685 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Check required files
+        run: |
+          set -eu
+          status=0
+          for f in LICENSE CONTRIBUTING.md AGENTS.md SECURITY.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml; do
+            [ -e "$f" ] || { echo "missing required file: $f"; status=1; }
+          done
+          exit "$status"
+      - name: Check SPDX headers
+        run: |
+          set -eu
+          status=0
+          git ls-files '*.md' '*.yaml' '*.yml' '*.toml' > spdx-files.txt
+          while IFS= read -r f; do
+            head -n 10 "$f" | grep -q 'SPDX-License-Identifier:' || { echo "missing SPDX header: $f"; status=1; }
+          done < spdx-files.txt
+          rm -f spdx-files.txt
+          exit "$status"
