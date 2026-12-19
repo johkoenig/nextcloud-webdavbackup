@@ -1,11 +1,16 @@
 # SPDX-FileCopyrightText: 2026 Johannes König
 # SPDX-License-Identifier: AGPL-3.0-only
+# AI: Mistral 5 Flash
 name: Lockfile bootstrap
 
 on:
   push:
     branches: [jk/3-lockfile-bootstrap]
   workflow_dispatch:
+
+concurrency:
+  group: lockfile-bootstrap
+  cancel-in-progress: true
 
 permissions:
   contents: write
