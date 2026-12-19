@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Johannes König
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Lockfile bootstrap
+
+on:
+  push:
+    branches: [jk/3-lockfile-bootstrap]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af685 # v6.0.1
+        with:
+          persist-credentials: true
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.3'
+          extensions: ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pdo_sqlite, simplexml, sqlite, tokenizer, xml, xmlreader, xmlwriter, zip, zlib
+          coverage: xdebug
+          tools: composer: 2.11.4
+      - name: Generate and commit composer.lock
+        run: |
+          set -eu
+          composer update --no-interaction --prefer-dist
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f composer.lock
+          if git diff --cached --quiet; then
+            echo 'Lockfile is unchanged'
+            exit 0
+          fi
+          git commit -m 'chore(deps): generate composer lockfile' -m 'AI: Mistral 5 Flash'
+          git push

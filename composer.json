@@ -1,12 +1,13 @@
 {
   "name": "johkoenig/webdavbackup",
   "description": "Nextcloud app that exposes a whole instance as a read-only WebDAV tree for pull backups",
-  "license": "AGPL-3.0-or-later",
+  "license": "AGPL-3.0-only",
   "type": "project",
   "require": {
     "php": ">=8.3.0"
   },
   "require-dev": {
+    "nextcloud/ocp": "dev-stable34",
     "phpunit/phpunit": "^11.5",
     "vimeo/psalm": "^7.40"
   },
@@ -15,9 +16,21 @@
       "OCA\\WebdavBackup\\": "lib/"
     }
   },
+  "autoload-dev": {
+    "psr-4": {
+      "OCA\\WebdavBackup\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "lint": "find appinfo lib tests -name '*.php' -print0 | xargs -0 -n1 php -l",
+    "psalm": "psalm --no-cache --threads=2",
+    "test": "phpunit --configuration phpunit.xml",
+    "test:coverage": "phpunit --configuration phpunit.xml --coverage-clover build/coverage/clover.xml --coverage-text"
+  },
   "config": {
     "platform": {
       "php": "8.3.0"
-    }
+    },
+    "sort-packages": true
   }
 }
