@@ -6,6 +6,8 @@ name: Lockfile bootstrap
 on:
   push:
     branches: [jk/3-lockfile-bootstrap]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -28,11 +30,11 @@ jobs:
           php-version: '8.3'
           extensions: ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pdo_sqlite, simplexml, sqlite, tokenizer, xml, xmlreader, xmlwriter, zip, zlib
           coverage: xdebug
-          tools: composer: 2.11.4
+          tools: composer:2.11.4
       - name: Generate and commit composer.lock
         run: |
           set -eu
-          composer update --no-interaction --prefer-dist
+          composer update --no-interaction --prefer-dist --no-progress --verbose
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -f composer.lock
@@ -41,4 +43,4 @@ jobs:
             exit 0
           fi
           git commit -m 'chore(deps): generate composer lockfile' -m 'AI: Mistral 5 Flash'
-          git push
+          git push origin HEAD:jk/3-lockfile-bootstrap
