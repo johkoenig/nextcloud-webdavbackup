@@ -1,0 +1,126 @@
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Full Cycle
+
+# Integration test running in parallel to the CI quality gate (#15): one matrix
+# leg per supported Nextcloud major, each on its own runner. Full cycle per leg:
+# instance up -> synthetic data -> app install -> backup account -> WebDAV checks.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: full-cycle-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  full-cycle:
+    name: full cycle NC ${{ matrix.nc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nc: '34'
+            file: docker-compose.yml
+            port: 8080
+          - nc: '35'
+            file: docker-compose.nc35.yml
+            port: 8081
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start Nextcloud ${{ matrix.nc }}
+        working-directory: build/test-instance
+        run: docker compose -p "nc${{ matrix.nc }}" -f "${{ matrix.file }}" up -d
+
+      - name: Wait for install and create synthetic data
+        working-directory: build/test-instance
+        run: ./setup.sh "nc${{ matrix.nc }}" "${{ matrix.file }}"
+
+      - name: Install app from checkout
+        run: |
+          set -eu
+          C="nc${{ matrix.nc }}-nextcloud-1"
+          docker exec -u root "$C" mkdir -p /var/www/html/apps/webdavbackup
+          docker cp appinfo "$C:/var/www/html/apps/webdavbackup/"
+          docker cp lib "$C:/var/www/html/apps/webdavbackup/"
+          docker exec -u root "$C" chown -R www-data:www-data /var/www/html/apps/webdavbackup
+          docker exec -u www-data "$C" php occ app:enable webdavbackup
+
+      - name: Configure spike backup account
+        run: |
+          set -eu
+          C="nc${{ matrix.nc }}-nextcloud-1"
+          HASH=$(docker exec -u www-data "$C" php -r 'echo "1|" . password_hash("spike-test-password", PASSWORD_BCRYPT);')
+          docker exec -u www-data "$C" php occ config:app:set webdavbackup basic_auth_handle --value="spike-handle"
+          docker exec -u www-data "$C" php occ config:app:set webdavbackup basic_auth_password_hash --value="$HASH"
+          docker exec -u www-data "$C" php occ config:app:set webdavbackup exposed_home_users --value='["testuser1","testuser2"]'
+
+      - name: WebDAV full-cycle checks
+        run: |
+          set -eu
+          BASE="http://localhost:${{ matrix.port }}/index.php/apps/webdavbackup/dav"
+          AUTH="spike-handle:spike-test-password"
+
+          # Diagnostics: status of the URL variants, printed on every run.
+          echo "probe pretty root: $(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "http://localhost:${{ matrix.port }}/apps/webdavbackup/dav/")"
+          echo "probe index root: $(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$BASE/")"
+          echo "probe index no-slash: $(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$BASE")"
+
+          code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$BASE/")
+          [ "$code" = "401" ] || { echo "expected 401 without credentials, got $code"; exit 1; }
+
+          code=$(curl -s --max-time 15 -u "$AUTH" -X PROPFIND -H 'Depth: 1' -H 'Content-Type: application/xml; charset=utf-8' --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' -o /tmp/propfind.xml -w '%{http_code}' "$BASE/")
+          [ "$code" = "207" ] || { echo "expected 207 on PROPFIND, got $code"; exit 1; }
+          grep -q 'testuser1' /tmp/propfind.xml
+          grep -q 'testuser2' /tmp/propfind.xml
+
+          curl -sf --max-time 15 -u "$AUTH" "$BASE/testuser1/documents/readme.txt" | grep -q 'synthetic document 1'
+
+          code=$(curl -s --max-time 15 -u "$AUTH" -X PUT --data-binary 'x' -o /dev/null -w '%{http_code}' "$BASE/testuser1/new.txt")
+          [ "$code" = "403" ] || { echo "expected 403 on PUT, got $code"; exit 1; }
+
+          code=$(curl -s --max-time 15 -u "$AUTH" -X DELETE -o /dev/null -w '%{http_code}' "$BASE/testuser1/documents/readme.txt")
+          [ "$code" = "403" ] || { echo "expected 403 on DELETE, got $code"; exit 1; }
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          C="nc${{ matrix.nc }}-nextcloud-1"
+          echo "=== nextcloud.log tail ==="
+          docker exec "$C" tail -n 80 /var/www/html/data/nextcloud.log 2>&1 || true
+          echo "=== app:list ==="
+          docker exec -u www-data "$C" php occ app:list 2>&1 | grep -iE "webdavbackup" || true
+          echo "=== class loadability ==="
+          docker exec -u www-data "$C" php -r 'require "/var/www/html/lib/base.php"; var_dump(class_exists("OCA\\WebdavBackup\\AppInfo\\Application")); var_dump(class_exists("OCA\\WebdavBackup\\Controller\\DavController"));' 2>&1 || true
+          echo "=== route dump ==="
+          docker exec -u www-data "$C" php -r 'require "/var/www/html/lib/base.php"; $am = \OC::$server->get(\OCP\App\IAppManager::class); $am->loadApps(); $router = \OC::$server->get(\OCP\Route\IRouter::class); echo "routingFiles: "; var_dump(array_keys($router->getRoutingFiles())); $router->loadRoutes(); $all = $router->getRouteCollection()->all(); echo "total routes: ", count($all), "\n"; foreach ($all as $name => $route) { if (str_contains($name, "webdav") || str_contains($route->getPath(), "webdavbackup")) { echo $name, " => ", $route->getPath(), " [", implode(",", $route->getMethods()), "]\n"; } } echo "match: "; try { var_dump($router->findMatchingRoute("/apps/webdavbackup/dav")); } catch (\Throwable $e) { echo get_class($e), ": ", $e->getMessage(), "\n"; }' 2>&1 || true
+          echo "=== auth chain ==="
+          docker exec -u www-data "$C" php -r 'require "/var/www/html/lib/base.php"; $config = \OC::$server->get(\OCP\IAppConfig::class); $handle = $config->getValueString("webdavbackup", "basic_auth_handle"); $hash = $config->getValueString("webdavbackup", "basic_auth_password_hash"); echo "handle: [", $handle, "]\n"; echo "hash: [", $hash, "]\n"; $hasher = \OC::$server->get(\OCP\Security\IHasher::class); echo "hasher verify: "; var_dump($hasher->verify("spike-test-password", $hash)); $parser = \OC::$server->get(\OCA\WebdavBackup\Auth\BasicAuthParser::class); $creds = $parser->parse("Basic " . base64_encode("spike-handle:spike-test-password")); echo "creds: "; var_dump($creds); $auth = \OC::$server->get(\OCA\WebdavBackup\Auth\BackupAccountAuth::class); echo "auth verify: "; var_dump($creds === null ? null : $auth->verify($creds));' 2>&1 || true
+          echo "=== nc dav auth control ==="
+          echo "remote.php/dav with admin:admin -> $(curl -s --max-time 10 -u admin:admin -X PROPFIND -H 'Depth: 0' -o /dev/null -w '%{http_code}' "http://localhost:${{ matrix.port }}/remote.php/dav/")"
+          echo "=== auth header probes ==="
+          BASE="http://localhost:${{ matrix.port }}/index.php/apps/webdavbackup/dav"
+          AUTH="spike-handle:spike-test-password"
+          echo "auth + X-Nextcloud-Federation -> $(curl -s --max-time 10 -u "$AUTH" -H 'X-Nextcloud-Federation: 1' -o /dev/null -w '%{http_code}' "$BASE/")"
+          echo "auth plain response headers:"
+          curl -s --max-time 10 -u "$AUTH" -D - -o /dev/null "$BASE/" 2>&1 | grep -iE "^HTTP/|^WWW-Authenticate" || true
+          echo "=== status codes ==="
+          for u in "/status.php" "/remote.php/dav" "/index.php/apps/dashboard/" "/index.php/apps/files/" "/index.php/apps/webdavbackup/dav" "/apps/webdavbackup/dav/"; do
+            echo "$u -> $(curl -s --max-time 10 -o /dev/null -w '%{http_code}' "http://localhost:${{ matrix.port }}$u")"
+          done
+          echo "=== response headers (index no-slash) ==="
+          curl -s --max-time 10 -D - -o /dev/null "http://localhost:${{ matrix.port }}/index.php/apps/webdavbackup/dav" 2>&1 | head -20 || true
+
+      - name: Tear down
+        if: always()
+        working-directory: build/test-instance
+        run: docker compose -p "nc${{ matrix.nc }}" -f "${{ matrix.file }}" down -v
