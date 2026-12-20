@@ -16,4 +16,9 @@
             <directory name="vendor" />
         </ignoreFiles>
     </projectFiles>
+    <stubs>
+        <!-- Server-internal classes that public OCP interfaces reference but
+             the nextcloud/ocp stub package does not ship (see the file). -->
+        <file name="tests/stubs/OCHooksEmitter.php" />
+    </stubs>
 </psalm>
