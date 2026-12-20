@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\WebdavBackup\Tests\Unit\Dav;
+
+use OCA\WebdavBackup\Dav\DavResponseEmitter;
+use PHPUnit\Framework\TestCase;
+use Sabre\HTTP\Response as SabreResponse;
+
+final class DavResponseEmitterTest extends TestCase {
+    private DavResponseEmitter $emitter;
+
+    protected function setUp(): void {
+        $this->emitter = new DavResponseEmitter();
+    }
+
+    public function testHeaderLinesWithSingleValueHeaders(): void {
+        $response = new SabreResponse(200);
+        $response->setHeader('Content-Type', 'text/plain');
+        $response->setHeader('X-Custom', 'value');
+
+        $lines = $this->emitter->headerLines($response);
+
+        self::assertContains('Content-Type: text/plain', $lines);
+        self::assertContains('X-Custom: value', $lines);
+    }
+
+    public function testHeaderLinesWithMultiValueHeader(): void {
+        $response = new SabreResponse(200);
+        $response->setHeader('X-Multi', ['one', 'two']);
+
+        $lines = $this->emitter->headerLines($response);
+
+        self::assertContains('X-Multi: one', $lines);
+        self::assertContains('X-Multi: two', $lines);
+    }
+
+    public function testHeaderLinesWithNoHeaders(): void {
+        $response = new SabreResponse(204);
+
+        self::assertSame([], $this->emitter->headerLines($response));
+    }
+
+    public function testEmitSetsStatusCode(): void {
+        $response = new SabreResponse(207);
+        $response->setBody('body');
+
+        ob_start();
+        $this->emitter->emit($response);
+        ob_end_clean();
+
+        self::assertSame(207, http_response_code());
+    }
+
+    public function testEmitOutputsStringBody(): void {
+        $response = new SabreResponse(200);
+        $response->setBody('hello world');
+
+        ob_start();
+        $this->emitter->emit($response);
+        $output = ob_get_clean();
+
+        self::assertSame('hello world', $output);
+    }
+
+    public function testEmitOutputsStreamBody(): void {
+        $stream = fopen('php://memory', 'r+');
+        self::assertIsResource($stream);
+        fwrite($stream, 'streamed content');
+        rewind($stream);
+
+        $response = new SabreResponse(200);
+        $response->setBody($stream);
+
+        ob_start();
+        $this->emitter->emit($response);
+        $output = ob_get_clean();
+
+        self::assertSame('streamed content', $output);
+        fclose($stream);
+    }
+
+    public function testEmitWithEmptyBody(): void {
+        $response = new SabreResponse(204);
+
+        ob_start();
+        $this->emitter->emit($response);
+        $output = ob_get_clean();
+
+        self::assertSame('', $output);
+        self::assertSame(204, http_response_code());
+    }
+}
