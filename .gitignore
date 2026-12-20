@@ -1,9 +1,11 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 /vendor/
 /composer.phar
-/composer.lock
 *.log
 .DS_Store
 .idea/
 .vscode/
 /node_modules/
+/build/coverage/
+/build/.phpunit.cache/
