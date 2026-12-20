@@ -70,7 +70,7 @@ jobs:
         run: |
           set -eu
           status=0
-          for f in LICENSE CONTRIBUTING.md AGENTS.md SECURITY.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml; do
+          for f in LICENSE AUTHORS.md CONTRIBUTING.md AGENTS.md SECURITY.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml; do
             [ -e "$f" ] || { echo "missing required file: $f"; status=1; }
           done
           exit "$status"

@@ -48,3 +48,7 @@ occ config:app:set webdavbackup exposed_home_users --value='["<user-one>", "<use
 
 The password hash must be produced with the server's `OCP\Security\IHasher`; only the hash is stored, never the password. Deleted or disabled users are skipped
 (fail closed). This spike configuration is replaced by the M1 account model with token-like handles.
+
+## Authors
+
+See [AUTHORS.md](AUTHORS.md) for contributors and copyright attribution.
