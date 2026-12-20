@@ -1,7 +1,13 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
+
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 
 # Changelog
 
 All notable changes to this project are documented in this file. Versions follow SemVer; release tags are `vX.Y.Z` on `main`.
 
 ## [Unreleased]
+
+### Added
+
+- Blocking CI quality gates per Engineering Guidelines v1.0.0 ([#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3))

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Creates synthetic test data on the local test instance. Synthetic data only.
 set -euo pipefail
 cd "$(dirname "$0")"
