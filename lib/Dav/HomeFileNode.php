@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\WebdavBackup\Dav;
+
+use OCP\Files\File;
+use Sabre\DAV;
+
+/**
+ * Read-only Sabre file node backed by a Nextcloud file node.
+ *
+ * Write access is refused by the Sabre base classes (put, delete and
+ * setName throw Forbidden); only read methods are implemented here.
+ *
+ * @psalm-api Instantiated by the DAV tree, not by the DI container.
+ */
+final class HomeFileNode extends DAV\File {
+    public function __construct(private readonly File $file) {
+    }
+
+    #[\Override]
+    public function getName(): string {
+        return $this->file->getName();
+    }
+
+    #[\Override]
+    public function get() {
+        return $this->file->fopen('r');
+    }
+
+    #[\Override]
+    public function getSize(): int {
+        return (int)$this->file->getSize();
+    }
+
+    #[\Override]
+    public function getETag(): ?string {
+        return $this->file->getEtag();
+    }
+
+    #[\Override]
+    public function getContentType(): ?string {
+        return $this->file->getMimeType();
+    }
+
+    #[\Override]
+    public function getLastModified(): int {
+        return $this->file->getMTime();
+    }
+}
