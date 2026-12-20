@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# markdownlint-cli2 configuration (EG-MKD-02): lint all Markdown except
+# third-party vendor files and GitHub templates (YAML frontmatter, no H1
+# by design).
+globs:
+  - "**/*.md"
+ignores:
+  - "vendor/**"
+  - ".github/**"

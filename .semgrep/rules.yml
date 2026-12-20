@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Local Semgrep ruleset for the blocking PHP SAST gate (EG-SEC-04, EG-SEC-05).
+# Kept in the repository so the gate is reproducible without registry access
+# or secrets; the Semgrep CLI version is pinned in .github/workflows/ci.yml.
+rules:
+  - id: php-no-eval
+    languages: [php]
+    severity: ERROR
+    message: eval() executes arbitrary code; never pass input to eval.
+    pattern: eval($X)
+
+  - id: php-no-unserialize
+    languages: [php]
+    severity: ERROR
+    message: unserialize() on untrusted input enables object injection; prefer JSON.
+    pattern: unserialize(...)
+
+  - id: php-no-extract
+    languages: [php]
+    severity: ERROR
+    message: extract() overwrites variables from an input array.
+    pattern: extract(...)
+
+  - id: php-no-weak-hash
+    languages: [php]
+    severity: ERROR
+    message: MD5 and SHA-1 are broken for security purposes; use password_hash() or hash('sha256', ...).
+    patterns:
+      - pattern-either:
+          - pattern: md5(...)
+          - pattern: sha1(...)
+
+  - id: php-no-weak-random
+    languages: [php]
+    severity: ERROR
+    message: rand() and mt_rand() are not cryptographically secure; use random_int() or random_bytes().
+    patterns:
+      - pattern-either:
+          - pattern: rand(...)
+          - pattern: mt_rand(...)
+
+  - id: php-no-shell-exec
+    languages: [php]
+    severity: ERROR
+    message: shell execution must not receive interpolated input; use escapeshellarg() or avoid the shell.
+    patterns:
+      - pattern-either:
+          - pattern: shell_exec(...)
+          - pattern: exec(...)
+          - pattern: system(...)
+          - pattern: passthru(...)
+          - pattern: proc_open(...)
+          - pattern: popen(...)
