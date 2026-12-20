@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\WebdavBackup\Dav;
+
+use Sabre\HTTP\Response as SabreResponse;
+
+/**
+ * Emits a Sabre HTTP response through PHP's header and output functions.
+ *
+ * The DAV entry point runs outside the Nextcloud app framework, so there is
+ * no framework response object to return. This emitter writes the status
+ * line, headers and body directly.
+ *
+ * Header line construction is a pure function (headerLines) so it stays
+ * unit-testable; emit() is the thin side-effecting shell around it.
+ *
+ * @psalm-api Instantiated by the DAV entry point and its tests.
+ */
+final class DavResponseEmitter {
+    public function emit(SabreResponse $response): void {
+        http_response_code($response->getStatus());
+        foreach ($this->headerLines($response) as $line) {
+            header($line);
+        }
+        $body = $response->getBody();
+        if (is_resource($body)) {
+            fpassthru($body);
+            return;
+        }
+        if (is_string($body)) {
+            echo $body;
+        }
+    }
+
+    /**
+     * Builds the raw header lines ("Name: value") from the Sabre response.
+     *
+     * @return list<string>
+     */
+    public function headerLines(SabreResponse $response): array {
+        $lines = [];
+        /** @var array<array-key, string|array<array-key, string>> $headers */
+        $headers = $response->getHeaders();
+        foreach ($headers as $name => $value) {
+            foreach (is_array($value) ? $value : [$value] as $single) {
+                $lines[] = (string)$name . ': ' . $single;
+            }
+        }
+        return $lines;
+    }
+}

@@ -7,79 +7,42 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\WebdavBackup\Tests\Unit\Controller;
+namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
 use OCA\WebdavBackup\Auth\BasicAuthParser;
 use OCA\WebdavBackup\Auth\BackupAccountAuth;
-use OCA\WebdavBackup\Controller\DavController;
 use OCA\WebdavBackup\Dav\BackupRootCollection;
+use OCA\WebdavBackup\Dav\DavEndpoint;
 use OCA\WebdavBackup\Dav\DavInvoker;
-use OCA\WebdavBackup\Dav\DavResponse;
 use OCA\WebdavBackup\Dav\DavServerFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
-use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserManager;
-use OCP\IUserSession;
 use OCP\Security\IHasher;
 use PHPUnit\Framework\TestCase;
 
-final class DavControllerTest extends TestCase {
+final class DavEndpointTest extends TestCase {
+    private const BASE_URI = '/remote.php/webdavbackup/';
+
     private array $serverBackup;
 
     protected function setUp(): void {
         $this->serverBackup = $_SERVER;
         $_SERVER['REQUEST_METHOD'] = 'GET';
         $_SERVER['REQUEST_URI'] = '/';
-        unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']);
-
-        // OCP\AppFramework\Http\Response::getHeaders() resolves the current
-        // request and user session through the server container; provide a
-        // synthetic one.
-        $request = $this->createStub(IRequest::class);
-        $request->method('getId')->willReturn('test-request-id');
-        $userSession = $this->createStub(IUserSession::class);
-        $userSession->method('getUser')->willReturn(null);
-        \OC::$server = new class ($request, $userSession) {
-            public function __construct(
-                private readonly IRequest $request,
-                private readonly IUserSession $userSession,
-            ) {
-            }
-
-            public function get(string $service): mixed {
-                return match ($service) {
-                    IRequest::class => $this->request,
-                    IUserSession::class => $this->userSession,
-                    default => throw new \RuntimeException('Unexpected service requested: ' . $service),
-                };
-            }
-        };
     }
 
     protected function tearDown(): void {
         $_SERVER = $this->serverBackup;
-        \OC::$server = null;
     }
 
-    private function makeController(string $authorizationHeader, string $method = 'PROPFIND'): DavController {
-        $request = $this->createStub(IRequest::class);
-        $request->method('getHeader')->willReturnCallback(
-            static fn (string $name): string => match ($name) {
-                'Authorization' => $authorizationHeader,
-                'Depth' => '1',
-                default => '',
-            },
-        );
-        $request->method('getMethod')->willReturn($method);
-        $request->method('getScriptName')->willReturn('/index.php');
-
+    private function makeEndpoint(): DavEndpoint {
         $config = $this->createStub(IAppConfig::class);
         $config->method('getValueString')->willReturnMap([
-            ['webdavbackup', 'basic_auth_handle', '', false, 'backup-handle'],
+            ['webdavbackup', 'basic_auth_handle', '', false, 'bv-handle'],
             ['webdavbackup', 'basic_auth_password_hash', '', false, '$2y$somehash'],
             ['webdavbackup', 'exposed_home_users', '', false, '["alice"]'],
         ]);
@@ -114,9 +77,7 @@ final class DavControllerTest extends TestCase {
         $userManager = $this->createStub(IUserManager::class);
         $userManager->method('get')->willReturn($user);
 
-        return new DavController(
-            'webdavbackup',
-            $request,
+        return new DavEndpoint(
             new BasicAuthParser(),
             new BackupAccountAuth($config, $hasher),
             new DavServerFactory(new BackupRootCollection($config, $rootFolder, $userManager)),
@@ -125,45 +86,70 @@ final class DavControllerTest extends TestCase {
     }
 
     public function testMissingCredentialsAreUnauthorized(): void {
-        $response = $this->makeController('')->handle('');
+        $response = $this->makeEndpoint()->handle('', 'PROPFIND', '/', ['Depth' => '1'], null, self::BASE_URI);
         self::assertSame(401, $response->getStatus());
-        self::assertArrayHasKey('WWW-Authenticate', $response->getHeaders());
+        $headers = $response->getHeaders();
+        self::assertArrayHasKey('WWW-Authenticate', $headers);
     }
 
     public function testWrongPasswordIsUnauthorized(): void {
-        $response = $this->makeController('Basic ' . base64_encode('backup-handle:wrong'))->handle('');
+        $header = 'Basic ' . base64_encode('bv-handle:wrong');
+        $response = $this->makeEndpoint()->handle($header, 'PROPFIND', '/', ['Depth' => '1'], null, self::BASE_URI);
         self::assertSame(401, $response->getStatus());
     }
 
     public function testUnknownHandleIsUnauthorized(): void {
-        $response = $this->makeController('Basic ' . base64_encode('other-handle:s3cret'))->handle('');
+        $header = 'Basic ' . base64_encode('other-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'PROPFIND', '/', ['Depth' => '1'], null, self::BASE_URI);
+        self::assertSame(401, $response->getStatus());
+    }
+
+    public function testMalformedHeaderIsUnauthorized(): void {
+        $response = $this->makeEndpoint()->handle('Bearer some-token', 'PROPFIND', '/', ['Depth' => '1'], null, self::BASE_URI);
         self::assertSame(401, $response->getStatus());
     }
 
     public function testValidCredentialsServePropfind(): void {
-        $response = $this->makeController('Basic ' . base64_encode('backup-handle:s3cret'))->handle('');
-        self::assertInstanceOf(DavResponse::class, $response);
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'PROPFIND', '/', ['Depth' => '1'], null, self::BASE_URI);
         self::assertSame(207, $response->getStatus());
-        self::assertStringContainsString('alice', $response->render());
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertStringContainsString('alice', $body);
     }
 
     public function testValidCredentialsServeGet(): void {
-        $response = $this->makeController('Basic ' . base64_encode('backup-handle:s3cret'), 'GET')->handle('alice/hello.txt');
-        self::assertInstanceOf(DavResponse::class, $response);
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
         self::assertSame(200, $response->getStatus());
-        self::assertSame('hello world', $response->render());
+        $body = $response->getBody();
+        if (is_resource($body)) {
+            $body = stream_get_contents($body);
+        }
+        self::assertSame('hello world', $body);
     }
 
     public function testWriteMethodIsAnsweredWith403(): void {
-        $response = $this->makeController('Basic ' . base64_encode('backup-handle:s3cret'), 'DELETE')->handle('alice/hello.txt');
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'DELETE', '/alice/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
     }
 
-    public function testPhpAuthServerVariableFallback(): void {
-        $_SERVER['PHP_AUTH_USER'] = 'backup-handle';
-        $_SERVER['PHP_AUTH_PW'] = 's3cret';
-        $response = $this->makeController('')->handle('');
-        self::assertInstanceOf(DavResponse::class, $response);
-        self::assertSame(207, $response->getStatus());
+    public function testPutIsAnsweredWith403(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'PUT', '/alice/new.txt', [], 'data', self::BASE_URI);
+        self::assertSame(403, $response->getStatus());
+    }
+
+    public function testUnauthorizedResponseCarriesWwwAuthenticateHeader(): void {
+        $response = $this->makeEndpoint()->handle('', 'GET', '/', [], null, self::BASE_URI);
+        self::assertSame(401, $response->getStatus());
+        $headers = $response->getHeaders();
+        self::assertArrayHasKey('WWW-Authenticate', $headers);
+        $value = $headers['WWW-Authenticate'];
+        $values = is_array($value) ? $value : [$value];
+        self::assertNotEmpty($values);
+        self::assertStringContainsString('Basic', (string)$values[0]);
+        self::assertStringContainsString('webdavbackup', (string)$values[0]);
     }
 }

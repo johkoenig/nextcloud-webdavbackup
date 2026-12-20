@@ -11,7 +11,12 @@ All notable changes to this project are documented in this file. Versions follow
 ### Added
 
 - Blocking CI quality gates per Engineering Guidelines v1.0.0 ([#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3))
-- Phase 1 spike: own read-only WebDAV endpoint at `/apps/webdavbackup/dav/` with Basic Auth against the app config
-  ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12))
+- Phase 1 spike: own read-only WebDAV endpoint with Basic Auth against the app config ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12))
 - Authors and copyright attribution in `AUTHORS.md`, referenced from the README and required by the repo contract
   ([#16](https://github.com/johkoenig/nextcloud-webdavbackup/issues/16))
+
+### Fixed
+
+- Valid Basic Auth credentials received HTTP 401 on the DAV endpoint: Nextcloud core's login handling rejected the app-specific credentials before routing. The
+  endpoint now runs through the `remote.php` entry point at `/remote.php/webdavbackup/`, which skips the core login handling
+  ([#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23))

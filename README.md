@@ -19,26 +19,47 @@ Pre-release skeleton (0.x, private repository). Not in the Nextcloud App Store y
 
 ## Usage
 
-Install into `apps/` of a Nextcloud 34+ instance and enable the app, then create a backup account in the admin settings. Point your backup client at:
+Install into `apps/` of a Nextcloud 34+ instance and enable the app. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/` is registered
+automatically via the `<remote>` section in `appinfo/info.xml`. Instances that already had the app enabled before this change register the service explicitly
+once: `occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php"`. Until a backup account is configured, the endpoint answers every
+request with 401. Point your backup client at:
 
 ```text
-https://<your-nextcloud>/apps/webdavbackup/dav/
+https://<your-nextcloud>/remote.php/webdavbackup/
 ```
 
 Example pull with rclone:
 
 ```sh
-rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/apps/webdavbackup/dav/ --webdav-username <account> --webdav-password <password> --webdav-vendor owncloud
+rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/remote.php/webdavbackup/ --webdav-username <account> --webdav-password <password> --webdav-vendor owncloud
 ```
 
 ## Development
 
-See [AGENTS.md](AGENTS.md). A reproducible local test instance with synthetic data only is provided under `build/test-instance/`.
+See [AGENTS.md](AGENTS.md). A reproducible local test instance with synthetic data only is provided under `build/test-instance/`. After starting the instance
+and running `setup.sh`, the focused real-HTTP regression test for the DAV endpoint (issue #23) runs with:
+
+```sh
+cd build/test-instance
+./regression-test.sh
+```
 
 ### Spike endpoint (phase 1)
 
-The app currently exposes a spike-stage WebDAV endpoint at `/apps/webdavbackup/dav/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)). It
-serves the configured user homes read-only (all write methods return 403) and requires Basic Auth against the app config. Configure it on a test instance with:
+The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)).
+It serves the configured user homes read-only (all write methods return 403) and requires Basic Auth against the app config.
+
+The endpoint runs through Nextcloud's `remote.php` entry point, which bootstraps the server without running the core login handling. This is required because
+the core would otherwise reject the app-specific Basic Auth credentials with a 401 before routing
+([#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23)). The service registration is declared in `appinfo/info.xml`
+(`<remote><webdavbackup>appinfo/v1/dav.php</webdavbackup></remote>`) and applied automatically by Nextcloud's installer when the app is enabled for the first
+time (or re-enabled after a disable). The architecture decision is recorded in
+[docs/adr/0001-remote-php-endpoint-url.md](docs/adr/0001-remote-php-endpoint-url.md).
+
+The previous app-route URL `/apps/webdavbackup/dav/` is removed. It never served data (the core login handling rejected every authenticated request with 401
+before routing); requests to it now receive the standard Nextcloud 404 response and expose no data.
+
+Configure the spike credentials and exposed homes:
 
 ```sh
 occ config:app:set webdavbackup basic_auth_handle --value="<handle>"
