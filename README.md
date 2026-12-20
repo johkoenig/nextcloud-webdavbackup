@@ -34,3 +34,17 @@ rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/app
 ## Development
 
 See [AGENTS.md](AGENTS.md). A reproducible local test instance with synthetic data only is provided under `build/test-instance/`.
+
+### Spike endpoint (phase 1)
+
+The app currently exposes a spike-stage WebDAV endpoint at `/apps/webdavbackup/dav/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)). It
+serves the configured user homes read-only (all write methods return 403) and requires Basic Auth against the app config. Configure it on a test instance with:
+
+```sh
+occ config:app:set webdavbackup basic_auth_handle --value="<handle>"
+occ config:app:set webdavbackup basic_auth_password_hash --value="<password-hash>"
+occ config:app:set webdavbackup exposed_home_users --value='["<user-one>", "<user-two>"]'
+```
+
+The password hash must be produced with the server's `OCP\Security\IHasher`; only the hash is stored, never the password. Deleted or disabled users are skipped
+(fail closed). This spike configuration is replaced by the M1 account model with token-like handles.
