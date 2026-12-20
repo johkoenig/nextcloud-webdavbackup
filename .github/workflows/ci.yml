@@ -1,7 +1,8 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 name: CI
 
-# Single quality gate: runs on every pull request and every push to main.
+# Single quality gate: runs on every pull request and every push to main (EG-CI-01).
 on:
   pull_request:
   push:
@@ -16,32 +17,55 @@ permissions:
 
 jobs:
   quality:
-    name: php lint and info.xml check
+    name: php quality gates
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # Actions pinned to full commit SHA (version in comment).
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af685 # v6.0.1
+      # Actions pinned to full commit SHA (version in comment), EG-RPD-03.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # ubuntu-latest ships PHP; pin setup-php to a SHA when the composer chain lands.
+      - uses: shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f # 2.9.0
+        with:
+          php-version: '8.3'
+          coverage: pcov
+          tools: composer
+      - name: Composer manifest valid and lockfile in sync (EG-RPD-01)
+        run: composer validate --no-check-publish
+      - name: Install dependencies exclusively from the lockfile (EG-RPD-01)
+        run: composer install --no-interaction --no-progress --prefer-dist
       - name: PHP lint
-        run: |
-          set -eu
-          find appinfo lib -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find appinfo lib tests tools -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: info.xml well-formed
-        run: php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
-      # Next steps with the first real code (blocking, same job): composer install,
-      # Psalm with OCP stubs, PHPUnit (sqlite), composer audit, CodeQL.
+        run: |
+          php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
+      - name: Psalm type check (EG-CI-02)
+        run: vendor/bin/psalm --no-cache --threads=2
+      - name: PHPUnit with 80 percent coverage floor (EG-TST-05)
+        run: |
+          vendor/bin/phpunit --configuration phpunit.xml --coverage-clover build/coverage/clover.xml
+          php tools/check-coverage-floor.php build/coverage/clover.xml 80
+      - name: Composer audit
+        run: composer audit --no-interaction
+      # Blocking PHP SAST gate (EG-SEC-04, EG-SEC-05), CLI pinned to an explicit
+      # version. CodeQL is an accepted exception until after M1, tracked in #8
+      # (private repository, and CodeQL has no PHP analyzer).
+      - name: Semgrep PHP SAST gate
+        run: |
+          python -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --metrics=off --config .semgrep/rules.yml --error $(git ls-files '*.php')
 
   repo-contract:
     name: repository contract
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af685 # v6.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Full history for the commit-message lint range (EG-GIT-01 to EG-GIT-03).
+          fetch-depth: 0
       - name: Check required files
         run: |
           set -eu
@@ -50,13 +74,25 @@ jobs:
             [ -e "$f" ] || { echo "missing required file: $f"; status=1; }
           done
           exit "$status"
-      - name: Check SPDX headers
+      - name: SPDX headers on every comment-capable file (EG-LIC-04)
+        run: tools/check-spdx-headers.sh
+      - name: Markdown lint (EG-MKD-01, EG-MKD-02)
+        run: |
+          npm install --global markdownlint-cli2@0.25.0
+          markdownlint-cli2
+      # GitHub templates carry YAML frontmatter and are exempt from mdformat,
+      # the same rationale as the ignores in .markdownlint-cli2.yaml.
+      - name: Markdown format (EG-MKD-01)
+        run: |
+          python -m venv "$RUNNER_TEMP/mdformat-venv"
+          "$RUNNER_TEMP/mdformat-venv/bin/pip" install --quiet mdformat==1.0.0
+          "$RUNNER_TEMP/mdformat-venv/bin/mdformat" --check $(git ls-files '*.md' | grep -v '^\.github/')
+      - name: Commit messages (EG-GIT-01 to EG-GIT-03)
         run: |
           set -eu
-          status=0
-          git ls-files '*.md' '*.yaml' '*.yml' '*.toml' > spdx-files.txt
-          while IFS= read -r f; do
-            head -n 10 "$f" | grep -q 'SPDX-License-Identifier:' || { echo "missing SPDX header: $f"; status=1; }
-          done < spdx-files.txt
-          rm -f spdx-files.txt
-          exit "$status"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="origin/main..HEAD"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          tools/lint-commit-messages.sh "$range"

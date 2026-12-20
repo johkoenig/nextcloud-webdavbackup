@@ -1,6 +1,10 @@
-<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
+
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 
 ## Summary
+
+Closes #<issue-number> (replace with the issue this pull request resolves, EG-GIT-16)
 
 ## Checklist
 

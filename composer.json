@@ -7,17 +7,33 @@
     "php": ">=8.3.0"
   },
   "require-dev": {
-    "phpunit/phpunit": "^11.5",
-    "vimeo/psalm": "^7.40"
+    "nextcloud/ocp": "dev-stable34#1f19d0ab1fc186b2755ccbbb2fe49eb5afdc1d61",
+    "phpunit/phpunit": "12.5.50",
+    "vimeo/psalm": "7.45.1"
   },
   "autoload": {
     "psr-4": {
       "OCA\\WebdavBackup\\": "lib/"
     }
   },
+  "autoload-dev": {
+    "psr-4": {
+      "OCA\\WebdavBackup\\Tests\\": "tests/"
+    },
+    "classmap": [
+      "vendor/nextcloud/ocp/OCP/"
+    ]
+  },
+  "scripts": {
+    "lint": "find appinfo lib tests tools -name '*.php' -print0 | xargs -0 -n1 php -l",
+    "psalm": "psalm --no-cache --threads=2",
+    "test": "phpunit --configuration phpunit.xml",
+    "test:coverage": "phpunit --configuration phpunit.xml --coverage-clover build/coverage/clover.xml --coverage-text"
+  },
   "config": {
     "platform": {
-      "php": "8.3.0"
-    }
+      "php": "8.3.16"
+    },
+    "sort-packages": true
   }
 }
