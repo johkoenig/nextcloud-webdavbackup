@@ -137,9 +137,9 @@ services:
         log "Nextcloud is installed"
 
         # --- 1. tools needed for provisioning ---
-        if ! command -v git >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
-          log "installing git/curl/openssl (one time) ..."
-          if ! apt-get update -qq || ! apt-get install -y -qq --no-install-recommends git curl openssl ca-certificates; then
+        if ! command -v git >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+          log "installing git/openssl (one time) ..."
+          if ! apt-get update -qq || ! apt-get install -y -qq --no-install-recommends git openssl ca-certificates; then
             err "apt-get failed - no internet access from the container?"
           fi
           apt-get clean
@@ -263,54 +263,39 @@ services:
           fi
         done
 
-        # --- 8. post-start tasks in the background, apache stays in the foreground ---
-        (
-          ready=""
-          for i in $$(seq 1 90); do
-            code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost/status.php 2>/dev/null || true)
-            if [ "$$code" = "200" ]; then
-              ready=1
-              break
-            fi
-            sleep 2
-          done
-          if [ -z "$$ready" ]; then
-            err "apache did not become ready"
-            exit 0
-          fi
+        # --- 8. synthetic files through the OCP filesystem API ---
+        # No HTTP Basic Auth as the test users (that hung on this NAS); writes go
+        # through the storage stack, so server-side encryption is handled properly.
+        log "creating synthetic files ..."
+        if ! runuser -u www-data -- php -r '
+          require "/var/www/html/lib/base.php";
+          $$root = \OCP\Server::get(\OCP\Files\IRootFolder::class);
+          foreach (["testuser1", "testuser2", "testuser3"] as $$index => $$uid) {
+            $$folder = $$root->getUserFolder($$uid);
+            if (!$$folder->nodeExists("documents")) {
+              $$folder->newFolder("documents");
+            }
+            $$documents = $$folder->get("documents");
+            if (!$$documents->nodeExists("readme.txt")) {
+              $$documents->newFile("readme.txt", "synthetic document " . ($$index + 1) . "\n");
+            }
+            echo "created synthetic file for " . $$uid . "\n";
+          }
+        '; then
+          err "could not create synthetic files"
+        fi
 
-          # synthetic files through each user's real WebDAV endpoint (mirrors setup.sh)
-          for i in 1 2 3; do
-            base="http://localhost/remote.php/dav/files/testuser$$i"
-            auth="testuser$$i:testuser$$i-pass"
-            code=$$(curl -s --max-time 20 -u "$$auth" -X PROPFIND -H 'Depth: 0' \
-              -o /dev/null -w '%{http_code}' "$$base/")
-            if [ "$$code" != "207" ]; then
-              err "session init for testuser$$i failed (HTTP $$code)"
-              continue
-            fi
-            code=$$(curl -s --max-time 20 -u "$$auth" -X PROPFIND -H 'Depth: 0' \
-              -o /dev/null -w '%{http_code}' "$$base/documents/readme.txt")
-            if [ "$$code" = "404" ]; then
-              curl -s --max-time 20 -u "$$auth" -X MKCOL -o /dev/null "$$base/documents"
-              printf 'synthetic document %s\n' "$$i" > "/tmp/wdb-doc-$$i.txt"
-              curl -s --max-time 20 -u "$$auth" -X PUT --data-binary @"/tmp/wdb-doc-$$i.txt" \
-                -o /dev/null "$$base/documents/readme.txt"
-              rm -f "/tmp/wdb-doc-$$i.txt"
-              log "created synthetic file for testuser$$i"
-            fi
-          done
-
-          cat <<EOF
+        # --- 9. info box, then apache in the foreground ---
+        cat <<EOF
         [wdb-setup] ============================================================
-        [wdb-setup] Ready! Test credentials (passwords are in your compose file):
+        [wdb-setup] Provisioning complete! Test credentials (passwords are in your compose file):
         [wdb-setup]   Nextcloud UI : https://<YOUR-NAS>:$$NC_PORT
         [wdb-setup]   WebDAV Backup: https://<YOUR-NAS>:$$NC_PORT/remote.php/webdavbackup/
         [wdb-setup]                  Handle: $$BACKUP_HANDLE
         [wdb-setup]   Test users   : testuser1 .. testuser3
+        [wdb-setup] Starting Apache now - the server answers within a few seconds.
         [wdb-setup] ============================================================
         EOF
-        ) &
 
         exec apache2-foreground
         WDB_PROVISION_EOF

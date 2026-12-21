@@ -71,4 +71,5 @@ runs when the first command argument starts with `apache`), the app is cloned fr
 recreated. Each start therefore takes several minutes until the server responds; `WDB_NO_RESET=1` keeps the existing state for troubleshooting. All values are
 synthetic, the certificate uses the fixed test name `example.com`, and no personal infrastructure data (hostname, domain, IP) is stored in these files. The
 34xxx/35xxx port ranges let both variants run side by side. HTTP is served on the first port, HTTPS on the second; the server answers only once the log shows
-`[wdb-setup] Ready!`. The MariaDB-based harness above remains the reference for acceptance testing; these variants are the quick manual test on a NAS.
+`[wdb-setup] Starting Apache now`. The MariaDB-based harness above remains the reference for acceptance testing; these variants are the quick manual test on a
+NAS.
