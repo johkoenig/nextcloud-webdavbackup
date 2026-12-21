@@ -18,6 +18,8 @@ All notable changes to this project are documented in this file. Versions follow
   ([#16](https://github.com/johkoenig/nextcloud-webdavbackup/issues/16))
 - Read-only `OPTIONS` responses and real NC 34/35 security, rclone incrementality, special-character, and large-file Range acceptance coverage
   ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
+- Roadmap, architecture overview, and ADRs for the account model, read-only enforcement, data scope, test architecture, and the pre-alpha publication and CSR
+  sequence ([#27](https://github.com/johkoenig/nextcloud-webdavbackup/issues/27))
 
 ### Changed
 
