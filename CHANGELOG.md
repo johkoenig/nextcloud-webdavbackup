@@ -20,6 +20,8 @@ All notable changes to this project are documented in this file. Versions follow
   ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
 - Roadmap, architecture overview, and ADRs for the account model, read-only enforcement, data scope, test architecture, and the pre-alpha publication and CSR
   sequence ([#27](https://github.com/johkoenig/nextcloud-webdavbackup/issues/27))
+- Test pyramid and gate documentation with owning issues and verification commands, plus a threat model for the read-only backup endpoint
+  ([#28](https://github.com/johkoenig/nextcloud-webdavbackup/issues/28))
 
 ### Changed
 
