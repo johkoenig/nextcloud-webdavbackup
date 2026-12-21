@@ -82,8 +82,9 @@ metadata without a body; `GET` supports byte ranges with `206` and `Content-Rang
 
 Unencrypted files and files protected by a master key are streamed as plaintext in bounded chunks, limited to the declared `Content-Length`. Files protected by
 per-user keys are not supported in phase 1: content reads fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. App and per-user
-manifests fail closed the same way rather than hashing ciphertext; the global manifest remains readable because it contains only the app list. These files are
-not part of a usable content backup. The long-term recovery design is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
+manifests fail closed the same way when content is unreadable. App totals use metadata without reading file content; per-user hashes use the plaintext stream.
+The global manifest remains readable because it contains only the app list. These files are not part of a usable content backup. The long-term recovery design
+is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
 
 The endpoint runs through Nextcloud's `remote.php` entry point, which bootstraps the server without running the core login handling. This is required because
 the core would otherwise reject the app-specific Basic Auth credentials with a 401 before routing

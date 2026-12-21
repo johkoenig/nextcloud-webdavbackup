@@ -22,8 +22,9 @@ The spike is implemented and verified on Nextcloud 34 and 35.
   disabled users are skipped fail closed, and old user-centric paths are not present. The raw request path is forwarded to Sabre without decoding or
   reconstruction. See [ADR-0008](adr/0008-app-centric-backup-structure.md).
 - **Manifest generation.** Global, per-app, and per-user JSON manifests are generated on demand without a cross-request cache. Per-user inventories include
-  stable IDs, ETags, SHA-256 hashes, sizes, and mtimes; app manifests aggregate users, file counts, and bytes. Hashing uses the same plaintext read stream and
-  encryption refusal as native content. Payloads are memoized only within one DAV node instance so response headers and body agree.
+  stable IDs, ETags, SHA-256 hashes, sizes, and mtimes; app manifests aggregate users, file counts, and bytes from metadata without reading file content.
+  Per-user hashing uses the same plaintext read stream and encryption refusal as native content. Payloads are memoized only within one DAV node instance so
+  response headers and body agree.
 - **Read-only enforcement.** Every write method is rejected with 403 after authentication. Authenticated `OPTIONS` advertises only `OPTIONS`, `GET`, `HEAD`, and
   `PROPFIND`. `GET` supports byte ranges (`206`, `416` for unsatisfiable ranges) and streams in bounded chunks limited to the declared `Content-Length`. See
   [ADR-0004](adr/0004-read-only-enforcement.md).

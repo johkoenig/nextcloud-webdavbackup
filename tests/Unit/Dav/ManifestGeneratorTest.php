@@ -22,7 +22,7 @@ final class ManifestGeneratorTest extends TestCase {
     public function testGenerateUserInventoriesRecursivelyAndSortsFiles(): void {
         $documents = $this->makeFolder([
             $this->makeFile('a.txt', 'hello world', 12345, 'etag-a'),
-        ]);
+        ], 'documents');
         $folder = $this->makeFolder([
             $this->makeFile('z.txt', 'z', 67890, 'etag-z'),
             $documents,
@@ -49,7 +49,7 @@ final class ManifestGeneratorTest extends TestCase {
 
     public function testGenerateAppAggregatesUsersAndTotals(): void {
         $userFolders = [
-            'bob' => $this->makeFolder([$this->makeFile('b.txt', 'abc')]),
+            'bob' => $this->makeFolder([$this->makeFile('b.txt', 'abc', readable: false)]),
             'alice' => $this->makeFolder([]),
         ];
         $payload = $this->decode($this->makeGenerator()->generateApp('files', $userFolders));
@@ -58,6 +58,12 @@ final class ManifestGeneratorTest extends TestCase {
         self::assertSame(['alice', 'bob'], $payload['users']);
         self::assertSame(1, $payload['totalFiles']);
         self::assertSame(3, $payload['totalBytes']);
+    }
+
+    public function testGenerateAppFailsClosedForPerUserEncryptedContent(): void {
+        $folder = $this->makeFolder([$this->makeFile('secret.txt', 'plaintext', encrypted: true)]);
+        $this->expectException(UnsupportedEncryptedContent::class);
+        $this->makeGenerator(true, false)->generateApp('files', ['alice' => $folder]);
     }
 
     public function testGenerateGlobalSortsAppsAndCountsThem(): void {
@@ -96,8 +102,7 @@ final class ManifestGeneratorTest extends TestCase {
     }
 
     public function testInvalidStreamFailsClosed(): void {
-        $file = $this->makeFile('a.txt', 'abc');
-        $file->method('fopen')->willReturn(false);
+        $file = $this->makeFile('a.txt', 'abc', readable: false);
         $folder = $this->makeFolder([$file]);
         $this->expectException(Forbidden::class);
         $this->expectExceptionMessage('Could not read file for manifest inventory');
@@ -139,6 +144,7 @@ final class ManifestGeneratorTest extends TestCase {
         string $etag = 'abc123',
         ?int $size = null,
         bool $encrypted = false,
+        bool $readable = true,
     ): File {
         $file = $this->createStub(File::class);
         $file->method('getName')->willReturn($name);
@@ -148,7 +154,10 @@ final class ManifestGeneratorTest extends TestCase {
         $file->method('getMTime')->willReturn(1700000000);
         $file->method('getMimeType')->willReturn('text/plain');
         $file->method('isEncrypted')->willReturn($encrypted);
-        $file->method('fopen')->willReturnCallback(static function () use ($content) {
+        $file->method('fopen')->willReturnCallback(static function () use ($content, $readable) {
+            if (!$readable) {
+                return false;
+            }
             $stream = fopen('php://memory', 'r+');
             if (!is_resource($stream)) {
                 return false;
@@ -163,8 +172,9 @@ final class ManifestGeneratorTest extends TestCase {
     /**
      * @param list<Node> $nodes
      */
-    private function makeFolder(array $nodes): Folder {
+    private function makeFolder(array $nodes, string $name = 'folder'): Folder {
         $folder = $this->createStub(Folder::class);
+        $folder->method('getName')->willReturn($name);
         $folder->method('getDirectoryListing')->willReturn($nodes);
         $folder->method('getMTime')->willReturn(1700000000);
         return $folder;

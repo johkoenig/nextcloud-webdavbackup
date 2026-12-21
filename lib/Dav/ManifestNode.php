@@ -18,6 +18,9 @@ final class ManifestNode extends DAV\File {
     /** @var \Closure(): string */
     private readonly \Closure $payloadFactory;
 
+    /**
+     * @param \Closure(): string $payloadFactory
+     */
     public function __construct(
         \Closure $payloadFactory,
         private readonly int $lastModified,

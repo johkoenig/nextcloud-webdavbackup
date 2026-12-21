@@ -38,7 +38,7 @@ final class ManifestGenerator {
         return $this->encode([
             'version' => 1,
             'generated' => $this->generatedAt,
-            'apps' => array_values($appIds),
+            'apps' => $appIds,
             'appCount' => count($appIds),
         ]);
     }
@@ -52,11 +52,9 @@ final class ManifestGenerator {
         $totalBytes = 0;
         foreach ($userFolders as $uid => $folder) {
             $users[] = (string)$uid;
-            $entries = $this->inventory($folder);
-            $totalFiles += count($entries);
-            foreach ($entries as $entry) {
-                $totalBytes += $entry['size'];
-            }
+            $summary = $this->summarize($folder);
+            $totalFiles += $summary['files'];
+            $totalBytes += $summary['bytes'];
         }
         sort($users);
         return $this->encode([
@@ -76,6 +74,36 @@ final class ManifestGenerator {
             'user' => $uid,
             'files' => $this->inventory($folder),
         ]);
+    }
+
+    /**
+     * @return array{files: int, bytes: int}
+     */
+    private function summarize(Folder $folder): array {
+        $files = 0;
+        $bytes = 0;
+        foreach ($folder->getDirectoryListing() as $node) {
+            if ($node instanceof Folder) {
+                $summary = $this->summarize($node);
+                $files += $summary['files'];
+                $bytes += $summary['bytes'];
+                continue;
+            }
+            if (!$node instanceof File) {
+                throw new Forbidden('Unsupported node type in manifest inventory');
+            }
+            if ($node->isEncrypted() && !$this->canDecrypt()) {
+                throw new UnsupportedEncryptedContent();
+            }
+            $files++;
+            $bytes += $node->getSize();
+        }
+        return ['files' => $files, 'bytes' => $bytes];
+    }
+
+    private function canDecrypt(): bool {
+        return $this->config->getValueBool('core', 'encryption_enabled')
+            && $this->config->getValueBool('encryption', 'useMasterKey', false);
     }
 
     /**
@@ -123,7 +151,7 @@ final class ManifestGenerator {
             }
             $entries[] = [
                 'path' => 'data/' . $path,
-                'id' => (int)$node->getId(),
+                'id' => $node->getId(),
                 'etag' => $etag,
                 'sha256' => hash_final($context),
                 'size' => $size,
@@ -140,9 +168,6 @@ final class ManifestGenerator {
             $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new Forbidden('Could not encode manifest JSON', 0, $exception);
-        }
-        if (!is_string($json)) {
-            throw new Forbidden('Could not encode manifest JSON');
         }
         return $json . "\n";
     }
