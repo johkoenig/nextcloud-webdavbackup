@@ -17,8 +17,9 @@ The spike is implemented and verified on Nextcloud 34 and 35.
   [ADR-0001](adr/0001-remote-php-endpoint-url.md).
 - **Authentication.** Basic Auth credentials are validated against the app config: a single handle plus an `OCP\Security\IHasher` password hash
   (`basic_auth_handle`, `basic_auth_password_hash`). Only the hash is stored. Until credentials are configured, every request fails closed with 401.
-- **Data tree.** One read-only home collection per configured user ID (`exposed_home_users`, a JSON list). Deleted or disabled users are skipped fail closed.
-  The raw request path is forwarded to Sabre without decoding or reconstruction.
+- **Data tree.** The root contains a `files` app collection. Each configured, enabled user ID (`exposed_home_users`, a JSON list) has a user collection whose
+  `data` subcollection contains the native home content. Deleted or disabled users are skipped fail closed, and old user-centric paths are not present. The raw
+  request path is forwarded to Sabre without decoding or reconstruction. See [ADR-0008](adr/0008-app-centric-backup-structure.md).
 - **Read-only enforcement.** Every write method is rejected with 403 after authentication. Authenticated `OPTIONS` advertises only `OPTIONS`, `GET`, `HEAD`, and
   `PROPFIND`. `GET` supports byte ranges (`206`, `416` for unsatisfiable ranges) and streams in bounded chunks limited to the declared `Content-Length`. See
   [ADR-0004](adr/0004-read-only-enforcement.md).
@@ -27,6 +28,11 @@ The spike is implemented and verified on Nextcloud 34 and 35.
   [ADR-0002](adr/0002-per-user-sse-transition.md).
 - **Transitional configuration.** The spike config keys above are a transitional solution and are replaced by the M1 account model.
 
+## Planned phase A functionality
+
+- **JSON manifests** ([#61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61)): on-demand global, per-app, and per-user manifests with stable IDs,
+  ETags, SHA-256 hashes, sizes, and timestamps, generated without caching in phase A.
+
 ## Planned M1 functionality
 
 All items in this section are planned and not yet implemented.
@@ -34,9 +40,8 @@ All items in this section are planned and not yet implemented.
 - **Backup accounts and authorization profiles** ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)): multiple token-like handles with
   password hashes in the app config, no Nextcloud user-backend entries, full-access default profiles plus allow/deny scopes. See
   [ADR-0003](adr/0003-token-like-account-handles.md).
-- **Team folders, manifest, IP pinning, and admin UI** ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)): team folder mounts through the
-  public API, an on-demand manifest with stable IDs and change-aware ETags, IP/CIDR/DynDNS pinning with fail-closed behavior, storage-level read-only masks, and
-  a Vue admin UI.
+- **Team folders, IP pinning, and admin UI** ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)): team folder mounts through the public API,
+  IP/CIDR/DynDNS pinning with fail-closed behavior, storage-level read-only masks, and a Vue admin UI.
 - **M1 security tests and private acceptance** ([#35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35)): adversarial security tests and private
   acceptance with standard backup clients on the private test infrastructure.
 

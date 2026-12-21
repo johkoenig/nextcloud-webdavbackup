@@ -124,12 +124,44 @@ final class DavEndpointTest extends TestCase {
         self::assertSame(207, $response->getStatus());
         $body = $response->getBody();
         self::assertIsString($body);
-        self::assertStringContainsString('alice', $body);
+        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertStringContainsString('/remote.php/webdavbackup/files/', $body);
+        self::assertStringNotContainsString('/remote.php/webdavbackup/alice/', $body);
+    }
+
+    public function testFilesAppPropfindListsConfiguredUsers(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'PROPFIND', '/files/', ['Depth' => '1'], null, self::BASE_URI);
+        self::assertSame(207, $response->getStatus());
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertStringContainsString('/remote.php/webdavbackup/files/alice/', $body);
+    }
+
+    public function testUserHomePropfindContainsOnlyData(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'PROPFIND', '/files/alice/', ['Depth' => '1'], null, self::BASE_URI);
+        self::assertSame(207, $response->getStatus());
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertStringContainsString('/remote.php/webdavbackup/files/alice/data/', $body);
+        self::assertStringNotContainsString('hello.txt', $body);
+    }
+
+    public function testOldUserPathReturns404(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(404, $response->getStatus());
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertStringNotContainsString('hello world', $body);
     }
 
     public function testValidCredentialsServeGet(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle($header, 'GET', '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(200, $response->getStatus());
         $body = $response->getBody();
         if (is_resource($body)) {
@@ -157,7 +189,7 @@ final class DavEndpointTest extends TestCase {
 
     public function testHeadReturnsMetadataWithoutBody(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'HEAD', '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle($header, 'HEAD', '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(200, $response->getStatus());
         $headers = $response->getHeaders();
         self::assertSame([11], $headers['Content-Length'] ?? null);
@@ -167,7 +199,7 @@ final class DavEndpointTest extends TestCase {
 
     public function testRangeGetReturnsPartialContentHeaders(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'GET', '/alice/hello.txt', ['Range' => 'bytes=0-4'], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle($header, 'GET', '/files/alice/data/hello.txt', ['Range' => 'bytes=0-4'], null, self::BASE_URI);
         self::assertSame(206, $response->getStatus());
         $headers = $response->getHeaders();
         self::assertSame(['bytes 0-4/11'], $headers['Content-Range'] ?? null);
@@ -176,7 +208,7 @@ final class DavEndpointTest extends TestCase {
 
     public function testInvalidRangeIsRejected(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'GET', '/alice/hello.txt', ['Range' => 'bytes=99-100'], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle($header, 'GET', '/files/alice/data/hello.txt', ['Range' => 'bytes=99-100'], null, self::BASE_URI);
         self::assertSame(416, $response->getStatus());
     }
 
@@ -186,13 +218,13 @@ final class DavEndpointTest extends TestCase {
     public static function traversalPaths(): array {
         return [
             'decoded dots' => ['/../outside.txt'],
-            'decoded existing target' => ['/alice/documents/../../../alice/hello.txt'],
+            'decoded existing target' => ['/files/alice/data/documents/../../../../files/alice/data/hello.txt'],
             'encoded dots' => ['/%2e%2e/outside.txt'],
             'uppercase encoded dots' => ['/%2E%2E/outside.txt'],
-            'encoded slashes' => ['/alice%2f..%2f..%2foutside.txt'],
-            'double encoded dots' => ['/alice/%252e%252e/outside.txt'],
-            'encoded backslash' => ['/alice/..%5coutside.txt'],
-            'existing target' => ['/alice/documents/%2e%2e/%2e%2e/%2e%2e/alice/hello.txt'],
+            'encoded slashes' => ['/files%2falice%2f..%2f..%2foutside.txt'],
+            'double encoded dots' => ['/files/alice/%252e%252e/outside.txt'],
+            'encoded backslash' => ['/files/alice/..%5coutside.txt'],
+            'existing target' => ['/files/alice/data/documents/%2e%2e/%2e%2e/%2e%2e/%2e%2e/files/alice/data/hello.txt'],
         ];
     }
 
@@ -226,13 +258,13 @@ final class DavEndpointTest extends TestCase {
 
     public function testMasterKeyEncryptedGetRemainsReadable(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint(true, true, true)->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint(true, true, true)->handle($header, 'GET', '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(200, $response->getStatus());
     }
 
     public function testPerUserEncryptedGetReturns403WithStatusHeader(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint(true, true, false)->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint(true, true, false)->handle($header, 'GET', '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
         $headers = $response->getHeaders();
         self::assertSame(['unsupported-encryption'], $headers['X-WebDAV-Backup-Status'] ?? null);
@@ -244,13 +276,13 @@ final class DavEndpointTest extends TestCase {
     #[DataProvider('writeMethods')]
     public function testWriteMethodsAreAnsweredWith403(string $method): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle($header, $method, '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
     }
 
     #[DataProvider('writeMethods')]
     public function testWriteMethodsStillRequireAuthentication(string $method): void {
-        $response = $this->makeEndpoint()->handle('', $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle('', $method, '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(401, $response->getStatus());
     }
 
@@ -293,13 +325,13 @@ final class DavEndpointTest extends TestCase {
     #[DataProvider('unknownMethods')]
     public function testUnknownMethodsAreAnsweredWith403(string $method): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle($header, $method, '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
     }
 
     #[DataProvider('unknownMethods')]
     public function testUnknownMethodsStillRequireAuthentication(string $method): void {
-        $response = $this->makeEndpoint()->handle('', $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle('', $method, '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(401, $response->getStatus());
     }
 }

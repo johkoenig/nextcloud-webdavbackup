@@ -7,7 +7,8 @@
 Nextcloud app (`webdavbackup`) that exposes a whole Nextcloud instance as one read-only WebDAV tree, so an external backup target (NAS, rclone, ...) can pull
 full backups over WebDAV.
 
-- User home directories are exposed as read-only mounts; team folders are planned for M1 ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
+- User home directories are exposed as read-only mounts below `files/<user-id>/data/`; team folders are planned for M1
+  ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
 - Calendars, tasks, and contacts will be exported as virtual `.ics` / `.vcf` files (planned for v2).
 - Read-only by design: every write method is rejected with 403.
 - Basic Auth is validated against the app config via `OCP\Security\IHasher`. The phase 1 spike uses a single handle plus password hash in the app config; the M1
@@ -33,7 +34,19 @@ answers every request with 401. Point your backup client at:
 https://<your-nextcloud>/remote.php/webdavbackup/
 ```
 
-Example pull with rclone:
+The current backup tree has one app-centric top-level collection. Native file content is separated from metadata, which is planned as JSON manifests in
+[#61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61):
+
+```text
+/remote.php/webdavbackup/
+└── files/
+    └── <user-id>/
+        └── data/
+            ├── documents/
+            └── ...
+```
+
+Example pull with rclone (the destination contains `files/<user-id>/data/...`):
 
 ```sh
 rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/remote.php/webdavbackup/ --webdav-username <account> --webdav-password <password> --webdav-vendor owncloud
@@ -57,9 +70,9 @@ The optional `RUN_RCLONE=1` mode also verifies complete file/directory manifests
 ### Spike endpoint (phase 1)
 
 The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)).
-It serves the configured user homes read-only (all write methods return 403) and requires Basic Auth against the app config. Authenticated `OPTIONS` requests
-advertise only `OPTIONS`, `GET`, `HEAD`, and `PROPFIND`. `HEAD` returns metadata without a body; `GET` supports byte ranges with `206` and `Content-Range`,
-while unsatisfiable ranges return `416`.
+It serves the configured user homes read-only below `files/<user-id>/data/` (all write methods return 403) and requires Basic Auth against the app config. The
+old user-centric `/<user-id>/...` paths return 404. Authenticated `OPTIONS` requests advertise only `OPTIONS`, `GET`, `HEAD`, and `PROPFIND`. `HEAD` returns
+metadata without a body; `GET` supports byte ranges with `206` and `Content-Range`, while unsatisfiable ranges return `416`.
 
 Unencrypted files and files protected by a master key are streamed as plaintext in bounded chunks, limited to the declared `Content-Length`. Files protected by
 per-user keys are not supported in phase 1: content reads fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. These files are not

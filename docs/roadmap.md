@@ -17,8 +17,8 @@ GitHub and are deliberately not duplicated here.
    infrastructure, verify the pre-alpha PoC, run the final pre-public audit, publish the repository with rulesets and a marked pre-release, activate CodeQL, and
    submit the app certificate CSR.
 1. **Roadmap 4/4 — Complete M1 and private acceptance** ([#22](https://github.com/johkoenig/nextcloud-webdavbackup/issues/22)): implement the M1 account and
-   authorization model, team folders, manifest, IP pinning, storage-level read-only enforcement, and the admin UI, then complete the M1 security suite and
-   private acceptance.
+   authorization model, team folders, IP pinning, storage-level read-only enforcement, and the admin UI, then complete the M1 security suite and private
+   acceptance.
 
 The umbrellas are executed in order: roadmap 2 builds on roadmap 1, roadmap 3 builds on roadmaps 1 and 2, and roadmap 4 builds on the public PoC and CSR step of
 roadmap 3. The private test infrastructure built under roadmap 3 is reused by the M1 acceptance in roadmap 4.

@@ -29,12 +29,12 @@ final class HomeDirectoryNodeTest extends TestCase {
         $folder->method('getDirectoryListing')->willReturn([$childFolder, $childFile]);
         $folder->method('getMTime')->willReturn(1700000000);
 
-        return new HomeDirectoryNode($folder, 'alice', $this->createStub(IAppConfig::class));
+        return new HomeDirectoryNode($folder, 'data', $this->createStub(IAppConfig::class));
     }
 
     public function testNameAndLastModified(): void {
         $node = $this->makeNode();
-        self::assertSame('alice', $node->getName());
+        self::assertSame('data', $node->getName());
         self::assertSame(1700000000, $node->getLastModified());
     }
 
