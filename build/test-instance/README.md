@@ -43,7 +43,7 @@ credentials, pulls the complete backup tree, and compares every destination file
 pull must report zero transferred bytes and zero transfers. Negative controls reject extra files and nonzero transfer statistics.
 
 The blocking Full Cycle workflow runs this mode with master-key SSE once per supported Nextcloud major on every pull request and every push to `main`. It
-records the exact app and pinned harness revisions, installs rclone 1.76.0 after verifying the official SHA-256 checksum, sanitizes diagnostics, and always
-tears down the Compose project with `down -v`.
+records the exact app and pinned harness revisions, installs rclone 1.76.0 with a 64 MiB download cap after verifying the official SHA-256 checksum, sanitizes
+diagnostics, and always tears down the Compose project with `down -v`.
 
 Tear down local instances with `docker compose down -v` or `docker compose -p test-instance-nc35 -f docker-compose.nc35.yml down -v`.
