@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. Versions follow
 
 ### Fixed
 
+- All phase 1 WebDAV write methods now consistently return 403 after authentication ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12))
 - Valid Basic Auth credentials received HTTP 401 on the DAV endpoint: Nextcloud core's login handling rejected the app-specific credentials before routing. The
   endpoint now runs through the `remote.php` entry point at `/remote.php/webdavbackup/`, which skips the core login handling
   ([#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23))
