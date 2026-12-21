@@ -1,16 +1,23 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # ============================================================================
-# Nextcloud 35 + WebDAV Backup app - test instance for the Synology
-# Container Manager (issue #32). Synthetic data only, trusted internal
-# network only; never expose these ports to the internet.
+# Nextcloud 35 + WebDAV Backup app - single-container test instance for the
+# Synology Container Manager (issue #32). Synthetic data only, trusted
+# internal network only; never expose these ports to the internet.
 #
-# Every container start RESETS the instance completely: the db service wipes
-# its data directory before MariaDB initializes fresh, and the nextcloud
-# wrapper wipes /var/www/html before the image entrypoint installs. The app
-# is cloned fresh from APP_BRANCH, and certificate, users and dummy files are
-# recreated. Each start therefore takes several minutes until the server
-# responds. Set WDB_NO_RESET=1 to keep existing state (troubleshooting).
+# Database: SQLite (SQLITE_DATABASE). The SQLite file lives inside the data
+# directory, which the reset wrapper wipes on every start - so the reset
+# stays complete without a database container. NEXTCLOUD_UPDATE=1 opens the
+# image entrypoint's initialization gate, which otherwise only runs when the
+# first command argument starts with "apache" (our wrapper execs the
+# entrypoint with /bin/bash).
+#
+# Every container start RESETS the instance completely: the wrapper wipes
+# /var/www/html (config, data incl. the SQLite file, apps), the image
+# entrypoint reinstalls, the app is cloned fresh from APP_BRANCH, and
+# certificate, users and dummy files are recreated. Each start therefore
+# takes several minutes until the server responds. Set WDB_NO_RESET=1 to
+# keep existing state (troubleshooting).
 #
 # Ports: NC 34 uses the 34xxx range, NC 35 the 35xxx range, so both
 # variants can run side by side. 35080 = HTTP, 35443 = HTTPS.
@@ -35,10 +42,8 @@ services:
       - "35080:80"
       - "35443:443"
     environment:
-      - "MYSQL_HOST=db"
-      - "MYSQL_DATABASE=nextcloud"
-      - "MYSQL_USER=nextcloud"
-      - "MYSQL_PASSWORD=nextcloud"
+      - "SQLITE_DATABASE=nextcloud"
+      - "NEXTCLOUD_UPDATE=1" # opens the image entrypoint init gate for custom commands
       - "NEXTCLOUD_ADMIN_USER=admin"
       - "NEXTCLOUD_ADMIN_PASSWORD=admin" # synthetic test credentials
       # --- main adjustments: ---
@@ -59,9 +64,6 @@ services:
       # /volume1/docker/webdavbackup-app-source and activate the line below
       # plus APP_SOURCE_PATH=/app-source:
       # - "/volume1/docker/webdavbackup-app-source:/app-source:ro"
-    depends_on:
-      - db
-      - redis
     logging:
       options:
         max-size: "5m"
@@ -73,11 +75,10 @@ services:
         # Reset wrapper for the Synology test instance (nextcloud service). Runs as
         # the container entrypoint BEFORE the original nextcloud entrypoint. Wipes
         # /var/www/html so that EVERY container start provisions a completely fresh
-        # instance. The database is reset by the db service's own wrapper, which
-        # wipes /var/lib/mysql before the MariaDB entrypoint initializes it fresh
-        # with the configured credentials - no SQL access needed here, so leftover
-        # data from older deployments with different credentials cannot break it.
-        # Set WDB_NO_RESET=1 to keep the existing state (troubleshooting only).
+        # instance. The database is SQLite (SQLITE_DATABASE); its file lives inside
+        # the wiped data directory, so no separate database container is needed and
+        # no database wait loop is required. Set WDB_NO_RESET=1 to keep the existing
+        # state (troubleshooting only).
         #
         # The provisioning script is embedded below as a quoted heredoc, written to
         # /tmp/wdb-provision.sh and exec'd explicitly through the image entrypoint.
@@ -114,9 +115,9 @@ services:
 
         app_dir=/var/www/html/apps/webdavbackup
 
-        # --- 0. wait until Nextcloud is installed (the entrypoint normally did it) ---
+        # --- 0. make sure Nextcloud is installed (the entrypoint normally did it) ---
         installed=""
-        for i in $$(seq 1 60); do
+        for i in $$(seq 1 12); do
           if occ status 2>/dev/null | grep -qE 'installed"?:[[:space:]]*true'; then
             installed=1
             break
@@ -124,8 +125,14 @@ services:
           sleep 5
         done
         if [ -z "$$installed" ]; then
-          err "Nextcloud is not installed - check the db container log"
-          exit 1
+          log "Nextcloud not installed yet - running explicit SQLite installation ..."
+          if ! occ maintenance:install --database sqlite \
+            --database-name "$${SQLITE_DATABASE:-nextcloud}" \
+            --admin-user "$${NEXTCLOUD_ADMIN_USER:-admin}" \
+            --admin-pass "$${NEXTCLOUD_ADMIN_PASSWORD:-admin}"; then
+            err "explicit Nextcloud installation failed"
+            exit 1
+          fi
         fi
         log "Nextcloud is installed"
 
@@ -308,93 +315,7 @@ services:
         exec apache2-foreground
         WDB_PROVISION_EOF
 
-        log "waiting for the database to accept connections ..."
-        db_ok=""
-        for i in $$(seq 1 60); do
-          if php -r '
-            $$host = getenv("MYSQL_HOST") ?: "db";
-            $$user = getenv("MYSQL_USER") ?: "nextcloud";
-            $$pass = getenv("MYSQL_PASSWORD") ?: "nextcloud";
-            $$db   = getenv("MYSQL_DATABASE") ?: "nextcloud";
-            try {
-              $$p = new PDO(
-                "mysql:host=" . $$host . ";port=3306;dbname=" . $$db,
-                $$user,
-                $$pass,
-                [PDO::ATTR_TIMEOUT => 5, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-              );
-              $$p->query("SELECT 1");
-              exit(0);
-            } catch (Throwable $$e) {
-              fwrite(STDERR, "[wdb-reset] db not ready yet: " . $$e->getMessage() . "\n");
-              exit(1);
-            }
-          '; then
-            db_ok=1
-            break
-          fi
-          sleep 5
-        done
-        if [ -z "$$db_ok" ]; then
-          log "ERROR: database did not become ready - the installation will likely fail"
-        else
-          log "database connection established"
-        fi
-
         exec /entrypoint.sh /bin/bash /tmp/wdb-provision.sh
-
-  db:
-    image: mariadb:11@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
-    restart: unless-stopped
-    environment:
-      - "MYSQL_ROOT_PASSWORD=root"
-      - "MYSQL_DATABASE=nextcloud"
-      - "MYSQL_USER=nextcloud"
-      - "MYSQL_PASSWORD=nextcloud"
-      - "WDB_NO_RESET=0" # 1 = keep database state instead of reset (troubleshooting)
-    volumes:
-      - "db-data:/var/lib/mysql"
-    logging:
-      options:
-        max-size: "5m"
-        max-file: "2"
-    entrypoint:
-      - /bin/bash
-      - -c
-      - |
-        # Reset wrapper for the Synology test instance (db service). Runs as the
-        # container entrypoint BEFORE the original MariaDB entrypoint. Wipes
-        # /var/lib/mysql so that EVERY container start initializes a fresh database
-        # with the credentials from the environment. No SQL access is needed, which
-        # also clears out data from older deployments with different credentials.
-        # Set WDB_NO_RESET=1 to keep the existing database state (troubleshooting).
-        #
-        # The original entrypoint is exec'd with the image's default command
-        # (mariadbd) explicitly instead of forwarding command arguments: some
-        # container GUIs drop command arguments when an entrypoint override is
-        # present, which made the container exit silently right after the wipe.
-        set -u
-
-        log() { echo "[wdb-reset] $$*"; }
-
-        if [ "$${WDB_NO_RESET:-0}" = "1" ]; then
-          log "WDB_NO_RESET=1 - keeping existing database state, no reset"
-          exec /usr/local/bin/docker-entrypoint.sh mariadbd
-        fi
-
-        log "wiping /var/lib/mysql (old database files) ..."
-        find /var/lib/mysql -mindepth 1 -delete 2>/dev/null || true
-
-        exec /usr/local/bin/docker-entrypoint.sh mariadbd
-
-  redis:
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-    restart: unless-stopped
-    logging:
-      options:
-        max-size: "5m"
-        max-file: "2"
 
 volumes:
   nc-data:
-  db-data:
