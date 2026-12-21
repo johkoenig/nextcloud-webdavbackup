@@ -49,6 +49,10 @@ cd build/test-instance
 The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)).
 It serves the configured user homes read-only (all write methods return 403) and requires Basic Auth against the app config.
 
+Unencrypted files and files protected by a master key are streamed as plaintext. Files protected by per-user keys are not supported in phase 1: content reads
+fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. These files are not part of a usable content backup. The long-term recovery
+design is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
+
 The endpoint runs through Nextcloud's `remote.php` entry point, which bootstraps the server without running the core login handling. This is required because
 the core would otherwise reject the app-specific Basic Auth credentials with a 401 before routing
 ([#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23)). The service registration is declared in `appinfo/info.xml`
