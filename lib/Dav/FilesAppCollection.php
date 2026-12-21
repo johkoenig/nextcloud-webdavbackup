@@ -19,12 +19,15 @@ use Sabre\DAV;
 
 final class FilesAppCollection extends DAV\Collection {
     public const CONFIG_KEY_EXPOSED_HOME_USERS = 'exposed_home_users';
+    private readonly ManifestGenerator $manifestGenerator;
 
     public function __construct(
         private readonly IAppConfig $config,
         private readonly IRootFolder $rootFolder,
         private readonly IUserManager $userManager,
+        ?ManifestGenerator $manifestGenerator = null,
     ) {
+        $this->manifestGenerator = $manifestGenerator ?? new ManifestGenerator($config);
     }
 
     #[\Override]
@@ -35,6 +38,7 @@ final class FilesAppCollection extends DAV\Collection {
     #[\Override]
     public function getChildren(): array {
         $children = [];
+        $userFolders = [];
         foreach ($this->exposedHomeUserIds() as $uid) {
             $user = $this->userManager->get($uid);
             if (!$user instanceof IUser || $user->isEnabled() !== true) {
@@ -45,9 +49,14 @@ final class FilesAppCollection extends DAV\Collection {
             } catch (NotFoundException) {
                 continue;
             }
-            $children[] = new UserHomeCollection($folder, $uid, $this->config);
+            $userFolders[$uid] = $folder;
+            $children[] = new UserHomeCollection($folder, $uid, $this->config, $this->manifestGenerator);
         }
-        return $children;
+        $manifest = new ManifestNode(
+            fn (): string => $this->manifestGenerator->generateApp('files', $userFolders),
+            $this->manifestGenerator->getLastModified(),
+        );
+        return [$manifest, ...$children];
     }
 
     /**

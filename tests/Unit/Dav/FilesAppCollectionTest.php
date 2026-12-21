@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
 use OCA\WebdavBackup\Dav\FilesAppCollection;
+use OCA\WebdavBackup\Dav\ManifestNode;
 use OCA\WebdavBackup\Dav\UserHomeCollection;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -39,36 +40,50 @@ final class FilesAppCollectionTest extends TestCase {
         $rootFolder->method('getUserFolder')->willReturnCallback(function (string $uid): Folder {
             $folder = $this->createStub(Folder::class);
             $folder->method('getMTime')->willReturn(1700000000);
+            $folder->method('getDirectoryListing')->willReturn([]);
             return $folder;
         });
 
         return new FilesAppCollection($config, $rootFolder, $userManager);
     }
 
-    public function testListsConfiguredHomesAndSkipsDeletedAndDisabledUsers(): void {
+    public function testListsManifestAndConfiguredHomesAndSkipsDeletedAndDisabledUsers(): void {
         $children = $this->makeCollection('["alice","bob","gone","disabled"]')->getChildren();
-        self::assertCount(2, $children);
-        self::assertContainsOnlyInstancesOf(UserHomeCollection::class, $children);
-        self::assertSame('alice', $children[0]->getName());
-        self::assertSame('bob', $children[1]->getName());
+        self::assertCount(3, $children);
+        self::assertInstanceOf(ManifestNode::class, $children[0]);
+        self::assertContainsOnlyInstancesOf(UserHomeCollection::class, array_slice($children, 1));
+        self::assertSame('alice', $children[1]->getName());
+        self::assertSame('bob', $children[2]->getName());
     }
 
-    public function testEmptyConfigExposesNothing(): void {
-        self::assertSame([], $this->makeCollection('')->getChildren());
+    public function testEmptyConfigExposesOnlyAppManifest(): void {
+        $children = $this->makeCollection('')->getChildren();
+        self::assertCount(1, $children);
+        self::assertInstanceOf(ManifestNode::class, $children[0]);
     }
 
-    public function testInvalidJsonExposesNothing(): void {
-        self::assertSame([], $this->makeCollection('{invalid')->getChildren());
+    public function testInvalidJsonExposesOnlyAppManifest(): void {
+        $children = $this->makeCollection('{invalid')->getChildren();
+        self::assertCount(1, $children);
+        self::assertInstanceOf(ManifestNode::class, $children[0]);
     }
 
-    public function testNonArrayJsonExposesNothing(): void {
-        self::assertSame([], $this->makeCollection('"alice"')->getChildren());
+    public function testNonArrayJsonExposesOnlyAppManifest(): void {
+        $children = $this->makeCollection('"alice"')->getChildren();
+        self::assertCount(1, $children);
+        self::assertInstanceOf(ManifestNode::class, $children[0]);
     }
 
     public function testNonStringEntriesAreIgnored(): void {
         $children = $this->makeCollection('["alice", 42, null, ""]')->getChildren();
-        self::assertCount(1, $children);
-        self::assertSame('alice', $children[0]->getName());
+        self::assertCount(2, $children);
+        self::assertInstanceOf(ManifestNode::class, $children[0]);
+        self::assertSame('alice', $children[1]->getName());
+    }
+
+    public function testAppManifestIsAvailableByName(): void {
+        $child = $this->makeCollection('')->getChild('manifest.json');
+        self::assertInstanceOf(ManifestNode::class, $child);
     }
 
     public function testAppName(): void {

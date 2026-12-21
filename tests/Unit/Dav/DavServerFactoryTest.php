@@ -85,8 +85,9 @@ final class DavServerFactoryTest extends TestCase {
         self::assertSame(207, $response->getStatus());
         $body = $response->getBody();
         self::assertIsString($body);
-        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertSame(3, substr_count($body, '<d:response>'));
         self::assertStringContainsString('files', $body);
+        self::assertStringContainsString('manifest.json', $body);
         self::assertStringNotContainsString('alice', $body);
     }
 

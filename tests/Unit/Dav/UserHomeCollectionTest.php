@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
 use OCA\WebdavBackup\Dav\HomeDirectoryNode;
+use OCA\WebdavBackup\Dav\ManifestNode;
 use OCA\WebdavBackup\Dav\UserHomeCollection;
 use OCP\Files\Folder;
 use OCP\IAppConfig;
@@ -20,6 +21,7 @@ final class UserHomeCollectionTest extends TestCase {
     private function makeNode(): UserHomeCollection {
         $folder = $this->createStub(Folder::class);
         $folder->method('getMTime')->willReturn(1700000000);
+        $folder->method('getDirectoryListing')->willReturn([]);
         return new UserHomeCollection($folder, 'alice', $this->createStub(IAppConfig::class));
     }
 
@@ -29,17 +31,24 @@ final class UserHomeCollectionTest extends TestCase {
         self::assertSame(1700000000, $node->getLastModified());
     }
 
-    public function testContainsOnlyDataCollection(): void {
+    public function testContainsDataCollectionAndManifest(): void {
         $children = $this->makeNode()->getChildren();
-        self::assertCount(1, $children);
+        self::assertCount(2, $children);
         self::assertInstanceOf(HomeDirectoryNode::class, $children[0]);
         self::assertSame('data', $children[0]->getName());
+        self::assertInstanceOf(ManifestNode::class, $children[1]);
+        self::assertSame('manifest.json', $children[1]->getName());
     }
 
     public function testDataCollectionIsAvailableByName(): void {
         $child = $this->makeNode()->getChild('data');
         self::assertInstanceOf(HomeDirectoryNode::class, $child);
         self::assertSame('data', $child->getName());
+    }
+
+    public function testManifestIsAvailableByName(): void {
+        $child = $this->makeNode()->getChild('manifest.json');
+        self::assertInstanceOf(ManifestNode::class, $child);
     }
 
     public function testCreateFileIsForbidden(): void {

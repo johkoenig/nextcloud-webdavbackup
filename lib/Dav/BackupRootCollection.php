@@ -20,11 +20,14 @@ use Sabre\DAV;
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class BackupRootCollection extends DAV\Collection {
+    private readonly ManifestGenerator $manifestGenerator;
+
     public function __construct(
         private readonly IAppConfig $config,
         private readonly IRootFolder $rootFolder,
         private readonly IUserManager $userManager,
     ) {
+        $this->manifestGenerator = new ManifestGenerator($config);
     }
 
     #[\Override]
@@ -34,6 +37,13 @@ final class BackupRootCollection extends DAV\Collection {
 
     #[\Override]
     public function getChildren(): array {
-        return [new FilesAppCollection($this->config, $this->rootFolder, $this->userManager)];
+        $manifest = new ManifestNode(
+            fn (): string => $this->manifestGenerator->generateGlobal(['files']),
+            $this->manifestGenerator->getLastModified(),
+        );
+        return [
+            $manifest,
+            new FilesAppCollection($this->config, $this->rootFolder, $this->userManager, $this->manifestGenerator),
+        ];
     }
 }

@@ -11,6 +11,7 @@ namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
 use OCA\WebdavBackup\Dav\BackupRootCollection;
 use OCA\WebdavBackup\Dav\FilesAppCollection;
+use OCA\WebdavBackup\Dav\ManifestNode;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
 use OCP\IUserManager;
@@ -25,11 +26,18 @@ final class BackupRootCollectionTest extends TestCase {
         );
     }
 
-    public function testRootContainsOnlyFilesApp(): void {
+    public function testRootContainsGlobalManifestAndFilesApp(): void {
         $children = $this->makeCollection()->getChildren();
-        self::assertCount(1, $children);
-        self::assertInstanceOf(FilesAppCollection::class, $children[0]);
-        self::assertSame('files', $children[0]->getName());
+        self::assertCount(2, $children);
+        self::assertInstanceOf(ManifestNode::class, $children[0]);
+        self::assertSame('manifest.json', $children[0]->getName());
+        self::assertInstanceOf(FilesAppCollection::class, $children[1]);
+        self::assertSame('files', $children[1]->getName());
+    }
+
+    public function testGlobalManifestIsAvailableByName(): void {
+        $child = $this->makeCollection()->getChild('manifest.json');
+        self::assertInstanceOf(ManifestNode::class, $child);
     }
 
     public function testRootName(): void {

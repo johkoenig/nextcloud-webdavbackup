@@ -24,7 +24,9 @@ defined in [ADR-0005](0005-data-scope.md), and the endpoint remains read-only as
 1. **`data/` separates content from metadata.** Each app/user/folder node places native content below `data/`; manifests and future metadata such as ACLs and
    shares remain siblings of `data/` and can evolve independently.
 1. **Manifest format = JSON.** Manifests are metadata and tables of content, not user-data exports. They exist at three levels: global `/manifest.json`, per-app
-   `/files/manifest.json`, and per-node `/files/<user-id>/manifest.json`. They can contain stable IDs, ETags, SHA-256 hashes, sizes, and timestamps.
+   `/files/manifest.json`, and per-node `/files/<user-id>/manifest.json`. They can contain stable IDs, ETags, SHA-256 hashes, sizes, and timestamps. Manifests
+   are generated on demand without a cross-request cache; one DAV node instance memoizes its payload only to keep response headers and body consistent. App
+   totals use metadata without reading file content. Per-user content hashes use the same plaintext stream and encryption refusal as native file reads.
 1. **User data format = native or standard.** Original files remain unchanged for `files/`. CalDAV and CardDAV data use `.ics` and `.vcf`; where no native or
    standard exchange format exists, JSON is the fallback. These formats keep backup and later restore imports conversion-free; they do not make the backup
    endpoint writable.

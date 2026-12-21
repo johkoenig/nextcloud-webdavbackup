@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#63).
+# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#61/#62/#63).
 # Runs against a fresh local test instance with synthetic data only.
 #
 # Verifies:
@@ -13,12 +13,15 @@
 #   - OPTIONS -> read-only Allow/DAV headers; HEAD -> metadata without a body
 #   - valid PROPFIND -> 207 with exact root/app/user child sets below files/
 #   - old user-centric paths and encoded traversal -> 404 without content or 5xx
+#   - global/app/user JSON manifests -> exact schema and source inventory (SHA-256)
+#   - per-user encrypted app/user manifests -> 403; global app list remains readable
 #   - unencrypted/master-key GET -> 200 with byte-identical content (SHA-256)
 #   - per-user encrypted GET -> 403 with unsupported-encryption header
 #   - Range -> exact partial content; invalid Range -> 416
 #   - PUT/DELETE/MKCOL/PROPPATCH/COPY/MOVE/LOCK/UNLOCK -> 403
-#   - RUN_RCLONE=1: complete file/directory manifest with SHA-256, empty dirs,
-#     Unicode/reserved names, zero-change and single-file modification pulls
+#   - RUN_RCLONE=1: complete file/directory/manifest inventory with SHA-256,
+#     empty dirs, Unicode/reserved names, zero-change user-data and single-file
+#     modification pulls plus on-demand manifest refreshes
 #   - NC_LARGE_FILE_BYTES: streamed full GET, HEAD, and exact Range responses
 #   - owner, SSE, deleted-home, and trash/version measurements
 #   - direct entry point call -> 401 with credentials (core intercepts) /
@@ -164,12 +167,24 @@ from pathlib import Path
 expected_path, destination, description = sys.argv[1:]
 expected = [json.loads(line) for line in Path(expected_path).read_text(encoding="utf-8").splitlines() if line]
 root = Path(destination)
+manifest_paths = {row["path"] for row in expected if row.get("type") == "manifest"}
 paths = sorted((path for path in root.rglob("*") if path.is_file() or path.is_dir()), key=lambda path: path.relative_to(root).as_posix())
 actual = []
 for path in paths:
     relative_path = path.relative_to(root).as_posix()
     if path.is_dir():
         actual.append({"path": relative_path, "type": "directory", "size": 0, "sha256": None})
+        continue
+    if relative_path in manifest_paths:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload.pop("generated", None)
+        canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        actual.append({
+            "path": relative_path,
+            "type": "manifest",
+            "size": path.stat().st_size,
+            "sha256": hashlib.sha256(canonical).hexdigest(),
+        })
         continue
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -188,7 +203,8 @@ if actual != expected:
     raise SystemExit(f"FAIL: {description}:\n{difference}")
 file_count = sum(row.get("type") == "file" for row in expected)
 directory_count = sum(row.get("type") == "directory" for row in expected)
-print(f"ok: {description} ({file_count} files and {directory_count} directories match metadata and file SHA-256)")
+manifest_count = sum(row.get("type") == "manifest" for row in expected)
+print(f"ok: {description} ({file_count} files, {directory_count} directories, and {manifest_count} manifests match)")
 PY
 }
 
@@ -234,20 +250,21 @@ generate_source_manifest() {
 }
 
 manifest_file_stats() {
-  python3 - "$1" <<'PY'
+  python3 - "$1" "${2:-file}" <<'PY'
 import json
 import sys
 from pathlib import Path
 
 rows = [json.loads(line) for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line]
+selector = sys.argv[2]
 if not rows:
     raise SystemExit("FAIL: source manifest is empty")
-if any(row.get("type") not in {"file", "directory"} for row in rows):
+if any(row.get("type") not in {"file", "directory", "manifest"} for row in rows):
     raise SystemExit("FAIL: source manifest contains an unknown entry type")
-files = [row for row in rows if row["type"] == "file"]
-if not files:
-    raise SystemExit("FAIL: source manifest contains no files")
-print(sum(int(row["size"]) for row in files), len(files))
+selected = [row for row in rows if row["type"] in {"file", "manifest"}] if selector == "all" else [row for row in rows if row["type"] == selector]
+if not selected:
+    raise SystemExit(f"FAIL: source manifest contains no entries for selector {selector}")
+print(sum(int(row["size"]) for row in selected), len(selected))
 PY
 }
 
@@ -311,7 +328,7 @@ assert_rclone_fixtures() {
   for path in empty-dir empty-parent/empty-child; do
     code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
       -H 'Content-Type: application/xml; charset=utf-8' \
-      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
       -o /dev/null -w '%{http_code}' "$base/files/testuser1/data/$path/")
     assert_status 207 "$code" "backup exposes rclone fixture collection $path"
   done
@@ -338,12 +355,17 @@ run_rclone_full_cycle() {
   local third_log=/tmp/regression-rclone-third.jsonl
   local source_manifest=/tmp/regression-rclone-source.jsonl
   local modified=/tmp/regression-rclone-modified.bin
-  local manifest_stats expected_bytes expected_transfers modified_bytes code
+  local manifest_stats expected_bytes expected_transfers modified_bytes code manifest_bytes manifest_transfers
   local user_base="http://localhost:${port}/remote.php/dav/files/testuser1"
   local rclone_flags=(
     --create-empty-src-dirs
     --use-json-log -v --stats=1s --stats-one-line
     --retries 1 --low-level-retries 1 --contimeout 15s --timeout 60s
+  )
+  local manifest_exclude_flags=(
+    --exclude 'manifest.json'
+    --exclude 'files/manifest.json'
+    --exclude 'files/*/manifest.json'
   )
 
   if [[ "$encryption_mode" == "per-user" ]]; then
@@ -371,8 +393,11 @@ run_rclone_full_cycle() {
   assert_rclone_fixtures
   generate_source_manifest "$source_manifest"
   assert_rclone_fixture_manifest "$source_manifest"
+  assert_endpoint_manifests "$source_manifest"
+  append_endpoint_manifest_entries "$source_manifest"
+  sort_manifest_rows "$source_manifest"
 
-  manifest_stats=$(manifest_file_stats "$source_manifest")
+  manifest_stats=$(manifest_file_stats "$source_manifest" all)
   read -r expected_bytes expected_transfers <<< "$manifest_stats"
 
   rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" \
@@ -391,17 +416,31 @@ run_rclone_full_cycle() {
   if (assert_rclone_manifest "$source_manifest" "$negative_dest" "negative control") >/dev/null 2>&1; then
     fail "rclone manifest negative control accepted an extra empty directory"
   fi
+  rm -rf "$negative_dest"
+  cp -a "$destination" "$negative_dest"
+  python3 - "$negative_dest/files/testuser1/manifest.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+payload = json.loads(path.read_text(encoding="utf-8"))
+payload["files"][0]["sha256"] = "0" * 64
+path.write_text(json.dumps(payload), encoding="utf-8")
+PY
+  if (assert_rclone_manifest "$source_manifest" "$negative_dest" "negative control") >/dev/null 2>&1; then
+    fail "rclone manifest negative control accepted an altered manifest hash"
+  fi
   if (assert_transfer_stats "$first_log" 0 0 "negative control") >/dev/null 2>&1; then
     fail "rclone stats negative control accepted nonzero transfers"
   fi
-  echo "ok: rclone negative controls reject extra files, empty directories, and nonzero transfer stats"
+  echo "ok: rclone negative controls reject extra files, empty directories, altered manifests, and nonzero transfer stats"
   rm -rf "$negative_dest"
 
-  rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" \
+  rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" "${manifest_exclude_flags[@]}" \
     2>&1 | tee "$second_log"
-  assert_transfer_stats "$second_log" 0 0 "unchanged second rclone pull"
+  assert_transfer_stats "$second_log" 0 0 "unchanged second user-data rclone pull"
   assert_rclone_manifest "$source_manifest" "$destination" "unchanged second rclone pull preserves the complete manifest"
-  record_measurement "rclone: full pull matched $expected_transfers files ($expected_bytes bytes) by SHA-256; unchanged second pull transferred 0 bytes"
+  record_measurement "rclone: initial full pull matched $expected_transfers objects ($expected_bytes bytes); unchanged second user-data pull excluded on-demand manifests and transferred 0 bytes"
 
   printf 'synthetic document 1 modified after the first pull\n' > "$modified"
   modified_bytes=$(wc -c < "$modified" | tr -d ' ')
@@ -411,13 +450,21 @@ run_rclone_full_cycle() {
   assert_status 204 "$code" "modify one source file through user WebDAV"
   generate_source_manifest "$source_manifest"
   assert_rclone_fixture_manifest "$source_manifest"
+  assert_endpoint_manifests "$source_manifest"
+  append_endpoint_manifest_entries "$source_manifest"
+  sort_manifest_rows "$source_manifest"
+  manifest_stats=$(manifest_file_stats "$source_manifest" manifest)
+  read -r manifest_bytes manifest_transfers <<< "$manifest_stats"
+  expected_bytes=$((modified_bytes + manifest_bytes))
+  expected_transfers=$((1 + manifest_transfers))
 
+  sleep 1.1
   rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" \
     2>&1 | tee "$third_log"
-  assert_transfer_stats "$third_log" "$modified_bytes" 1 "single-file modification rclone pull"
+  assert_transfer_stats "$third_log" "$expected_bytes" "$expected_transfers" "single-file modification and manifest refresh rclone pull"
   assert_byte_identity "$modified" "$destination/files/testuser1/data/documents/readme.txt" "modified file bytes after third pull"
   assert_rclone_manifest "$source_manifest" "$destination" "third rclone pull matches the regenerated complete manifest"
-  record_measurement "rclone: modification pulled exactly 1 file ($modified_bytes bytes); complete manifest matched again"
+  record_measurement "rclone: modification pulled exactly 1 user file plus $manifest_transfers refreshed manifests ($expected_bytes bytes total); complete inventory matched again"
 
   rm -f "$config" "$first_log" "$second_log" "$third_log" "$source_manifest" "$modified"
   rm -rf "$destination" "$negative_dest"
@@ -501,6 +548,225 @@ assert_home_set() {
     fail "$description: expected [$(echo "$expected" | tr '\n' ' ')], got [$(echo "$actual" | tr '\n' ' ')]"
   fi
   echo "ok: $description (exact set match)"
+}
+
+download_endpoint_manifests() {
+  local spec name path code
+  for spec in \
+    'global:manifest.json' \
+    'app:files/manifest.json' \
+    'user1:files/testuser1/manifest.json' \
+    'user2:files/testuser2/manifest.json' \
+    'user3:files/testuser3/manifest.json'; do
+    name="${spec%%:*}"
+    path="${spec#*:}"
+    code=$(curl -s --max-time 120 -u "$handle:$password" \
+      -D "/tmp/regression-manifest-$name.headers" \
+      -o "/tmp/regression-manifest-$name.json" -w '%{http_code}' "$base/$path")
+    assert_no_server_error "$code" "manifest GET $path"
+    assert_status 200 "$code" "manifest GET $path"
+    assert_header "/tmp/regression-manifest-$name.headers" Content-Type 'application/json' "manifest GET $path content type"
+  done
+}
+
+validate_endpoint_manifests() {
+  python3 - "$1" <<'PY'
+import datetime
+import json
+import sys
+from pathlib import Path
+
+source_path = Path(sys.argv[1])
+source = [json.loads(line) for line in source_path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(f"FAIL: manifest validation: {message}")
+
+
+def load(name):
+    path = Path(f"/tmp/regression-manifest-{name}.json")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"FAIL: manifest validation: cannot load {name}: {error}") from error
+    require(isinstance(payload, dict), f"{name} is not a JSON object")
+    require(set(payload) >= {"version", "generated"}, f"{name} lacks version/generated")
+    require(payload["version"] == 1, f"{name} has unsupported version")
+    try:
+        datetime.datetime.strptime(payload["generated"], "%Y-%m-%dT%H:%M:%SZ")
+    except (KeyError, TypeError, ValueError) as error:
+        raise SystemExit(f"FAIL: manifest validation: {name} has invalid generated timestamp") from error
+    return payload
+
+
+global_payload = load("global")
+require(set(global_payload) == {"version", "generated", "apps", "appCount"}, "global manifest schema mismatch")
+require(global_payload["apps"] == ["files"], "global manifest app list mismatch")
+require(global_payload["appCount"] == 1, "global manifest app count mismatch")
+
+app_payload = load("app")
+require(
+    set(app_payload) == {"version", "generated", "app", "users", "totalFiles", "totalBytes"},
+    "app manifest schema mismatch",
+)
+require(app_payload["app"] == "files", "app manifest app ID mismatch")
+require(app_payload["users"] == ["testuser1", "testuser2", "testuser3"], "app manifest user list mismatch")
+source_files = [row for row in source if row.get("type") == "file"]
+require(app_payload["totalFiles"] == len(source_files), "app manifest totalFiles mismatch")
+require(app_payload["totalBytes"] == sum(int(row["size"]) for row in source_files), "app manifest totalBytes mismatch")
+
+for index, uid in enumerate(("testuser1", "testuser2", "testuser3"), start=1):
+    payload = load(f"user{index}")
+    require(set(payload) == {"version", "generated", "user", "files"}, f"{uid} manifest schema mismatch")
+    require(payload["user"] == uid, f"{uid} manifest user mismatch")
+    require(isinstance(payload["files"], list), f"{uid} files is not a list")
+    prefix = f"files/{uid}/"
+    expected = {
+        row["path"][len(prefix):]: row
+        for row in source_files
+        if row["path"].startswith(prefix)
+    }
+    actual = {}
+    for entry in payload["files"]:
+        require(isinstance(entry, dict), f"{uid} has a non-object file entry")
+        require(set(entry) == {"path", "id", "etag", "sha256", "size", "mtime"}, f"{uid} file entry schema mismatch")
+        path = entry["path"]
+        require(isinstance(path, str) and path not in actual, f"{uid} has duplicate/invalid path")
+        actual[path] = entry
+    require(set(actual) == set(expected), f"{uid} complete file set mismatch")
+    for path, entry in actual.items():
+        source_row = expected[path]
+        require(type(entry["id"]) is int and entry["id"] > 0, f"{uid} {path} has invalid stable ID")
+        require(isinstance(entry["etag"], str) and bool(entry["etag"]), f"{uid} {path} has invalid ETag")
+        require(entry["sha256"] == source_row["sha256"], f"{uid} {path} SHA-256 mismatch")
+        require(type(entry["size"]) is int and entry["size"] == source_row["size"], f"{uid} {path} size mismatch")
+        require(type(entry["mtime"]) is int and entry["mtime"] > 0, f"{uid} {path} has invalid mtime")
+
+print(f"ok: global/app/user manifests match {len(source_files)} source files, sizes, and SHA-256 hashes")
+PY
+}
+
+assert_endpoint_manifests() {
+  download_endpoint_manifests
+  validate_endpoint_manifests "$1"
+}
+
+append_endpoint_manifest_entries() {
+  python3 - "$1" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+output = Path(sys.argv[1])
+specs = [
+    ("manifest.json", "global"),
+    ("files/manifest.json", "app"),
+    ("files/testuser1/manifest.json", "user1"),
+    ("files/testuser2/manifest.json", "user2"),
+    ("files/testuser3/manifest.json", "user3"),
+]
+with output.open("a", encoding="utf-8") as stream:
+    for path, name in specs:
+        manifest_path = Path(f"/tmp/regression-manifest-{name}.json")
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        payload.pop("generated", None)
+        canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        row = {
+            "path": path,
+            "type": "manifest",
+            "size": manifest_path.stat().st_size,
+            "sha256": hashlib.sha256(canonical).hexdigest(),
+        }
+        stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n")
+PY
+}
+
+sort_manifest_rows() {
+  python3 - "$1" <<'PY'
+import json
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+rows.sort(key=lambda row: row["path"])
+temporary = path.with_name(path.name + ".sorted")
+temporary.write_text("".join(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+temporary.replace(path)
+PY
+}
+
+assert_manifest_read_methods() {
+  local spec name path expected_size code
+  for spec in \
+    'global:manifest.json' \
+    'app:files/manifest.json' \
+    'user1:files/testuser1/manifest.json' \
+    'user2:files/testuser2/manifest.json' \
+    'user3:files/testuser3/manifest.json'; do
+    name="${spec%%:*}"
+    path="${spec#*:}"
+    expected_size=$(wc -c < "/tmp/regression-manifest-$name.json" | tr -d ' ')
+    code=$(curl -s --max-time 120 -u "$handle:$password" -I \
+      -D "/tmp/regression-manifest-$name-head.headers" \
+      -o "/tmp/regression-manifest-$name-head.bin" -w '%{http_code}' "$base/$path")
+    assert_status 200 "$code" "manifest HEAD $path"
+    assert_header "/tmp/regression-manifest-$name-head.headers" Content-Length "$expected_size" "manifest HEAD $path length"
+    assert_head_has_no_body "/tmp/regression-manifest-$name-head.headers" "/tmp/regression-manifest-$name-head.bin" "manifest HEAD $path"
+    code=$(curl -s --max-time 120 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
+      -H 'Content-Type: application/xml; charset=utf-8' \
+      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
+      -o "/tmp/regression-manifest-$name-propfind.xml" -w '%{http_code}' "$base/$path")
+    assert_status 207 "$code" "manifest PROPFIND $path"
+  done
+}
+
+assert_per_user_manifest_refusals() {
+  local path code
+  code=$(curl -s --max-time 30 -u "$handle:$password" \
+    -o /tmp/regression-manifest-global.json -w '%{http_code}' "$base/manifest.json")
+  assert_status 200 "$code" "global manifest remains readable in per-user mode"
+  python3 - <<'PY'
+import json
+from pathlib import Path
+payload = json.loads(Path("/tmp/regression-manifest-global.json").read_text(encoding="utf-8"))
+assert set(payload) == {"version", "generated", "apps", "appCount"}
+assert payload["version"] == 1 and payload["apps"] == ["files"] and payload["appCount"] == 1
+print("ok: global manifest schema is valid in per-user mode")
+PY
+  for path in \
+    files/manifest.json \
+    files/testuser1/manifest.json \
+    files/testuser2/manifest.json \
+    files/testuser3/manifest.json; do
+    code=$(curl -s --max-time 120 -u "$handle:$password" \
+      -D /tmp/regression-manifest-refused.headers \
+      -o /tmp/regression-manifest-refused.bin -w '%{http_code}' "$base/$path")
+    assert_no_server_error "$code" "per-user manifest refusal $path"
+    assert_status 403 "$code" "per-user manifest refusal $path"
+    assert_header /tmp/regression-manifest-refused.headers X-WebDAV-Backup-Status 'unsupported-encryption' "per-user manifest refusal $path"
+    if grep -q 'totalFiles\|sha256' /tmp/regression-manifest-refused.bin; then
+      fail "per-user manifest refusal $path leaked inventory metadata"
+    fi
+  done
+}
+
+assert_app_manifest_users() {
+  local expected="$1" code
+  code=$(curl -s --max-time 120 -u "$handle:$password" \
+    -o /tmp/regression-manifest-app-users.json -w '%{http_code}' "$base/files/manifest.json")
+  assert_status 200 "$code" "app manifest user-list check"
+  python3 - "$expected" <<'PY'
+import json
+import sys
+from pathlib import Path
+payload = json.loads(Path("/tmp/regression-manifest-app-users.json").read_text(encoding="utf-8"))
+expected = sys.argv[1].split(",") if sys.argv[1] else []
+assert payload["users"] == expected, (payload["users"], expected)
+print(f"ok: app manifest users match {expected}")
+PY
 }
 
 restart_nextcloud() {
@@ -632,27 +898,29 @@ fi
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-propfind.xml -w '%{http_code}' "$base/")
 assert_status 207 "$code" "valid PROPFIND"
 assert_no_server_error "$code" "valid PROPFIND"
 
-assert_home_set 'files' /tmp/regression-propfind.xml "PROPFIND root lists exactly the files app"
+expected_root=$(printf 'files\nmanifest.json')
+assert_home_set "$expected_root" /tmp/regression-propfind.xml "PROPFIND root lists exactly the files app and global manifest"
 
-expected_homes=$(printf 'testuser1\ntestuser2\ntestuser3')
+expected_homes=$(printf 'manifest.json\ntestuser1\ntestuser2\ntestuser3')
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-files-propfind.xml -w '%{http_code}' "$base/files/")
 assert_status 207 "$code" "files app PROPFIND"
-assert_home_set "$expected_homes" /tmp/regression-files-propfind.xml "files app lists exactly the configured homes" 'files'
+assert_home_set "$expected_homes" /tmp/regression-files-propfind.xml "files app lists exactly the configured homes and app manifest" 'files'
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-user-propfind.xml -w '%{http_code}' "$base/files/testuser1/")
 assert_status 207 "$code" "user home PROPFIND"
-assert_home_set 'data' /tmp/regression-user-propfind.xml "user home lists exactly the data collection" 'files/testuser1'
+expected_user_children=$(printf 'data\nmanifest.json')
+assert_home_set "$expected_user_children" /tmp/regression-user-propfind.xml "user home lists exactly data and the user manifest" 'files/testuser1'
 
 code=$(curl -s --max-time 15 -u "$handle:$password" \
   -o /tmp/regression-old-path.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
@@ -660,6 +928,44 @@ assert_no_server_error "$code" "old user-centric path"
 assert_status 404 "$code" "old user-centric path exposes no content"
 if grep -q 'synthetic document' /tmp/regression-old-path.bin; then
   fail "old user-centric path returned file content"
+fi
+
+echo "=== Manifest checks ==="
+if [[ "$encryption_mode" == "per-user" ]]; then
+  assert_per_user_manifest_refusals
+else
+  manifest_source=/tmp/regression-endpoint-source.jsonl
+  generate_source_manifest "$manifest_source"
+  assert_endpoint_manifests "$manifest_source"
+  assert_manifest_read_methods
+  cp /tmp/regression-manifest-user1.json /tmp/regression-manifest-user1.backup
+  python3 - <<'PY'
+import json
+from pathlib import Path
+path = Path("/tmp/regression-manifest-user1.json")
+payload = json.loads(path.read_text(encoding="utf-8"))
+payload["files"][0]["sha256"] = "0" * 64
+path.write_text(json.dumps(payload), encoding="utf-8")
+PY
+  if (validate_endpoint_manifests "$manifest_source") >/dev/null 2>&1; then
+    fail "manifest negative control accepted an altered SHA-256"
+  fi
+  mv /tmp/regression-manifest-user1.backup /tmp/regression-manifest-user1.json
+  cp /tmp/regression-manifest-global.json /tmp/regression-manifest-global.backup
+  python3 - <<'PY'
+import json
+from pathlib import Path
+path = Path("/tmp/regression-manifest-global.json")
+payload = json.loads(path.read_text(encoding="utf-8"))
+payload["apps"].append("dav")
+payload["appCount"] = 2
+path.write_text(json.dumps(payload), encoding="utf-8")
+PY
+  if (validate_endpoint_manifests "$manifest_source") >/dev/null 2>&1; then
+    fail "manifest negative control accepted an altered app list"
+  fi
+  mv /tmp/regression-manifest-global.backup /tmp/regression-manifest-global.json
+  echo "ok: manifest negative controls reject altered hashes and app lists"
 fi
 
 echo "=== Encoded traversal checks ==="
@@ -756,6 +1062,15 @@ for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
   assert_status 403 "$code" "$method is read-only refused"
 done
 
+for path in manifest.json files/manifest.json files/testuser1/manifest.json; do
+  for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
+    code=$(curl -s --max-time 30 -u "$handle:$password" -X "$method" \
+      -o /dev/null -w '%{http_code}' "$base/$path")
+    assert_no_server_error "$code" "$method manifest read-only refusal $path"
+    assert_status 403 "$code" "$method manifest read-only refusal $path"
+  done
+done
+
 if [[ "${RUN_RCLONE:-0}" == "1" ]]; then
   echo "=== rclone full cycle ==="
   run_rclone_full_cycle
@@ -840,7 +1155,7 @@ assert_status 404 "$code" "deleted file is not exposed"
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-trash-propfind.xml -w '%{http_code}' "$base/files/testuser2/data/documents/")
 assert_no_server_error "$code" "trash exclusion PROPFIND"
 assert_status 207 "$code" "trash exclusion PROPFIND"
@@ -860,17 +1175,24 @@ run_occ user:disable testuser3
 restart_nextcloud
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-disabled-home-propfind.xml -w '%{http_code}' "$base/files/")
 assert_no_server_error "$code" "disabled home PROPFIND"
 assert_status 207 "$code" "disabled home PROPFIND"
-expected_homes=$(printf 'testuser1\ntestuser2')
+expected_homes=$(printf 'manifest.json\ntestuser1\ntestuser2')
 assert_home_set "$expected_homes" /tmp/regression-disabled-home-propfind.xml "disabled home is omitted" 'files'
 code=$(curl -s --max-time 15 -u "$handle:$password" \
   -o /dev/null -w '%{http_code}' "$base/files/testuser3/data/documents/readme.txt")
 assert_no_server_error "$code" "disabled home direct GET"
 assert_status 404 "$code" "disabled home direct GET exposes no content"
-record_measurement "disabled home: user and direct file URL are not exposed while disabled"
+code=$(curl -s --max-time 30 -u "$handle:$password" \
+  -o /dev/null -w '%{http_code}' "$base/files/testuser3/manifest.json")
+assert_no_server_error "$code" "disabled home manifest GET"
+assert_status 404 "$code" "disabled home manifest GET exposes no inventory"
+if [[ "$encryption_mode" != "per-user" ]]; then
+  assert_app_manifest_users 'testuser1,testuser2'
+fi
+record_measurement "disabled home: user, direct file URL, and manifest are not exposed while disabled"
 run_occ user:enable testuser3
 restart_nextcloud
 
@@ -879,17 +1201,24 @@ run_occ user:delete testuser3
 restart_nextcloud
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-deleted-home-propfind.xml -w '%{http_code}' "$base/files/")
 assert_no_server_error "$code" "deleted home PROPFIND"
 assert_status 207 "$code" "deleted home PROPFIND"
-expected_homes=$(printf 'testuser1\ntestuser2')
+expected_homes=$(printf 'manifest.json\ntestuser1\ntestuser2')
 assert_home_set "$expected_homes" /tmp/regression-deleted-home-propfind.xml "deleted home is omitted" 'files'
 code=$(curl -s --max-time 15 -u "$handle:$password" \
   -o /dev/null -w '%{http_code}' "$base/files/testuser3/data/documents/readme.txt")
 assert_no_server_error "$code" "deleted home direct GET"
 assert_status 404 "$code" "deleted home direct GET exposes no skeleton"
-record_measurement "deleted home: user and direct file URL are not exposed after deletion"
+code=$(curl -s --max-time 30 -u "$handle:$password" \
+  -o /dev/null -w '%{http_code}' "$base/files/testuser3/manifest.json")
+assert_no_server_error "$code" "deleted home manifest GET"
+assert_status 404 "$code" "deleted home manifest GET exposes no inventory"
+if [[ "$encryption_mode" != "per-user" ]]; then
+  assert_app_manifest_users 'testuser1,testuser2'
+fi
+record_measurement "deleted home: user, direct file URL, and manifest are not exposed after deletion"
 
 echo ""
 echo "All regression checks passed."

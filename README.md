@@ -9,6 +9,8 @@ full backups over WebDAV.
 
 - User home directories are exposed as read-only mounts below `files/<user-id>/data/`; team folders are planned for M1
   ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
+- Global, per-app, and per-user JSON manifests describe the app list, user list, and complete file inventory with stable IDs, ETags, SHA-256 hashes, sizes, and
+  mtimes.
 - Calendars, tasks, and contacts will be exported as virtual `.ics` / `.vcf` files (planned for v2).
 - Read-only by design: every write method is rejected with 403.
 - Basic Auth is validated against the app config via `OCP\Security\IHasher`. The phase 1 spike uses a single handle plus password hash in the app config; the M1
@@ -34,19 +36,22 @@ answers every request with 401. Point your backup client at:
 https://<your-nextcloud>/remote.php/webdavbackup/
 ```
 
-The current backup tree has one app-centric top-level collection. Native file content is separated from metadata, which is planned as JSON manifests in
-[#61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61):
+The backup tree uses technical app IDs at the top level and separates native content from JSON metadata. Manifests are generated on demand without a
+cross-request cache:
 
 ```text
 /remote.php/webdavbackup/
+├── manifest.json                  # Global app list and app count
 └── files/
+    ├── manifest.json              # User list, total files, and total bytes
     └── <user-id>/
-        └── data/
-            ├── documents/
-            └── ...
+        ├── data/                  # Native file content
+        │   ├── documents/
+        │   └── ...
+        └── manifest.json          # Paths, IDs, ETags, SHA-256, sizes, and mtimes
 ```
 
-Example pull with rclone (the destination contains `files/<user-id>/data/...`):
+Example pull with rclone (the destination contains the same tree, including all `manifest.json` files):
 
 ```sh
 rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/remote.php/webdavbackup/ --webdav-username <account> --webdav-password <password> --webdav-vendor owncloud
@@ -63,9 +68,10 @@ cd build/test-instance
 ./regression-test.sh
 ```
 
-The optional `RUN_RCLONE=1` mode also verifies complete file/directory manifests, unchanged and single-file modification pulls, and special-character fixtures.
-`NC_LARGE_FILE_BYTES=33554432` adds streamed large-file and Range checks. The blocking Full Cycle workflow runs both modes on NC 34 and NC 35; see
-[the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
+The optional `RUN_RCLONE=1` mode also verifies complete file/directory/JSON-manifest inventories, unchanged user-data and single-file modification pulls, and
+special-character fixtures. On-demand manifests are excluded only from the unchanged user-data transfer measurement and are validated separately by semantic
+JSON comparison. `NC_LARGE_FILE_BYTES=33554432` adds streamed large-file and Range checks. The blocking Full Cycle workflow runs both modes on NC 34 and NC 35;
+see [the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
 
 ### Spike endpoint (phase 1)
 
@@ -75,8 +81,10 @@ old user-centric `/<user-id>/...` paths return 404. Authenticated `OPTIONS` requ
 metadata without a body; `GET` supports byte ranges with `206` and `Content-Range`, while unsatisfiable ranges return `416`.
 
 Unencrypted files and files protected by a master key are streamed as plaintext in bounded chunks, limited to the declared `Content-Length`. Files protected by
-per-user keys are not supported in phase 1: content reads fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. These files are not
-part of a usable content backup. The long-term recovery design is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
+per-user keys are not supported in phase 1: content reads fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. App and per-user
+manifests fail closed the same way when content is unreadable. App totals use metadata without reading file content; per-user hashes use the plaintext stream.
+The global manifest remains readable because it contains only the app list. These files are not part of a usable content backup. The long-term recovery design
+is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
 
 The endpoint runs through Nextcloud's `remote.php` entry point, which bootstraps the server without running the core login handling. This is required because
 the core would otherwise reject the app-specific Basic Auth credentials with a 401 before routing

@@ -62,12 +62,15 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   and encoded/decoded traversal. Real-HTTP tests cover authentication, every phase 1 write method, exact home sets, disabled/deleted users, trash/version
   exclusion, and exact Range bytes. Full Cycle additionally covers empty directories, Unicode and reserved-character names, extra-file/directory negative
   controls, zero-change and single-file modification pulls, and a 32 MiB streamed GET with HEAD and Range checks.
-- [Issue #60](https://github.com/johkoenig/nextcloud-webdavbackup/issues/60), [#62](https://github.com/johkoenig/nextcloud-webdavbackup/issues/62), and
-  [#63](https://github.com/johkoenig/nextcloud-webdavbackup/issues/63): unit tests cover the root `files` collection, per-app user listing, and per-user `data`
-  collection. Real-HTTP and rclone tests use `files/<user-id>/data/`, verify exact child sets at all three levels, reject old user-centric paths, and repeat
-  traversal checks at the new depth.
-- [Issue #61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61): global, per-app, and per-user JSON manifests are planned; no manifest coverage is
-  claimed yet.
+- [Issue #60](https://github.com/johkoenig/nextcloud-webdavbackup/issues/60): unit tests cover the `files` app, per-app user listing, and per-user `data`
+  collection. Real-HTTP and rclone tests use `files/<user-id>/data/`, reject old user-centric paths, and repeat traversal checks at the new depth.
+- [Issue #61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61): generator and node tests cover global/app/user JSON schemas, recursive inventory,
+  stable IDs, ETags, SHA-256, sizes, mtimes, payload consistency, and encryption refusal. Real-HTTP tests compare every manifest with the source inventory and
+  verify GET, HEAD, PROPFIND, and write refusal.
+- [Issue #62](https://github.com/johkoenig/nextcloud-webdavbackup/issues/62) and [#63](https://github.com/johkoenig/nextcloud-webdavbackup/issues/63): unit and
+  real-HTTP tests verify exact root/app/user child sets including manifests, old-path and traversal negative controls, and per-user encryption refusals. Full
+  Cycle includes all five manifests in the initial pull, compares their JSON semantically while ignoring only `generated`, proves a zero-byte unchanged
+  user-data pull with on-demand manifests excluded, and verifies one modified user file plus refreshed manifests.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature

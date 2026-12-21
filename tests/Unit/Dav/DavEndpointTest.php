@@ -67,6 +67,7 @@ final class DavEndpointTest extends TestCase {
 
         $hello = $this->createStub(File::class);
         $hello->method('getName')->willReturn('hello.txt');
+        $hello->method('getId')->willReturn(12345);
         $hello->method('getSize')->willReturn(11);
         $hello->method('getEtag')->willReturn('etag1');
         $hello->method('getMTime')->willReturn(1700000000);
@@ -92,6 +93,31 @@ final class DavEndpointTest extends TestCase {
             new DavServerFactory(new BackupRootCollection($config, $rootFolder, $userManager)),
             new DavInvoker(),
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getManifest(
+        string $path,
+        bool $encrypted = false,
+        bool $encryptionEnabled = false,
+        bool $masterKeyEnabled = false,
+    ): array {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint($encrypted, $encryptionEnabled, $masterKeyEnabled)
+            ->handle($header, 'GET', $path, [], null, self::BASE_URI);
+        self::assertSame(200, $response->getStatus());
+        $headers = $response->getHeaders();
+        self::assertSame(['application/json'], $headers['Content-Type'] ?? null);
+        $body = $response->getBody();
+        if (is_resource($body)) {
+            $body = stream_get_contents($body);
+        }
+        self::assertIsString($body);
+        $payload = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        return $payload;
     }
 
     public function testMissingCredentialsAreUnauthorized(): void {
@@ -124,8 +150,9 @@ final class DavEndpointTest extends TestCase {
         self::assertSame(207, $response->getStatus());
         $body = $response->getBody();
         self::assertIsString($body);
-        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertSame(3, substr_count($body, '<d:response>'));
         self::assertStringContainsString('/remote.php/webdavbackup/files/', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/manifest.json', $body);
         self::assertStringNotContainsString('/remote.php/webdavbackup/alice/', $body);
     }
 
@@ -135,18 +162,20 @@ final class DavEndpointTest extends TestCase {
         self::assertSame(207, $response->getStatus());
         $body = $response->getBody();
         self::assertIsString($body);
-        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertSame(3, substr_count($body, '<d:response>'));
         self::assertStringContainsString('/remote.php/webdavbackup/files/alice/', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/files/manifest.json', $body);
     }
 
-    public function testUserHomePropfindContainsOnlyData(): void {
+    public function testUserHomePropfindContainsDataAndManifest(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
         $response = $this->makeEndpoint()->handle($header, 'PROPFIND', '/files/alice/', ['Depth' => '1'], null, self::BASE_URI);
         self::assertSame(207, $response->getStatus());
         $body = $response->getBody();
         self::assertIsString($body);
-        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertSame(3, substr_count($body, '<d:response>'));
         self::assertStringContainsString('/remote.php/webdavbackup/files/alice/data/', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/files/alice/manifest.json', $body);
         self::assertStringNotContainsString('hello.txt', $body);
     }
 
@@ -168,6 +197,54 @@ final class DavEndpointTest extends TestCase {
             $body = stream_get_contents($body);
         }
         self::assertSame('hello world', $body);
+    }
+
+    public function testGlobalManifestGet(): void {
+        $payload = $this->getManifest('/manifest.json');
+        self::assertSame(['version', 'generated', 'apps', 'appCount'], array_keys($payload));
+        self::assertSame(1, $payload['version']);
+        self::assertSame(['files'], $payload['apps']);
+        self::assertSame(1, $payload['appCount']);
+        self::assertIsString($payload['generated']);
+        self::assertNotSame('', $payload['generated']);
+    }
+
+    public function testAppManifestGet(): void {
+        $payload = $this->getManifest('/files/manifest.json');
+        self::assertSame(['version', 'generated', 'app', 'users', 'totalFiles', 'totalBytes'], array_keys($payload));
+        self::assertSame(1, $payload['version']);
+        self::assertSame('files', $payload['app']);
+        self::assertSame(['alice'], $payload['users']);
+        self::assertSame(1, $payload['totalFiles']);
+        self::assertSame(11, $payload['totalBytes']);
+    }
+
+    public function testUserManifestGet(): void {
+        $payload = $this->getManifest('/files/alice/manifest.json');
+        self::assertSame(['version', 'generated', 'user', 'files'], array_keys($payload));
+        self::assertSame(1, $payload['version']);
+        self::assertSame('alice', $payload['user']);
+        self::assertSame([[
+            'path' => 'data/hello.txt',
+            'id' => 12345,
+            'etag' => 'etag1',
+            'sha256' => hash('sha256', 'hello world'),
+            'size' => 11,
+            'mtime' => 1700000000,
+        ]], $payload['files']);
+    }
+
+    public function testPerUserEncryptedAppAndUserManifestsFailClosed(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $endpoint = $this->makeEndpoint(true, true, false);
+        foreach (['/files/manifest.json', '/files/alice/manifest.json'] as $path) {
+            $response = $endpoint->handle($header, 'GET', $path, [], null, self::BASE_URI);
+            self::assertSame(403, $response->getStatus());
+            $headers = $response->getHeaders();
+            self::assertSame(['unsupported-encryption'], $headers['X-WebDAV-Backup-Status'] ?? null);
+        }
+        $payload = $this->getManifest('/manifest.json', true, true, false);
+        self::assertSame(['files'], $payload['apps']);
     }
 
     public function testOptionsAdvertisesOnlyReadMethods(): void {
@@ -278,6 +355,17 @@ final class DavEndpointTest extends TestCase {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
         $response = $this->makeEndpoint()->handle($header, $method, '/files/alice/data/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
+    }
+
+    public function testWriteMethodsAreAnsweredWith403OnManifests(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $endpoint = $this->makeEndpoint();
+        foreach (['/manifest.json', '/files/manifest.json', '/files/alice/manifest.json'] as $path) {
+            foreach (array_keys(self::writeMethods()) as $method) {
+                $response = $endpoint->handle($header, $method, $path, [], null, self::BASE_URI);
+                self::assertSame(403, $response->getStatus());
+            }
+        }
     }
 
     #[DataProvider('writeMethods')]

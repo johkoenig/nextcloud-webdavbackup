@@ -59,8 +59,10 @@ log and CI surfaces.
 - Threat: encrypted content is silently unreadable, or ciphertext is mistaken for a usable backup.
 - Implemented: content decryptable with an enabled master key streams as plaintext; content that cannot be decrypted in the current key mode fails closed with
   403 and `X-WebDAV-Backup-Status: unsupported-encryption`; no ciphertext is delivered as a substitute
-  ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12), [ADR-0002](adr/0002-per-user-sse-transition.md)). The long-term per-user-key recovery
-  design is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
+  ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12), [ADR-0002](adr/0002-per-user-sse-transition.md)). Per-user manifest hashing uses the
+  same plaintext stream. App and per-user manifests fail closed with the same 403 instead of inventorying unreadable content, while the global manifest exposes
+  only the app list ([#61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61)). The long-term per-user-key recovery design is tracked in
+  [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
 
 ## IP pinning (planned M1, not yet implemented)
 
@@ -74,7 +76,9 @@ log and CI surfaces.
 - Threat: brute-force attempts or abusive pull load against the endpoint.
 - Status: **deferred beyond M1; no app-level rate limiting exists in phase 1.** The deferral is explicit: limiting parameters (requests per account and window,
   byte limits) remain open and will be fixed with the implementing issue, and cross-account detection requires the traffic table planned with the same backlog
-  item. No interim app-level mitigation exists in phase 1; the endpoint should only be reachable from trusted networks until then.
+  item. No interim app-level mitigation exists in phase 1; the endpoint should only be reachable from trusted networks until then. On-demand manifests enumerate
+  current metadata and per-user manifests hash the current content, so they do not expand the set of data readable by the backup account but do increase the
+  cost of a single authenticated request.
 
 ## Pre-public verification
 
