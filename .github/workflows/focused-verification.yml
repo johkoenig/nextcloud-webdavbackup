@@ -37,7 +37,7 @@ jobs:
     if: >
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.label.name == 'run-verification')
-    name: verify NC ${{ matrix.nc }}
+    name: verify NC ${{ matrix.nc }} ${{ matrix.mode }} keys
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -47,9 +47,19 @@ jobs:
           - nc: '34'
             compose_file: docker-compose.yml
             port: 8080
+            mode: master
           - nc: '35'
             compose_file: docker-compose.nc35.yml
             port: 8081
+            mode: master
+          - nc: '34'
+            compose_file: docker-compose.yml
+            port: 8080
+            mode: per-user
+          - nc: '35'
+            compose_file: docker-compose.nc35.yml
+            port: 8081
+            mode: per-user
     steps:
       - name: Resolve revisions
         id: revs
@@ -67,6 +77,7 @@ jobs:
           echo "app_sha=${{ steps.revs.outputs.app_sha }}" >> "$GITHUB_STEP_SUMMARY"
           echo "harness_sha=${{ steps.revs.outputs.harness_sha }}" >> "$GITHUB_STEP_SUMMARY"
           echo "nc_version=${{ matrix.nc }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "encryption_mode=${{ matrix.mode }}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check out app at pinned revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,10 +96,11 @@ jobs:
       - name: Assemble verification directory
         run: |
           set -eu
-          # The regression script resolves the app from two levels up.
-          # Place it in the app checkout; overlay harness-only files
-          # (NC 35 compose, parameterized setup) from the harness checkout.
-          cp harness/build/test-instance/setup.sh app/build/test-instance/setup.sh
+          # Master-key runs keep the original pinned #23 harness. Per-user
+          # runs use the app-head setup that creates genuinely encrypted files.
+          if [ "${{ matrix.mode }}" = "master" ]; then
+            cp harness/build/test-instance/setup.sh app/build/test-instance/setup.sh
+          fi
           if [ "${{ matrix.nc }}" = "35" ]; then
             cp harness/build/test-instance/docker-compose.nc35.yml app/build/test-instance/
           fi
@@ -96,17 +108,17 @@ jobs:
 
       - name: Start Nextcloud ${{ matrix.nc }}
         working-directory: app/build/test-instance
-        run: docker compose -p "verify-nc${{ matrix.nc }}" -f "${{ matrix.compose_file }}" up -d
+        run: docker compose -p "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" -f "${{ matrix.compose_file }}" up -d
 
       - name: Wait for install and create synthetic data
         working-directory: app/build/test-instance
-        run: ./setup.sh "verify-nc${{ matrix.nc }}" "${{ matrix.compose_file }}"
+        run: NC_ENCRYPTION_MODE="${{ matrix.mode }}" ./setup.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}"
 
       - name: Run focused regression test
         working-directory: app/build/test-instance
-        run: ./regression-test.sh "verify-nc${{ matrix.nc }}" "${{ matrix.compose_file }}" "${{ matrix.port }}"
+        run: ./regression-test.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}" "${{ matrix.mode }}"
 
       - name: Tear down
         if: always()
         working-directory: app/build/test-instance
-        run: docker compose -p "verify-nc${{ matrix.nc }}" -f "${{ matrix.compose_file }}" down -v
+        run: docker compose -p "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" -f "${{ matrix.compose_file }}" down -v
