@@ -74,6 +74,11 @@ final class DavEndpoint {
             return $response;
         }
 
+        $normalizedPath = str_replace('\\', '/', rawurldecode($path));
+        if (in_array('..', explode('/', $normalizedPath), true)) {
+            return new SabreResponse(404);
+        }
+
         $server = $this->factory->create(
             $method,
             $path,
