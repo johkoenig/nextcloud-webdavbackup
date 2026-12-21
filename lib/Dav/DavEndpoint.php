@@ -64,6 +64,21 @@ final class DavEndpoint {
             return new SabreResponse(403);
         }
 
+        if (strtoupper($method) === 'OPTIONS') {
+            $response = new SabreResponse(200);
+            $response->setHeader('Allow', 'OPTIONS, GET, HEAD, PROPFIND');
+            $response->setHeader('DAV', '1');
+            $response->setHeader('MS-Author-Via', 'DAV');
+            $response->setHeader('Accept-Ranges', 'bytes');
+            $response->setHeader('Content-Length', '0');
+            return $response;
+        }
+
+        $normalizedPath = str_replace('\\', '/', rawurldecode($path));
+        if (in_array('..', explode('/', $normalizedPath), true)) {
+            return new SabreResponse(404);
+        }
+
         $server = $this->factory->create(
             $method,
             $path,

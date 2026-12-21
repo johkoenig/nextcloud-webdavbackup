@@ -30,12 +30,28 @@ final class DavResponseEmitter {
             header($line);
         }
         $body = $response->getBody();
+        $contentLength = $response->getHeader('Content-Length');
         if (is_resource($body)) {
-            fpassthru($body);
+            if ($contentLength === null) {
+                fpassthru($body);
+                return;
+            }
+            $output = fopen('php://output', 'wb');
+            if ($output === false) {
+                throw new \RuntimeException('Could not open the PHP output stream');
+            }
+            $remaining = (int)$contentLength;
+            while ($remaining > 0) {
+                $copied = stream_copy_to_stream($body, $output, min($remaining, 4 * 1024 * 1024));
+                if ($copied <= 0) {
+                    break;
+                }
+                $remaining -= $copied;
+            }
             return;
         }
         if (is_string($body)) {
-            echo $body;
+            echo $contentLength === null ? $body : substr($body, 0, (int)$contentLength);
         }
     }
 

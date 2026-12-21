@@ -138,6 +138,76 @@ final class DavEndpointTest extends TestCase {
         self::assertSame('hello world', $body);
     }
 
+    public function testOptionsAdvertisesOnlyReadMethods(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'OPTIONS', '/', [], null, self::BASE_URI);
+        self::assertSame(200, $response->getStatus());
+        $headers = $response->getHeaders();
+        self::assertSame(['OPTIONS, GET, HEAD, PROPFIND'], $headers['Allow'] ?? null);
+        self::assertSame(['1'], $headers['DAV'] ?? null);
+        self::assertSame(['DAV'], $headers['MS-Author-Via'] ?? null);
+        self::assertSame(['bytes'], $headers['Accept-Ranges'] ?? null);
+        self::assertSame(['0'], $headers['Content-Length'] ?? null);
+    }
+
+    public function testOptionsStillRequiresAuthentication(): void {
+        $response = $this->makeEndpoint()->handle('', 'OPTIONS', '/', [], null, self::BASE_URI);
+        self::assertSame(401, $response->getStatus());
+    }
+
+    public function testHeadReturnsMetadataWithoutBody(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'HEAD', '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(200, $response->getStatus());
+        $headers = $response->getHeaders();
+        self::assertSame([11], $headers['Content-Length'] ?? null);
+        $body = $response->getBody();
+        self::assertTrue($body === null || $body === '');
+    }
+
+    public function testRangeGetReturnsPartialContentHeaders(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'GET', '/alice/hello.txt', ['Range' => 'bytes=0-4'], null, self::BASE_URI);
+        self::assertSame(206, $response->getStatus());
+        $headers = $response->getHeaders();
+        self::assertSame(['bytes 0-4/11'], $headers['Content-Range'] ?? null);
+        self::assertSame([5], $headers['Content-Length'] ?? null);
+    }
+
+    public function testInvalidRangeIsRejected(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'GET', '/alice/hello.txt', ['Range' => 'bytes=99-100'], null, self::BASE_URI);
+        self::assertSame(416, $response->getStatus());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function traversalPaths(): array {
+        return [
+            'decoded dots' => ['/../outside.txt'],
+            'decoded existing target' => ['/alice/documents/../../../alice/hello.txt'],
+            'encoded dots' => ['/%2e%2e/outside.txt'],
+            'uppercase encoded dots' => ['/%2E%2E/outside.txt'],
+            'encoded slashes' => ['/alice%2f..%2f..%2foutside.txt'],
+            'double encoded dots' => ['/alice/%252e%252e/outside.txt'],
+            'encoded backslash' => ['/alice/..%5coutside.txt'],
+            'existing target' => ['/alice/documents/%2e%2e/%2e%2e/%2e%2e/alice/hello.txt'],
+        ];
+    }
+
+    #[DataProvider('traversalPaths')]
+    public function testTraversalDoesNotServeFiles(string $path): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, 'GET', $path, [], null, self::BASE_URI);
+        self::assertSame(404, $response->getStatus());
+        $body = $response->getBody();
+        if (is_resource($body)) {
+            $body = stream_get_contents($body);
+        }
+        self::assertStringNotContainsString('hello world', (string)$body);
+    }
+
     /**
      * @return array<string, array{string}>
      */

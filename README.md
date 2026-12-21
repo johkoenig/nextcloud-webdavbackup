@@ -36,25 +36,29 @@ rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/rem
 
 ## Development
 
-See [AGENTS.md](AGENTS.md). A reproducible local test instance with synthetic data only is provided under `build/test-instance/`. After starting the instance
-and running `setup.sh`, the focused real-HTTP regression test for the DAV endpoint (issue #23) runs with:
+See [AGENTS.md](AGENTS.md) and the [testing strategy](docs/testing-strategy.md) for the suite structure and test-to-issue coverage map. A reproducible local
+test instance with synthetic data only is provided under `build/test-instance/`. After starting the instance and running `setup.sh`, the focused real-HTTP
+regression test for the DAV endpoint (issue #23) runs with:
 
 ```sh
 cd build/test-instance
 ./regression-test.sh
 ```
 
-The optional `RUN_RCLONE=1` mode also verifies a complete rclone pull against source SHA-256 manifests and an unchanged second pull. The blocking Full Cycle
-workflow runs this mode on NC 34 and NC 35; see [the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
+The optional `RUN_RCLONE=1` mode also verifies complete file/directory manifests, unchanged and single-file modification pulls, and special-character fixtures.
+`NC_LARGE_FILE_BYTES=33554432` adds streamed large-file and Range checks. The blocking Full Cycle workflow runs both modes on NC 34 and NC 35; see
+[the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
 
 ### Spike endpoint (phase 1)
 
 The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)).
-It serves the configured user homes read-only (all write methods return 403) and requires Basic Auth against the app config.
+It serves the configured user homes read-only (all write methods return 403) and requires Basic Auth against the app config. Authenticated `OPTIONS` requests
+advertise only `OPTIONS`, `GET`, `HEAD`, and `PROPFIND`. `HEAD` returns metadata without a body; `GET` supports byte ranges with `206` and `Content-Range`,
+while unsatisfiable ranges return `416`.
 
-Unencrypted files and files protected by a master key are streamed as plaintext. Files protected by per-user keys are not supported in phase 1: content reads
-fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. These files are not part of a usable content backup. The long-term recovery
-design is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
+Unencrypted files and files protected by a master key are streamed as plaintext in bounded chunks, limited to the declared `Content-Length`. Files protected by
+per-user keys are not supported in phase 1: content reads fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. These files are not
+part of a usable content backup. The long-term recovery design is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
 
 The endpoint runs through Nextcloud's `remote.php` entry point, which bootstraps the server without running the core login handling. This is required because
 the core would otherwise reject the app-specific Basic Auth credentials with a 401 before routing

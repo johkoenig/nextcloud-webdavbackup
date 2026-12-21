@@ -39,10 +39,18 @@ docker compose -p test-instance-nc35 -f docker-compose.nc35.yml up -d
 ## rclone full cycle
 
 `RUN_RCLONE=1 ./regression-test.sh ... master` additionally requires `rclone` and `python3` on `PATH`. It configures a synthetic WebDAV remote without printing
-credentials, pulls the complete backup tree, and compares every destination file with a source manifest containing path, size, and SHA-256. A second unchanged
-pull must report zero transferred bytes and zero transfers. Negative controls reject extra files and nonzero transfer statistics.
+credentials and creates empty-directory, Unicode-name, and reserved-character fixtures through the synthetic user's real WebDAV endpoint. The complete source
+and destination manifests include every file and directory; files are compared by path, size, and SHA-256. Negative controls reject extra files, extra empty
+directories, altered bytes, and nonzero transfer statistics.
 
-The blocking Full Cycle workflow runs this mode with master-key SSE once per supported Nextcloud major on every pull request and every push to `main`. It
+A second unchanged pull must report zero transferred bytes and zero transfers. After modifying one source file through user WebDAV, a third pull must transfer
+exactly that file's new byte count and one file, and the regenerated complete manifest must match again.
+
+`NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` additionally uploads a bounded random synthetic file and verifies the full GET by SHA-256, HEAD
+metadata, an exact second-MiB Range, a 1024-byte suffix Range, and HTTP 416 for an unsatisfiable Range. The app emits bounded chunks up to `Content-Length`; the
+test does not assert or require whole-file buffering.
+
+The blocking Full Cycle workflow runs both modes with master-key SSE once per supported Nextcloud major on every pull request and every push to `main`. It
 records the exact app and pinned harness revisions, installs rclone 1.76.0 with a 64 MiB download cap after verifying the official SHA-256 checksum, sanitizes
 diagnostics, and always tears down the Compose project with `down -v`.
 

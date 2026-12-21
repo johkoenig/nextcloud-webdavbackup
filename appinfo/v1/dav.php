@@ -63,15 +63,16 @@ $hasher = \OCP\Server::get(IHasher::class);
 $rootFolder = \OCP\Server::get(IRootFolder::class);
 $userManager = \OCP\Server::get(IUserManager::class);
 
-$pathInfo = $request->getPathInfo();
-$servicePrefix = '/' . $service;
-$davPath = '/';
-if (is_string($pathInfo) && str_starts_with($pathInfo, $servicePrefix)) {
-    $remainder = substr($pathInfo, strlen($servicePrefix));
-    if (is_string($remainder) && $remainder !== '') {
-        $davPath = $remainder;
-    }
+$requestUri = $_SERVER['REQUEST_URI'] ?? '';
+$rawPath = is_string($requestUri) ? explode('?', $requestUri, 2)[0] : '';
+$basePath = rtrim($baseuri, '/');
+if ($rawPath !== $basePath && !str_starts_with($rawPath, $basePath . '/')) {
+    http_response_code(404);
+    echo 'Not found';
+    return;
 }
+$remainder = substr($rawPath, strlen($basePath));
+$davPath = is_string($remainder) && $remainder !== '' ? $remainder : '/';
 
 $headers = [];
 foreach ($_SERVER as $key => $value) {

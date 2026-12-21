@@ -86,6 +86,73 @@ final class DavResponseEmitterTest extends TestCase {
         fclose($stream);
     }
 
+    public function testEmitLimitsStreamToContentLength(): void {
+        $stream = fopen('php://memory', 'r+');
+        self::assertIsResource($stream);
+        fwrite($stream, 'hello world');
+        rewind($stream);
+
+        $response = new SabreResponse(206);
+        $response->setHeader('Content-Length', '5');
+        $response->setHeader('Content-Range', 'bytes 0-4/11');
+        $response->setBody($stream);
+
+        ob_start();
+        $this->emitter->emit($response);
+        $output = ob_get_clean();
+
+        self::assertSame('hello', $output);
+        fclose($stream);
+    }
+
+    public function testEmitDoesNotOutputStreamWhenContentLengthIsZero(): void {
+        $stream = fopen('php://memory', 'r+');
+        self::assertIsResource($stream);
+        fwrite($stream, 'hidden');
+        rewind($stream);
+
+        $response = new SabreResponse(200);
+        $response->setHeader('Content-Length', '0');
+        $response->setBody($stream);
+
+        ob_start();
+        $this->emitter->emit($response);
+        $output = ob_get_clean();
+
+        self::assertSame('', $output);
+        fclose($stream);
+    }
+
+    public function testEmitStopsAtEndOfStreamBeforeContentLength(): void {
+        $stream = fopen('php://memory', 'r+');
+        self::assertIsResource($stream);
+        fwrite($stream, 'short');
+        rewind($stream);
+
+        $response = new SabreResponse(200);
+        $response->setHeader('Content-Length', '100');
+        $response->setBody($stream);
+
+        ob_start();
+        $this->emitter->emit($response);
+        $output = ob_get_clean();
+
+        self::assertSame('short', $output);
+        fclose($stream);
+    }
+
+    public function testEmitLimitsStringBodyToContentLength(): void {
+        $response = new SabreResponse(200);
+        $response->setHeader('Content-Length', '5');
+        $response->setBody('hello world');
+
+        ob_start();
+        $this->emitter->emit($response);
+        $output = ob_get_clean();
+
+        self::assertSame('hello', $output);
+    }
+
     public function testEmitWithEmptyBody(): void {
         $response = new SabreResponse(204);
 

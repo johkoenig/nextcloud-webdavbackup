@@ -47,6 +47,26 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 
 - The existing 80% coverage floor (EG-TST-05) remains enforced in the `quality` job via `tools/check-coverage-floor.php` against the unit test coverage report.
 
+### Test-to-issue coverage map
+
+- [Issue #12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12): `tests/Unit/Dav/DavEndpointTest.php` covers authentication, read-only methods,
+  home listing, GET, and SSE refusal. The focused real-HTTP workflow covers the same spike contract on NC 34/35 without SSE and with master and per-user keys.
+  Private-infrastructure repetition remains tracked by #29 and is not claimed here.
+- [Issue #15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15): `.github/workflows/full-cycle.yml` runs the exact app revision with the pinned
+  Compose harness on NC 34/35. It installs the app, pulls with pinned rclone, verifies SHA-256 manifests and an unchanged second pull, records both revisions,
+  sanitizes diagnostics, and always tears down the instance.
+- [Issue #23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23): `.github/workflows/focused-verification.yml` verifies the `remote.php` endpoint,
+  direct-entry refusal, and removed app routes on NC 34/35 in every supported encryption mode. Manual dispatches pin both the exact app head and harness
+  revision.
+- [Issue #25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25): unit tests cover OPTIONS, HEAD, Range headers, Content-Length-limited emission,
+  and encoded/decoded traversal. Real-HTTP tests cover authentication, every phase 1 write method, exact home sets, disabled/deleted users, trash/version
+  exclusion, and exact Range bytes. Full Cycle additionally covers empty directories, Unicode and reserved-character names, extra-file/directory negative
+  controls, zero-change and single-file modification pulls, and a 32 MiB streamed GET with HEAD and Range checks.
+
+Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
+permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature
+requires its adversarial automated test before its own merge.
+
 ## Rejected alternatives
 
 ### nextcloud_testing framework (ChristophWurst/nextcloud_testing)

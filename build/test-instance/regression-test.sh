@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23).
+# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25).
 # Runs against a fresh local test instance with synthetic data only.
 #
 # Verifies:
@@ -10,12 +10,16 @@
 #   - unconfigured backup account -> 401 (fail closed, tested before any
 #     config is set because the fast config cache persists across occ calls)
 #   - missing/wrong credentials -> 401 with WWW-Authenticate
+#   - OPTIONS -> read-only Allow/DAV headers; HEAD -> metadata without a body
 #   - valid PROPFIND -> 207 listing exactly the configured homes (exact set)
+#   - encoded traversal -> 404 without file content or server errors
 #   - unencrypted/master-key GET -> 200 with byte-identical content (SHA-256)
 #   - per-user encrypted GET -> 403 with unsupported-encryption header
+#   - Range -> exact partial content; invalid Range -> 416
 #   - PUT/DELETE/MKCOL/PROPPATCH/COPY/MOVE/LOCK/UNLOCK -> 403
-#   - RUN_RCLONE=1: complete full pull with source SHA-256 manifest and an
-#     unchanged second pull with zero transferred bytes and zero transfers
+#   - RUN_RCLONE=1: complete file/directory manifest with SHA-256, empty dirs,
+#     Unicode/reserved names, zero-change and single-file modification pulls
+#   - NC_LARGE_FILE_BYTES: streamed full GET, HEAD, and exact Range responses
 #   - owner, SSE, deleted-home, and trash/version measurements
 #   - direct entry point call -> 401 with credentials (core intercepts) /
 #     404 without credentials (guard); fail closed, no 5xx
@@ -92,6 +96,24 @@ assert_no_server_error() {
   fi
 }
 
+assert_header() {
+  local file="$1" name="$2" expected="$3" description="$4"
+  local actual
+  actual=$(awk -v name="$name" 'index(tolower($0), tolower(name) ":") == 1 { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit }' "$file")
+  if [[ "$actual" != "$expected" ]]; then
+    fail "$description: expected $name: $expected, got $actual"
+  fi
+  echo "ok: $description ($name: $actual)"
+}
+
+assert_head_has_no_body() {
+  local headers="$1" output="$2" description="$3"
+  if ! cmp -s "$headers" "$output"; then
+    fail "$description: curl output contains data beyond the response headers"
+  fi
+  echo "ok: $description (no body beyond response headers)"
+}
+
 assert_byte_identity() {
   local expected_file="$1" actual_file="$2" description="$3"
   local expected_sha actual_sha
@@ -142,15 +164,20 @@ from pathlib import Path
 expected_path, destination, description = sys.argv[1:]
 expected = [json.loads(line) for line in Path(expected_path).read_text(encoding="utf-8").splitlines() if line]
 root = Path(destination)
-paths = sorted((path for path in root.rglob("*") if path.is_file()), key=lambda path: path.relative_to(root).as_posix())
+paths = sorted((path for path in root.rglob("*") if path.is_file() or path.is_dir()), key=lambda path: path.relative_to(root).as_posix())
 actual = []
 for path in paths:
+    relative_path = path.relative_to(root).as_posix()
+    if path.is_dir():
+        actual.append({"path": relative_path, "type": "directory", "size": 0, "sha256": None})
+        continue
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     actual.append({
-        "path": path.relative_to(root).as_posix(),
+        "path": relative_path,
+        "type": "file",
         "size": path.stat().st_size,
         "sha256": digest.hexdigest(),
     })
@@ -159,40 +186,14 @@ if actual != expected:
     actual_lines = [json.dumps(row, sort_keys=True, ensure_ascii=False) for row in actual]
     difference = "\n".join(difflib.unified_diff(expected_lines, actual_lines, fromfile="source", tofile="rclone", lineterm=""))
     raise SystemExit(f"FAIL: {description}:\n{difference}")
-print(f"ok: {description} ({len(expected)} files match path, size, and SHA-256)")
+file_count = sum(row.get("type") == "file" for row in expected)
+directory_count = sum(row.get("type") == "directory" for row in expected)
+print(f"ok: {description} ({file_count} files and {directory_count} directories match metadata and file SHA-256)")
 PY
 }
 
-run_rclone_full_cycle() {
-  local config=/tmp/regression-rclone.conf
-  local destination=/tmp/regression-rclone-destination
-  local negative_dest=/tmp/regression-rclone-negative
-  local first_log=/tmp/regression-rclone-first.jsonl
-  local second_log=/tmp/regression-rclone-second.jsonl
-  local source_manifest=/tmp/regression-rclone-source.jsonl
-  local manifest_stats expected_bytes expected_transfers
-
-  if [[ "$encryption_mode" == "per-user" ]]; then
-    fail "rclone full cycle requires readable unencrypted or master-key content"
-  fi
-  if ! command -v rclone >/dev/null 2>&1; then
-    fail "rclone is required when RUN_RCLONE=1"
-  fi
-  if ! command -v python3 >/dev/null 2>&1; then
-    fail "python3 is required for rclone manifest and stats assertions"
-  fi
-
-  rm -rf "$destination" "$negative_dest"
-  rm -f "$config" "$first_log" "$second_log" "$source_manifest"
-  install -m 600 /dev/null "$config"
-  mkdir -p "$destination"
-  trap 'rm -f /tmp/regression-rclone.conf; rm -rf /tmp/regression-rclone-destination /tmp/regression-rclone-negative' EXIT
-
-  rclone --config "$config" config create backup webdav \
-    url "$base/" vendor owncloud user "$handle" pass "$password" \
-    --obscure --no-output
-  echo "ok: synthetic rclone remote configured without credential output"
-
+generate_source_manifest() {
+  local output="$1"
   run_php '
     require "/var/www/html/lib/base.php";
     $root = \OCP\Server::get(\OCP\Files\IRootFolder::class);
@@ -201,6 +202,7 @@ run_rclone_full_cycle() {
       foreach ($folder->getDirectoryListing() as $node) {
         $path = $prefix . "/" . $node->getName();
         if ($node instanceof \OCP\Files\Folder) {
+          $entries[] = ["path" => $path, "type" => "directory", "size" => 0, "sha256" => null];
           $walk($node, $path);
           continue;
         }
@@ -214,19 +216,23 @@ run_rclone_full_cycle() {
         $context = hash_init("sha256");
         $size = hash_update_stream($context, $stream);
         fclose($stream);
-        $entries[] = ["path" => $path, "size" => $size, "sha256" => hash_final($context)];
+        $entries[] = ["path" => $path, "type" => "file", "size" => $size, "sha256" => hash_final($context)];
       }
     };
     foreach (["testuser1", "testuser2", "testuser3"] as $uid) {
-      $walk($root->getUserFolder($uid), $uid);
+      $userFolder = $root->getUserFolder($uid);
+      $entries[] = ["path" => $uid, "type" => "directory", "size" => 0, "sha256" => null];
+      $walk($userFolder, $uid);
     }
     usort($entries, static fn (array $a, array $b): int => strcmp($a["path"], $b["path"]));
     foreach ($entries as $entry) {
       echo json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), "\n";
     }
-  ' > "$source_manifest"
+  ' > "$output"
+}
 
-  manifest_stats=$(python3 - "$source_manifest" <<'PY'
+manifest_file_stats() {
+  python3 - "$1" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -234,14 +240,140 @@ from pathlib import Path
 rows = [json.loads(line) for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line]
 if not rows:
     raise SystemExit("FAIL: source manifest is empty")
-print(sum(int(row["size"]) for row in rows), len(rows))
+if any(row.get("type") not in {"file", "directory"} for row in rows):
+    raise SystemExit("FAIL: source manifest contains an unknown entry type")
+files = [row for row in rows if row["type"] == "file"]
+if not files:
+    raise SystemExit("FAIL: source manifest contains no files")
+print(sum(int(row["size"]) for row in files), len(files))
 PY
-)
+}
+
+assert_rclone_fixture_manifest() {
+  python3 - "$1" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+rows = {
+    row["path"]: row
+    for row in (
+        json.loads(line)
+        for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+        if line
+    )
+}
+required = {
+    "testuser1/empty-dir": "directory",
+    "testuser1/empty-parent": "directory",
+    "testuser1/empty-parent/empty-child": "directory",
+    "testuser1/documents/unicode-äöü-😀.txt": "file",
+    "testuser1/documents/reserved # % + ? = & ; , @.txt": "file",
+}
+for path, entry_type in required.items():
+    row = rows.get(path)
+    if row is None or row.get("type") != entry_type:
+        raise SystemExit(f"FAIL: required {entry_type} fixture is missing from the source manifest: {path}")
+print(f"ok: source manifest contains all {len(required)} explicit rclone fixtures")
+PY
+}
+
+create_rclone_fixtures() {
+  local user_base="http://localhost:${port}/remote.php/dav/files/testuser1"
+  local auth='testuser1:testuser1-pass'
+  local path code
+
+  for path in empty-dir empty-parent empty-parent/empty-child; do
+    code=$(curl -s --max-time 15 -u "$auth" -X MKCOL \
+      -o /dev/null -w '%{http_code}' "$user_base/$path")
+    assert_status 201 "$code" "create rclone fixture collection $path"
+  done
+
+  printf 'unicode fixture\n' > /tmp/regression-unicode-fixture.bin
+  code=$(curl -s --max-time 15 -u "$auth" -X PUT \
+    --data-binary @/tmp/regression-unicode-fixture.bin \
+    -o /dev/null -w '%{http_code}' \
+    "$user_base/documents/unicode-%C3%A4%C3%B6%C3%BC-%F0%9F%98%80.txt")
+  assert_status 201 "$code" "create Unicode rclone fixture"
+
+  printf 'reserved fixture\n' > /tmp/regression-reserved-fixture.bin
+  code=$(curl -s --max-time 15 -u "$auth" -X PUT \
+    --data-binary @/tmp/regression-reserved-fixture.bin \
+    -o /dev/null -w '%{http_code}' \
+    "$user_base/documents/reserved%20%23%20%25%20%2B%20%3F%20%3D%20%26%20%3B%20%2C%20%40.txt")
+  assert_status 201 "$code" "create reserved-character rclone fixture"
+}
+
+assert_rclone_fixtures() {
+  local path code
+  for path in empty-dir empty-parent/empty-child; do
+    code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
+      -H 'Content-Type: application/xml; charset=utf-8' \
+      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+      -o /dev/null -w '%{http_code}' "$base/testuser1/$path/")
+    assert_status 207 "$code" "backup exposes rclone fixture collection $path"
+  done
+
+  code=$(curl -s --max-time 15 -u "$handle:$password" \
+    -o /tmp/regression-unicode-backup.bin -w '%{http_code}' \
+    "$base/testuser1/documents/unicode-%C3%A4%C3%B6%C3%BC-%F0%9F%98%80.txt")
+  assert_status 200 "$code" "backup exposes Unicode rclone fixture"
+  assert_byte_identity /tmp/regression-unicode-fixture.bin /tmp/regression-unicode-backup.bin "Unicode fixture bytes"
+
+  code=$(curl -s --max-time 15 -u "$handle:$password" \
+    -o /tmp/regression-reserved-backup.bin -w '%{http_code}' \
+    "$base/testuser1/documents/reserved%20%23%20%25%20%2B%20%3F%20%3D%20%26%20%3B%20%2C%20%40.txt")
+  assert_status 200 "$code" "backup exposes reserved-character rclone fixture"
+  assert_byte_identity /tmp/regression-reserved-fixture.bin /tmp/regression-reserved-backup.bin "reserved-character fixture bytes"
+}
+
+run_rclone_full_cycle() {
+  local config=/tmp/regression-rclone.conf
+  local destination=/tmp/regression-rclone-destination
+  local negative_dest=/tmp/regression-rclone-negative
+  local first_log=/tmp/regression-rclone-first.jsonl
+  local second_log=/tmp/regression-rclone-second.jsonl
+  local third_log=/tmp/regression-rclone-third.jsonl
+  local source_manifest=/tmp/regression-rclone-source.jsonl
+  local modified=/tmp/regression-rclone-modified.bin
+  local manifest_stats expected_bytes expected_transfers modified_bytes code
+  local user_base="http://localhost:${port}/remote.php/dav/files/testuser1"
+  local rclone_flags=(
+    --create-empty-src-dirs
+    --use-json-log -v --stats=1s --stats-one-line
+    --retries 1 --low-level-retries 1 --contimeout 15s --timeout 60s
+  )
+
+  if [[ "$encryption_mode" == "per-user" ]]; then
+    fail "rclone full cycle requires readable unencrypted or master-key content"
+  fi
+  if ! command -v rclone >/dev/null 2>&1; then
+    fail "rclone is required when RUN_RCLONE=1"
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    fail "python3 is required for rclone manifest and stats assertions"
+  fi
+
+  rm -rf "$destination" "$negative_dest"
+  rm -f "$config" "$first_log" "$second_log" "$third_log" "$source_manifest" "$modified"
+  install -m 600 /dev/null "$config"
+  mkdir -p "$destination"
+  trap 'rm -f /tmp/regression-rclone.conf /tmp/regression-rclone-first.jsonl /tmp/regression-rclone-second.jsonl /tmp/regression-rclone-third.jsonl /tmp/regression-rclone-source.jsonl /tmp/regression-rclone-modified.bin; rm -rf /tmp/regression-rclone-destination /tmp/regression-rclone-negative' EXIT
+
+  rclone --config "$config" config create backup webdav \
+    url "$base/" vendor owncloud user "$handle" pass "$password" \
+    --obscure --no-output
+  echo "ok: synthetic rclone remote configured without credential output"
+
+  create_rclone_fixtures
+  assert_rclone_fixtures
+  generate_source_manifest "$source_manifest"
+  assert_rclone_fixture_manifest "$source_manifest"
+
+  manifest_stats=$(manifest_file_stats "$source_manifest")
   read -r expected_bytes expected_transfers <<< "$manifest_stats"
 
-  rclone --config "$config" copy backup: "$destination" \
-    --use-json-log -v --stats=1s --stats-one-line \
-    --retries 1 --low-level-retries 1 --contimeout 15s --timeout 60s \
+  rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" \
     2>&1 | tee "$first_log"
   assert_transfer_stats "$first_log" "$expected_bytes" "$expected_transfers" "initial rclone full pull"
   assert_rclone_manifest "$source_manifest" "$destination" "rclone full pull matches the source manifest"
@@ -251,21 +383,107 @@ PY
   if (assert_rclone_manifest "$source_manifest" "$negative_dest" "negative control") >/dev/null 2>&1; then
     fail "rclone manifest negative control accepted an extra file"
   fi
+  rm -rf "$negative_dest"
+  cp -a "$destination" "$negative_dest"
+  mkdir "$negative_dest/negative-empty-directory"
+  if (assert_rclone_manifest "$source_manifest" "$negative_dest" "negative control") >/dev/null 2>&1; then
+    fail "rclone manifest negative control accepted an extra empty directory"
+  fi
   if (assert_transfer_stats "$first_log" 0 0 "negative control") >/dev/null 2>&1; then
     fail "rclone stats negative control accepted nonzero transfers"
   fi
-  echo "ok: rclone negative controls reject extra files and nonzero transfer stats"
+  echo "ok: rclone negative controls reject extra files, empty directories, and nonzero transfer stats"
   rm -rf "$negative_dest"
 
-  rclone --config "$config" copy backup: "$destination" \
-    --use-json-log -v --stats=1s --stats-one-line \
-    --retries 1 --low-level-retries 1 --contimeout 15s --timeout 60s \
+  rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" \
     2>&1 | tee "$second_log"
   assert_transfer_stats "$second_log" 0 0 "unchanged second rclone pull"
+  assert_rclone_manifest "$source_manifest" "$destination" "unchanged second rclone pull preserves the complete manifest"
   record_measurement "rclone: full pull matched $expected_transfers files ($expected_bytes bytes) by SHA-256; unchanged second pull transferred 0 bytes"
 
-  rm -f "$config" "$source_manifest"
+  printf 'synthetic document 1 modified after the first pull\n' > "$modified"
+  modified_bytes=$(wc -c < "$modified" | tr -d ' ')
+  code=$(curl -s --max-time 15 -u 'testuser1:testuser1-pass' -X PUT \
+    --data-binary @"$modified" -o /dev/null -w '%{http_code}' \
+    "$user_base/documents/readme.txt")
+  assert_status 204 "$code" "modify one source file through user WebDAV"
+  generate_source_manifest "$source_manifest"
+  assert_rclone_fixture_manifest "$source_manifest"
+
+  rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" \
+    2>&1 | tee "$third_log"
+  assert_transfer_stats "$third_log" "$modified_bytes" 1 "single-file modification rclone pull"
+  assert_byte_identity "$modified" "$destination/testuser1/documents/readme.txt" "modified file bytes after third pull"
+  assert_rclone_manifest "$source_manifest" "$destination" "third rclone pull matches the regenerated complete manifest"
+  record_measurement "rclone: modification pulled exactly 1 file ($modified_bytes bytes); complete manifest matched again"
+
+  rm -f "$config" "$first_log" "$second_log" "$third_log" "$source_manifest" "$modified"
   rm -rf "$destination" "$negative_dest"
+}
+
+run_large_file_checks() {
+  local large_file_bytes="${NC_LARGE_FILE_BYTES:-}"
+  local source=/tmp/regression-large-source.bin
+  local download=/tmp/regression-large-download.bin
+  local expected=/tmp/regression-large-expected-range.bin
+  local actual=/tmp/regression-large-actual-range.bin
+  local headers=/tmp/regression-large.headers
+  local user_base="http://localhost:${port}/remote.php/dav/files/testuser1"
+  local backup_file="$base/testuser1/large-file.bin"
+  local code suffix_start
+
+  if [[ -z "$large_file_bytes" ]]; then
+    return
+  fi
+  if [[ ! "$large_file_bytes" =~ ^[0-9]+$ ]] || (( large_file_bytes < 2097152 )); then
+    fail "NC_LARGE_FILE_BYTES must be an integer of at least 2097152 bytes"
+  fi
+  if [[ "$encryption_mode" == "per-user" ]]; then
+    fail "large-file content checks require readable unencrypted or master-key content"
+  fi
+
+  head -c "$large_file_bytes" /dev/urandom > "$source"
+  code=$(curl -s --max-time 120 -u 'testuser1:testuser1-pass' -X PUT \
+    --data-binary @"$source" -o /dev/null -w '%{http_code}' "$user_base/large-file.bin")
+  assert_status 201 "$code" "large-file fixture upload through user WebDAV"
+  echo "ok: large-file fixture uploaded ($large_file_bytes bytes)"
+
+  code=$(curl -s --max-time 120 -u "$handle:$password" \
+    -D "$headers" -o "$download" -w '%{http_code}' "$backup_file")
+  assert_status 200 "$code" "large-file streamed GET"
+  assert_header "$headers" Content-Length "$large_file_bytes" "large-file GET length"
+  assert_byte_identity "$source" "$download" "large-file streamed GET SHA-256"
+
+  code=$(curl -s --max-time 30 -u "$handle:$password" -I \
+    -D "$headers" -o "$actual" -w '%{http_code}' "$backup_file")
+  assert_status 200 "$code" "large-file HEAD"
+  assert_header "$headers" Content-Length "$large_file_bytes" "large-file HEAD length"
+  assert_head_has_no_body "$headers" "$actual" "large-file HEAD"
+
+  dd if="$source" of="$expected" bs=1048576 skip=1 count=1 status=none
+  code=$(curl -s --max-time 60 -u "$handle:$password" -H 'Range: bytes=1048576-2097151' \
+    -D "$headers" -o "$actual" -w '%{http_code}' "$backup_file")
+  assert_status 206 "$code" "large-file second-MiB Range"
+  assert_header "$headers" Content-Range "bytes 1048576-2097151/$large_file_bytes" "large-file second-MiB Content-Range"
+  assert_header "$headers" Content-Length '1048576' "large-file second-MiB length"
+  assert_byte_identity "$expected" "$actual" "large-file second-MiB exact bytes"
+
+  tail -c 1024 "$source" > "$expected"
+  suffix_start=$((large_file_bytes - 1024))
+  code=$(curl -s --max-time 60 -u "$handle:$password" -H 'Range: bytes=-1024' \
+    -D "$headers" -o "$actual" -w '%{http_code}' "$backup_file")
+  assert_status 206 "$code" "large-file suffix Range"
+  assert_header "$headers" Content-Range "bytes $suffix_start-$((large_file_bytes - 1))/$large_file_bytes" "large-file suffix Content-Range"
+  assert_header "$headers" Content-Length '1024' "large-file suffix length"
+  assert_byte_identity "$expected" "$actual" "large-file suffix exact bytes"
+
+  code=$(curl -s --max-time 30 -u "$handle:$password" -H "Range: bytes=$large_file_bytes-" \
+    -o /dev/null -w '%{http_code}' "$backup_file")
+  assert_no_server_error "$code" "large-file invalid Range"
+  assert_status 416 "$code" "large-file invalid Range"
+  record_measurement "large file: $large_file_bytes bytes streamed with matching SHA-256; HEAD, second-MiB, suffix, and invalid Range checks passed"
+
+  rm -f "$source" "$download" "$expected" "$actual" "$headers"
 }
 
 assert_home_set() {
@@ -317,7 +535,13 @@ XML
   if (assert_home_set 'testuser1' /tmp/regression-negative-homes.xml 'negative control') >/dev/null 2>&1; then
     fail "negative control accepted an extra home"
   fi
-  echo "ok: negative controls reject altered bytes, wrong statuses, and extra homes"
+  printf 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n' > /tmp/regression-negative-head-headers
+  cp /tmp/regression-negative-head-headers /tmp/regression-negative-head-output
+  printf 'unexpected body' >> /tmp/regression-negative-head-output
+  if (assert_head_has_no_body /tmp/regression-negative-head-headers /tmp/regression-negative-head-output 'negative control') >/dev/null 2>&1; then
+    fail "negative control accepted a HEAD response body"
+  fi
+  echo "ok: negative controls reject altered bytes, wrong statuses, extra homes, and HEAD bodies"
 }
 
 run_negative_controls
@@ -389,6 +613,20 @@ if [[ "$www_auth" != *'Basic'* ]]; then
 fi
 echo "ok: 401 carries WWW-Authenticate: Basic"
 
+code=$(curl -s --max-time 15 -X OPTIONS -o /dev/null -w '%{http_code}' "$base/")
+assert_status 401 "$code" "OPTIONS without credentials"
+code=$(curl -s --max-time 15 -u "$handle:$password" -X OPTIONS \
+  -D /tmp/regression-options.headers -o /tmp/regression-options.bin -w '%{http_code}' "$base/")
+assert_status 200 "$code" "OPTIONS with valid credentials"
+assert_header /tmp/regression-options.headers Allow 'OPTIONS, GET, HEAD, PROPFIND' "OPTIONS read-only methods"
+assert_header /tmp/regression-options.headers DAV '1' "OPTIONS DAV level"
+assert_header /tmp/regression-options.headers MS-Author-Via 'DAV' "OPTIONS authoring header"
+assert_header /tmp/regression-options.headers Accept-Ranges 'bytes' "OPTIONS range support"
+assert_header /tmp/regression-options.headers Content-Length '0' "OPTIONS empty response"
+if [[ -s /tmp/regression-options.bin ]]; then
+  fail "OPTIONS returned a response body"
+fi
+
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
   --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
@@ -398,6 +636,25 @@ assert_no_server_error "$code" "valid PROPFIND"
 
 expected_homes=$(printf 'testuser1\ntestuser2\ntestuser3')
 assert_home_set "$expected_homes" /tmp/regression-propfind.xml "PROPFIND lists exactly the configured homes"
+
+echo "=== Encoded traversal checks ==="
+traversal_paths=(
+  '%2e%2e/outside.txt'
+  '%2E%2E/outside.txt'
+  'testuser1%2f..%2f..%2foutside.txt'
+  'testuser1/%252e%252e/outside.txt'
+  'testuser1/..%5coutside.txt'
+  'testuser1/documents/%2e%2e/%2e%2e/%2e%2e/testuser2/documents/readme.txt'
+)
+for path in "${traversal_paths[@]}"; do
+  code=$(curl --path-as-is -s --max-time 15 -u "$handle:$password" \
+    -o /tmp/regression-traversal.bin -w '%{http_code}' "$base/$path")
+  assert_no_server_error "$code" "encoded traversal $path"
+  assert_status 404 "$code" "encoded traversal $path exposes no resource"
+  if grep -q 'synthetic document' /tmp/regression-traversal.bin; then
+    fail "encoded traversal $path returned file content"
+  fi
+done
 
 echo "=== Content GET check ==="
 printf 'synthetic document 1\n' > /tmp/regression-expected-get.bin
@@ -418,6 +675,33 @@ else
   assert_status 200 "$code" "nested GET status"
   assert_byte_identity /tmp/regression-expected-get.bin /tmp/regression-get.bin "nested GET is byte-identical"
   record_measurement "SSE: $encryption_mode mode; backup GET byte identity passed"
+fi
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -I \
+  -D /tmp/regression-head.headers -o /tmp/regression-head.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+assert_status 200 "$code" "HEAD metadata"
+assert_header /tmp/regression-head.headers Content-Length '21' "HEAD content length"
+assert_head_has_no_body /tmp/regression-head.headers /tmp/regression-head.bin "HEAD response"
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -H 'Range: bytes=0-4' \
+  -D /tmp/regression-range.headers -o /tmp/regression-range.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+if [[ "$encryption_mode" == "per-user" ]]; then
+  assert_status 403 "$code" "per-user encrypted Range is refused"
+  assert_header /tmp/regression-range.headers X-WebDAV-Backup-Status 'unsupported-encryption' "per-user Range status header"
+else
+  assert_status 206 "$code" "partial Range GET"
+  assert_header /tmp/regression-range.headers Content-Range 'bytes 0-4/21' "Range content range"
+  assert_header /tmp/regression-range.headers Content-Length '5' "Range content length"
+  printf 'synth' > /tmp/regression-expected-range.bin
+  assert_byte_identity /tmp/regression-expected-range.bin /tmp/regression-range.bin "Range returns exact partial bytes"
+fi
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -H 'Range: bytes=99-100' \
+  -o /dev/null -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+if [[ "$encryption_mode" == "per-user" ]]; then
+  assert_status 403 "$code" "per-user encrypted invalid Range is refused"
+else
+  assert_status 416 "$code" "invalid Range is rejected"
 fi
 
 for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
@@ -450,6 +734,11 @@ done
 if [[ "${RUN_RCLONE:-0}" == "1" ]]; then
   echo "=== rclone full cycle ==="
   run_rclone_full_cycle
+fi
+
+if [[ -n "${NC_LARGE_FILE_BYTES:-}" ]]; then
+  echo "=== Large-file streaming ==="
+  run_large_file_checks
 fi
 
 echo "=== Edge cases ==="
@@ -540,6 +829,25 @@ for path in files_trashbin files_versions; do
   assert_status 404 "$code" "$path is not exposed"
 done
 record_measurement "trashbin: deleted content and trash/version paths are not exposed"
+
+echo "=== Disabled home ==="
+run_occ user:disable testuser3
+restart_nextcloud
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
+  -H 'Content-Type: application/xml; charset=utf-8' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  -o /tmp/regression-disabled-home-propfind.xml -w '%{http_code}' "$base/")
+assert_no_server_error "$code" "disabled home PROPFIND"
+assert_status 207 "$code" "disabled home PROPFIND"
+expected_homes=$(printf 'testuser1\ntestuser2')
+assert_home_set "$expected_homes" /tmp/regression-disabled-home-propfind.xml "disabled home is omitted"
+code=$(curl -s --max-time 15 -u "$handle:$password" \
+  -o /dev/null -w '%{http_code}' "$base/testuser3/documents/readme.txt")
+assert_no_server_error "$code" "disabled home direct GET"
+assert_status 404 "$code" "disabled home direct GET exposes no content"
+record_measurement "disabled home: user and direct file URL are not exposed while disabled"
+run_occ user:enable testuser3
+restart_nextcloud
 
 echo "=== Home skeleton after user deletion ==="
 run_occ user:delete testuser3
