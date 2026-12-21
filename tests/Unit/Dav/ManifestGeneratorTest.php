@@ -44,7 +44,7 @@ final class ManifestGeneratorTest extends TestCase {
             'mtime' => 1700000000,
         ], $payload['files'][0]);
         self::assertSame('data/z.txt', $payload['files'][1]['path']);
-        self::assertSame(hash('sha256', 'z'), $payload['files'][1]['sha256');
+        self::assertSame(hash('sha256', 'z'), $payload['files'][1]['sha256']);
     }
 
     public function testGenerateAppAggregatesUsersAndTotals(): void {

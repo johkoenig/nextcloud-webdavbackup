@@ -328,7 +328,7 @@ assert_rclone_fixtures() {
   for path in empty-dir empty-parent/empty-child; do
     code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
       -H 'Content-Type: application/xml; charset=utf-8' \
-      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
       -o /dev/null -w '%{http_code}' "$base/files/testuser1/data/$path/")
     assert_status 207 "$code" "backup exposes rclone fixture collection $path"
   done
@@ -717,7 +717,7 @@ assert_manifest_read_methods() {
     assert_head_has_no_body "/tmp/regression-manifest-$name-head.headers" "/tmp/regression-manifest-$name-head.bin" "manifest HEAD $path"
     code=$(curl -s --max-time 120 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
       -H 'Content-Type: application/xml; charset=utf-8' \
-      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
       -o "/tmp/regression-manifest-$name-propfind.xml" -w '%{http_code}' "$base/$path")
     assert_status 207 "$code" "manifest PROPFIND $path"
   done
@@ -898,7 +898,7 @@ fi
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-propfind.xml -w '%{http_code}' "$base/")
 assert_status 207 "$code" "valid PROPFIND"
 assert_no_server_error "$code" "valid PROPFIND"
@@ -909,14 +909,14 @@ assert_home_set "$expected_root" /tmp/regression-propfind.xml "PROPFIND root lis
 expected_homes=$(printf 'manifest.json\ntestuser1\ntestuser2\ntestuser3')
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-files-propfind.xml -w '%{http_code}' "$base/files/")
 assert_status 207 "$code" "files app PROPFIND"
 assert_home_set "$expected_homes" /tmp/regression-files-propfind.xml "files app lists exactly the configured homes and app manifest" 'files'
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-user-propfind.xml -w '%{http_code}' "$base/files/testuser1/")
 assert_status 207 "$code" "user home PROPFIND"
 expected_user_children=$(printf 'data\nmanifest.json')
@@ -1155,7 +1155,7 @@ assert_status 404 "$code" "deleted file is not exposed"
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-trash-propfind.xml -w '%{http_code}' "$base/files/testuser2/data/documents/")
 assert_no_server_error "$code" "trash exclusion PROPFIND"
 assert_status 207 "$code" "trash exclusion PROPFIND"
@@ -1175,7 +1175,7 @@ run_occ user:disable testuser3
 restart_nextcloud
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-disabled-home-propfind.xml -w '%{http_code}' "$base/files/")
 assert_no_server_error "$code" "disabled home PROPFIND"
 assert_status 207 "$code" "disabled home PROPFIND"
@@ -1201,7 +1201,7 @@ run_occ user:delete testuser3
 restart_nextcloud
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
-  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><propname/></propfind>' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
   -o /tmp/regression-deleted-home-propfind.xml -w '%{http_code}' "$base/files/")
 assert_no_server_error "$code" "deleted home PROPFIND"
 assert_status 207 "$code" "deleted home PROPFIND"
