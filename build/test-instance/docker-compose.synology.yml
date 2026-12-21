@@ -5,9 +5,10 @@
 # Container Manager (issue #32). Synthetic data only, trusted internal
 # network only; never expose these ports to the internet.
 #
-# Every container start RESETS the instance completely (reset wrapper in
-# the entrypoint): Nextcloud data and database are wiped, the app is
-# cloned fresh from APP_BRANCH, and certificate, users and dummy files are
+# Every container start RESETS the instance completely: the db service wipes
+# its data directory before MariaDB initializes fresh, and the nextcloud
+# wrapper wipes /var/www/html before the image entrypoint installs. The app
+# is cloned fresh from APP_BRANCH, and certificate, users and dummy files are
 # recreated. Each start therefore takes several minutes until the server
 # responds. Set WDB_NO_RESET=1 to keep existing state (troubleshooting).
 #
@@ -38,7 +39,6 @@ services:
       - "MYSQL_DATABASE=nextcloud"
       - "MYSQL_USER=nextcloud"
       - "MYSQL_PASSWORD=nextcloud"
-      - "MYSQL_ROOT_PASSWORD=root" # synthetic, only for the reset wrapper
       - "NEXTCLOUD_ADMIN_USER=admin"
       - "NEXTCLOUD_ADMIN_PASSWORD=admin" # synthetic test credentials
       # --- main adjustments: ---
@@ -70,13 +70,15 @@ services:
       - /bin/bash
       - -c
       - |
-        # Reset wrapper for the Synology test instance. Runs as the container
-        # entrypoint BEFORE the original nextcloud entrypoint. Wipes all state so
-        # that EVERY container start provisions a completely fresh instance: fresh
-        # Nextcloud install, fresh database, fresh app clone, fresh certificate,
-        # fresh users and dummy files. The named volumes are truncated instead of
-        # grown, so no data accumulates over starts. Set WDB_NO_RESET=1 to keep
-        # the existing state (troubleshooting only).
+        # Reset wrapper for the Synology test instance (nextcloud service). Runs as
+        # the container entrypoint BEFORE the original nextcloud entrypoint. Wipes
+        # /var/www/html so that EVERY container start provisions a completely fresh
+        # instance. The database is reset by the db service's own wrapper, which
+        # wipes /var/lib/mysql before the MariaDB entrypoint initializes it fresh
+        # with the configured credentials - no SQL access needed here, so leftover
+        # data from older deployments with different credentials cannot break it.
+        # Set WDB_NO_RESET=1 to keep the existing state (troubleshooting only).
+        #
         # NOTE on argument forwarding: this wrapper itself runs as bash -c with the
         # script plus the command arguments. Bash consumes the first command argument
         # as $$0, so "$$@" alone would lose it (verified locally: chain breaks with
@@ -94,27 +96,27 @@ services:
         log "wiping /var/www/html (config, data, apps) ..."
         find /var/www/html -mindepth 1 -delete 2>/dev/null || true
 
-        log "waiting for MariaDB and recreating the database ..."
+        log "waiting for the database to accept connections ..."
         db_ok=""
         for i in $$(seq 1 60); do
           if php -r '
             $$host = getenv("MYSQL_HOST") ?: "db";
-            $$db = getenv("MYSQL_DATABASE") ?: "nextcloud";
-            $$attempts = [
-              ["root", getenv("MYSQL_ROOT_PASSWORD") ?: "root"],
-              [getenv("MYSQL_USER") ?: "nextcloud", getenv("MYSQL_PASSWORD") ?: "nextcloud"],
-            ];
-            foreach ($$attempts as $$a) {
-              try {
-                $$p = new PDO("mysql:host=" . $$host . ";port=3306", $$a[0], $$a[1]);
-                $$p->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-                $$p->exec("DROP DATABASE IF EXISTS " . $$db);
-                $$p->exec("CREATE DATABASE " . $$db);
-                exit(0);
-              } catch (Throwable $$e) {
-              }
+            $$user = getenv("MYSQL_USER") ?: "nextcloud";
+            $$pass = getenv("MYSQL_PASSWORD") ?: "nextcloud";
+            $$db   = getenv("MYSQL_DATABASE") ?: "nextcloud";
+            try {
+              $$p = new PDO(
+                "mysql:host=" . $$host . ";port=3306;dbname=" . $$db,
+                $$user,
+                $$pass,
+                [PDO::ATTR_TIMEOUT => 5, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+              );
+              $$p->query("SELECT 1");
+              exit(0);
+            } catch (Throwable $$e) {
+              fwrite(STDERR, "[wdb-reset] db not ready yet: " . $$e->getMessage() . "\n");
+              exit(1);
             }
-            exit(1);
           '; then
             db_ok=1
             break
@@ -122,7 +124,7 @@ services:
           sleep 5
         done
         if [ -z "$$db_ok" ]; then
-          log "ERROR: could not reset the database - the installation may fail"
+          log "ERROR: database did not become ready - the installation will likely fail"
         fi
 
         exec /entrypoint.sh "$$0" "$$@"
@@ -346,16 +348,43 @@ services:
     restart: unless-stopped
     environment:
       - "MYSQL_ROOT_PASSWORD=root"
-      - "MYSQL_ROOT_HOST=%" # allows the reset wrapper to reset the database
       - "MYSQL_DATABASE=nextcloud"
       - "MYSQL_USER=nextcloud"
       - "MYSQL_PASSWORD=nextcloud"
+      - "WDB_NO_RESET=0" # 1 = keep database state instead of reset (troubleshooting)
     volumes:
       - "db-data:/var/lib/mysql"
     logging:
       options:
         max-size: "5m"
         max-file: "2"
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        # Reset wrapper for the Synology test instance (db service). Runs as the
+        # container entrypoint BEFORE the original MariaDB entrypoint. Wipes
+        # /var/lib/mysql so that EVERY container start initializes a fresh database
+        # with the credentials from the environment. No SQL access is needed, which
+        # also clears out data from older deployments with different credentials.
+        # Set WDB_NO_RESET=1 to keep the existing database state (troubleshooting).
+        #
+        # NOTE on argument forwarding: as in the nextcloud wrapper, bash consumes the
+        # first command argument as $$0, so "$$0" "$$@" forwards the complete original
+        # command (the image CMD, e.g. mariadbd) to the original entrypoint.
+        set -u
+
+        log() { echo "[wdb-reset] $$*"; }
+
+        if [ "$${WDB_NO_RESET:-0}" = "1" ]; then
+          log "WDB_NO_RESET=1 - keeping existing database state, no reset"
+          exec docker-entrypoint.sh "$$0" "$$@"
+        fi
+
+        log "wiping /var/lib/mysql (old database files) ..."
+        find /var/lib/mysql -mindepth 1 -delete 2>/dev/null || true
+
+        exec docker-entrypoint.sh "$$0" "$$@"
 
   redis:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe

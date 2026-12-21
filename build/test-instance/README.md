@@ -64,8 +64,9 @@ Tear down local instances with `docker compose down -v` or `docker compose -p te
 
 `docker-compose.synology.yml` (NC 34, host ports 34080/34443) and `docker-compose.synology.nc35.yml` (NC 35, host ports 35080/35443) are self-contained variants
 for the Synology Container Manager GUI. Place the file as `docker-compose.yml` in the project folder (no copy-paste needed), set `GITHUB_TOKEN` to a
-fine-grained PAT with Contents: Read on this repository, and start the project. Every container start resets the instance completely: fresh Nextcloud install,
-fresh app clone from `APP_BRANCH`, fresh self-signed certificate, synthetic users and dummy files. Each start therefore takes several minutes until the server
-responds; `WDB_NO_RESET=1` keeps the existing state for troubleshooting. All values are synthetic, the certificate uses the fixed test name `example.com`, and
-no personal infrastructure data (hostname, domain, IP) is stored in these files. The 34xxx/35xxx port ranges let both variants run side by side. HTTP is served
-on the first port, HTTPS on the second; the server answers only once the log shows `[wdb-setup] Ready!`.
+fine-grained PAT with Contents: Read on this repository, and start the project. Every container start resets the instance completely: the db service wipes its
+data directory and MariaDB initializes fresh, the Nextcloud data directory is wiped and reinstalled, and the app is cloned fresh from `APP_BRANCH`, fresh
+self-signed certificate, synthetic users and dummy files. Each start therefore takes several minutes until the server responds; `WDB_NO_RESET=1` keeps the
+existing state for troubleshooting. All values are synthetic, the certificate uses the fixed test name `example.com`, and no personal infrastructure data
+(hostname, domain, IP) is stored in these files. The 34xxx/35xxx port ranges let both variants run side by side. HTTP is served on the first port, HTTPS on the
+second; the server answers only once the log shows `[wdb-setup] Ready!`.
