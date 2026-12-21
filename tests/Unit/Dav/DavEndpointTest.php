@@ -165,7 +165,7 @@ final class DavEndpointTest extends TestCase {
         $response = $this->makeEndpoint(true, true, false)->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
         $headers = $response->getHeaders();
-        self::assertSame('unsupported-encryption', $headers['X-WebDAV-Backup-Status'] ?? null);
+        self::assertSame(['unsupported-encryption'], $headers['X-WebDAV-Backup-Status'] ?? null);
         $body = $response->getBody();
         self::assertIsString($body);
         self::assertStringContainsString('Encrypted content is not supported in the current key mode', $body);
