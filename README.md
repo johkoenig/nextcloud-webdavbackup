@@ -4,23 +4,21 @@
 
 # WebDAV Backup
 
-Nextcloud app (`webdavbackup`) that exposes a whole Nextcloud instance as one read-only WebDAV tree, so an external backup target (NAS, rclone, ...)
-can pull full backups over WebDAV.
+Nextcloud app (`webdavbackup`) that exposes a whole Nextcloud instance as one read-only WebDAV tree, so an external backup target (NAS, rclone, ...) can pull
+full backups over WebDAV.
 
-- User home directories are exposed as read-only mounts; team folders are planned for M1
-  ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
+- User home directories are exposed as read-only mounts; team folders are planned for M1 ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
 - Calendars, tasks, and contacts will be exported as virtual `.ics` / `.vcf` files (planned for v2).
 - Read-only by design: every write method is rejected with 403.
-- Basic Auth is validated against the app config via `OCP\Security\IHasher`. The phase 1 spike uses a single handle plus password hash in the app
-  config; the M1 account model with multiple token-like handles and authorization profiles
-  ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)) and optional per-account IP pinning (IP, CIDR, DynDNS, fail closed,
-  [#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)) are planned.
+- Basic Auth is validated against the app config via `OCP\Security\IHasher`. The phase 1 spike uses a single handle plus password hash in the app config; the M1
+  account model with multiple token-like handles and authorization profiles ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)) and optional
+  per-account IP pinning (IP, CIDR, DynDNS, fail closed, [#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)) are planned.
 
 ## Status
 
-Pre-release skeleton (0.x, private repository). Not in the Nextcloud App Store yet. The implemented phase 1 spike and its limitations are described
-under [Spike endpoint (phase 1)](#spike-endpoint-phase-1); planned M1/M2 functionality is labeled as planned and linked to its implementation issue
-throughout this document.
+Pre-release skeleton (0.x, private repository). Not in the Nextcloud App Store yet. The implemented phase 1 spike and its limitations are described under
+[Spike endpoint (phase 1)](#spike-endpoint-phase-1); planned M1/M2 functionality is labeled as planned and linked to its implementation issue throughout this
+document.
 
 ## Usage
 
