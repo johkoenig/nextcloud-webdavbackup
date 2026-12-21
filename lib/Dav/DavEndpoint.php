@@ -31,6 +31,7 @@ final class DavEndpoint {
      * Request headers forwarded to the Sabre request.
      */
     private const FORWARDED_HEADERS = ['Content-Type', 'Depth', 'Brief', 'Range', 'If-Match', 'If-None-Match', 'Lock-Token', 'Timeout'];
+    private const WRITE_METHODS = ['PUT', 'DELETE', 'MKCOL', 'PROPPATCH', 'COPY', 'MOVE', 'LOCK', 'UNLOCK'];
 
     public function __construct(
         private readonly BasicAuthParser $parser,
@@ -57,6 +58,10 @@ final class DavEndpoint {
             $response = new SabreResponse(401);
             $response->setHeader('WWW-Authenticate', 'Basic realm="' . Application::APP_ID . '", charset="UTF-8"');
             return $response;
+        }
+
+        if (in_array(strtoupper($method), self::WRITE_METHODS, true)) {
+            return new SabreResponse(403);
         }
 
         $server = $this->factory->create(

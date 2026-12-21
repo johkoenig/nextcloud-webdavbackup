@@ -22,6 +22,7 @@ use OCP\IAppConfig;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Security\IHasher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DavEndpointTest extends TestCase {
@@ -129,16 +130,33 @@ final class DavEndpointTest extends TestCase {
         self::assertSame('hello world', $body);
     }
 
-    public function testWriteMethodIsAnsweredWith403(): void {
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function writeMethods(): array {
+        return [
+            'PUT' => ['PUT'],
+            'DELETE' => ['DELETE'],
+            'MKCOL' => ['MKCOL'],
+            'PROPPATCH' => ['PROPPATCH'],
+            'COPY' => ['COPY'],
+            'MOVE' => ['MOVE'],
+            'LOCK' => ['LOCK'],
+            'UNLOCK' => ['UNLOCK'],
+        ];
+    }
+
+    #[DataProvider('writeMethods')]
+    public function testWriteMethodsAreAnsweredWith403(string $method): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'DELETE', '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint()->handle($header, $method, '/alice/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
     }
 
-    public function testPutIsAnsweredWith403(): void {
-        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'PUT', '/alice/new.txt', [], 'data', self::BASE_URI);
-        self::assertSame(403, $response->getStatus());
+    #[DataProvider('writeMethods')]
+    public function testWriteMethodsStillRequireAuthentication(string $method): void {
+        $response = $this->makeEndpoint()->handle('', $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(401, $response->getStatus());
     }
 
     public function testUnauthorizedResponseCarriesWwwAuthenticateHeader(): void {
