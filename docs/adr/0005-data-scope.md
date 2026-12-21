@@ -18,7 +18,7 @@ for a complete instance disaster-recovery image.
 ## Decision
 
 The exposed scope is file-based user content: user home files (phase 1), team folders (planned M1), and calendars, tasks, and contacts as virtual `.ics` /
-`.vcf` files (planned v2), plus on-demand JSON manifests with stable IDs (planned phase A,
+`.vcf` files (planned v2), plus on-demand JSON manifests with stable IDs (implemented in phase A,
 [#61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61)). Excluded are the instance configuration, the database schema and purely database-backed
 app data, the trashbin, file versions, tags, comments, and shares. Deleted users fail closed and disabled users are not exposed. Database-level recovery is
 outside the app's product boundary: the app exposes data, and the backup target owns the sync and retention policy.

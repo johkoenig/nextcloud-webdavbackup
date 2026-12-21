@@ -17,9 +17,13 @@ The spike is implemented and verified on Nextcloud 34 and 35.
   [ADR-0001](adr/0001-remote-php-endpoint-url.md).
 - **Authentication.** Basic Auth credentials are validated against the app config: a single handle plus an `OCP\Security\IHasher` password hash
   (`basic_auth_handle`, `basic_auth_password_hash`). Only the hash is stored. Until credentials are configured, every request fails closed with 401.
-- **Data tree.** The root contains a `files` app collection. Each configured, enabled user ID (`exposed_home_users`, a JSON list) has a user collection whose
-  `data` subcollection contains the native home content. Deleted or disabled users are skipped fail closed, and old user-centric paths are not present. The raw
-  request path is forwarded to Sabre without decoding or reconstruction. See [ADR-0008](adr/0008-app-centric-backup-structure.md).
+- **Data tree.** The root contains the global `manifest.json` and a `files` app collection. The app contains its own manifest and one collection per configured,
+  enabled user ID (`exposed_home_users`, a JSON list). Each user collection separates native home content below `data` from its per-user manifest. Deleted or
+  disabled users are skipped fail closed, and old user-centric paths are not present. The raw request path is forwarded to Sabre without decoding or
+  reconstruction. See [ADR-0008](adr/0008-app-centric-backup-structure.md).
+- **Manifest generation.** Global, per-app, and per-user JSON manifests are generated on demand without a cross-request cache. Per-user inventories include
+  stable IDs, ETags, SHA-256 hashes, sizes, and mtimes; app manifests aggregate users, file counts, and bytes. Hashing uses the same plaintext read stream and
+  encryption refusal as native content. Payloads are memoized only within one DAV node instance so response headers and body agree.
 - **Read-only enforcement.** Every write method is rejected with 403 after authentication. Authenticated `OPTIONS` advertises only `OPTIONS`, `GET`, `HEAD`, and
   `PROPFIND`. `GET` supports byte ranges (`206`, `416` for unsatisfiable ranges) and streams in bounded chunks limited to the declared `Content-Length`. See
   [ADR-0004](adr/0004-read-only-enforcement.md).
@@ -27,11 +31,6 @@ The spike is implemented and verified on Nextcloud 34 and 35.
   decrypted in the current key mode fails closed with 403 and `X-WebDAV-Backup-Status: unsupported-encryption`; no ciphertext is delivered as a substitute. See
   [ADR-0002](adr/0002-per-user-sse-transition.md).
 - **Transitional configuration.** The spike config keys above are a transitional solution and are replaced by the M1 account model.
-
-## Planned phase A functionality
-
-- **JSON manifests** ([#61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61)): on-demand global, per-app, and per-user manifests with stable IDs,
-  ETags, SHA-256 hashes, sizes, and timestamps, generated without caching in phase A.
 
 ## Planned M1 functionality
 

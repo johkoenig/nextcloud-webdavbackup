@@ -33,19 +33,22 @@ docker compose -p test-instance-nc35 -f docker-compose.nc35.yml up -d
   `./regression-test.sh test-instance docker-compose.yml 8080 per-user`.
 - All fixtures are written through each synthetic user's real WebDAV endpoint. Unencrypted and master-key reads verify the expected bytes; per-user reads verify
   the documented 403 refusal and `unsupported-encryption` header instead of claiming decryption support.
-- The regression script checks every write method, the root `files` app, exact app/user/`data` child sets, byte identity, owner metadata, deleted homes, and
-  trash/version exclusion. Old user-centric paths must return 404. CI records the sanitized measurements in the job summary. DynDNS is not applicable to the
-  phase 1 spike because IP pinning is not implemented.
+- The regression script checks every write method, exact root/app/user child sets including all manifests, byte identity, owner metadata, deleted homes, and
+  trash/version exclusion. Global, app, and per-user JSON manifests are compared with the source inventory; app/user manifests must refuse unreadable per-user
+  content with 403. Old user-centric paths must return 404. CI records the sanitized measurements in the job summary. DynDNS is not applicable to the phase 1
+  spike because IP pinning is not implemented.
 
 ## rclone full cycle
 
 `RUN_RCLONE=1 ./regression-test.sh ... master` additionally requires `rclone` and `python3` on `PATH`. It configures a synthetic WebDAV remote without printing
 credentials and creates empty-directory, Unicode-name, and reserved-character fixtures through the synthetic user's real WebDAV endpoint. The destination uses
-`files/<user-id>/data/...`. The complete source and destination file inventories include every file and directory; files are compared by path, size, and
-SHA-256. Negative controls reject extra files, extra empty directories, altered bytes, and nonzero transfer statistics.
+`files/<user-id>/data/...` plus global, app, and per-user `manifest.json` files. The complete source and destination inventories include every file, directory,
+and manifest; native files are compared by path, size, and SHA-256. Manifest JSON is compared semantically with only the on-demand `generated` timestamp
+excluded. Negative controls reject extra files, extra empty directories, altered bytes, altered manifest hashes, and nonzero transfer statistics.
 
-A second unchanged pull must report zero transferred bytes and zero transfers. After modifying one source file through user WebDAV, a third pull must transfer
-exactly that file's new byte count and one file, and the regenerated complete manifest must match again.
+The initial pull includes all five manifests. A second unchanged pull excludes only those on-demand manifests and must report zero transferred bytes and zero
+transfers for user data. After modifying one source file through user WebDAV, a third full pull must transfer exactly that file plus the five refreshed
+manifests, and the regenerated complete inventory must match again.
 
 `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` additionally uploads a bounded random synthetic file and verifies the full GET by SHA-256, HEAD
 metadata, an exact second-MiB Range, a 1024-byte suffix Range, and HTTP 416 for an unsatisfiable Range. The app emits bounded chunks up to `Content-Length`; the
