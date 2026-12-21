@@ -95,8 +95,10 @@ else
   run_occ encryption:enable
   if [[ "$encryption_mode" == "master" ]]; then
     run_occ encryption:enable-master-key <<< 'y'
+    run_occ config:app:set encryption useMasterKey --value="1"
   else
     run_occ encryption:disable-master-key <<< 'y'
+    run_occ config:app:set encryption useMasterKey --value="0"
   fi
 fi
 
