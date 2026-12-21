@@ -3,8 +3,8 @@
 name: Focused Regression Verification
 
 # Real-HTTP verification for the phase 1 spike (EG-TST-07). Every pull request
-# and every push to main runs the exact app revision on NC 34 and NC 35 with
-# master and per-user keys. Manual dispatches can select explicit revisions.
+# and every push to main runs the exact app revision on NC 34 and NC 35 without
+# SSE and with master and per-user keys. Manual dispatches can select revisions.
 on:
   pull_request:
   push:
@@ -32,13 +32,21 @@ env:
 
 jobs:
   verify:
-    name: verify NC ${{ matrix.nc }} ${{ matrix.mode }} keys
+    name: verify NC ${{ matrix.nc }} encryption=${{ matrix.mode }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
+          - nc: '34'
+            compose_file: docker-compose.yml
+            port: 8080
+            mode: none
+          - nc: '35'
+            compose_file: docker-compose.nc35.yml
+            port: 8081
+            mode: none
           - nc: '34'
             compose_file: docker-compose.yml
             port: 8080

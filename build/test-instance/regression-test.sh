@@ -11,7 +11,7 @@
 #     config is set because the fast config cache persists across occ calls)
 #   - missing/wrong credentials -> 401 with WWW-Authenticate
 #   - valid PROPFIND -> 207 listing exactly the configured homes (exact set)
-#   - master-key GET -> 200 with byte-identical content (SHA-256 comparison)
+#   - unencrypted/master-key GET -> 200 with byte-identical content (SHA-256)
 #   - per-user encrypted GET -> 403 with unsupported-encryption header
 #   - PUT/DELETE/MKCOL/PROPPATCH/COPY/MOVE/LOCK/UNLOCK -> 403
 #   - owner, SSE, deleted-home, and trash/version measurements
@@ -24,7 +24,7 @@
 #                    the directory name Compose uses when -p is omitted)
 #   compose-file:    compose file (default: docker-compose.yml)
 #   port:            host port of the instance (default: 8080)
-#   encryption-mode: master (default) or per-user; recorded in the results
+#   encryption-mode: none, master (default), or per-user; recorded in results
 #
 # The container is resolved via 'docker compose ps -q nextcloud' so the
 # script does not depend on the derived container name.
@@ -256,7 +256,7 @@ if [[ "$encryption_mode" == "per-user" ]]; then
 else
   assert_status 200 "$code" "nested GET status"
   assert_byte_identity /tmp/regression-expected-get.bin /tmp/regression-get.bin "nested GET is byte-identical"
-  record_measurement "SSE: master mode; backup GET byte identity passed"
+  record_measurement "SSE: $encryption_mode mode; backup GET byte identity passed"
 fi
 
 for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do

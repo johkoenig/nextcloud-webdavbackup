@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Creates synthetic test data on a local test instance. Synthetic data only.
 # Installs the instance when needed and uses bounded waits with sanitized
-# diagnostics. NC_ENCRYPTION_MODE selects master (default) or per-user keys.
+# diagnostics. NC_ENCRYPTION_MODE selects none, master (default), or per-user keys.
 #
 # Usage: ./setup.sh [compose-project] [compose-file] [port]
 set -euo pipefail
@@ -41,7 +41,7 @@ fail() {
   exit 1
 }
 
-if [[ "$encryption_mode" != "master" && "$encryption_mode" != "per-user" ]]; then
+if [[ "$encryption_mode" != "none" && "$encryption_mode" != "master" && "$encryption_mode" != "per-user" ]]; then
   fail "unsupported NC_ENCRYPTION_MODE: $encryption_mode"
 fi
 
@@ -86,14 +86,18 @@ if ! is_installed; then
   fail "Nextcloud is not installed"
 fi
 
-echo "Enabling server-side encryption ($encryption_mode keys)..."
-run_occ app:enable encryption
-run_occ encryption:set-default-module OC_DEFAULT_MODULE
-run_occ encryption:enable
-if [[ "$encryption_mode" == "master" ]]; then
-  run_occ encryption:enable-master-key <<< 'y'
+if [[ "$encryption_mode" == "none" ]]; then
+  echo "Leaving server-side encryption disabled..."
 else
-  run_occ encryption:disable-master-key <<< 'y'
+  echo "Enabling server-side encryption ($encryption_mode keys)..."
+  run_occ app:enable encryption
+  run_occ encryption:set-default-module OC_DEFAULT_MODULE
+  run_occ encryption:enable
+  if [[ "$encryption_mode" == "master" ]]; then
+    run_occ encryption:enable-master-key <<< 'y'
+  else
+    run_occ encryption:disable-master-key <<< 'y'
+  fi
 fi
 
 echo "Creating synthetic test users..."
