@@ -43,7 +43,8 @@ All items in this section are planned and not yet implemented.
 ## Planned beyond M1
 
 - **Calendars, tasks, and contacts as virtual files** (v2): exported as virtual `.ics` / `.vcf` files in the same read-only tree.
-- **Deferred items.** Rate limiting and anomaly detection are deferred beyond M1; the deferral and its mitigations are recorded in the threat model.
+- **Deferred items.** Rate limiting and anomaly detection are deferred beyond M1; the deferral and its mitigations are recorded in
+  [docs/threat-model.md](threat-model.md).
 
 ## Data scope
 
