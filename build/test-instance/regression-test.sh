@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25).
+# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#63).
 # Runs against a fresh local test instance with synthetic data only.
 #
 # Verifies:
@@ -11,8 +11,8 @@
 #     config is set because the fast config cache persists across occ calls)
 #   - missing/wrong credentials -> 401 with WWW-Authenticate
 #   - OPTIONS -> read-only Allow/DAV headers; HEAD -> metadata without a body
-#   - valid PROPFIND -> 207 listing exactly the configured homes (exact set)
-#   - encoded traversal -> 404 without file content or server errors
+#   - valid PROPFIND -> 207 with exact root/app/user child sets below files/
+#   - old user-centric paths and encoded traversal -> 404 without content or 5xx
 #   - unencrypted/master-key GET -> 200 with byte-identical content (SHA-256)
 #   - per-user encrypted GET -> 403 with unsupported-encryption header
 #   - Range -> exact partial content; invalid Range -> 416
@@ -219,10 +219,12 @@ generate_source_manifest() {
         $entries[] = ["path" => $path, "type" => "file", "size" => $size, "sha256" => hash_final($context)];
       }
     };
+    $entries[] = ["path" => "files", "type" => "directory", "size" => 0, "sha256" => null];
     foreach (["testuser1", "testuser2", "testuser3"] as $uid) {
       $userFolder = $root->getUserFolder($uid);
-      $entries[] = ["path" => $uid, "type" => "directory", "size" => 0, "sha256" => null];
-      $walk($userFolder, $uid);
+      $entries[] = ["path" => "files/" . $uid, "type" => "directory", "size" => 0, "sha256" => null];
+      $entries[] = ["path" => "files/" . $uid . "/data", "type" => "directory", "size" => 0, "sha256" => null];
+      $walk($userFolder, "files/" . $uid . "/data");
     }
     usort($entries, static fn (array $a, array $b): int => strcmp($a["path"], $b["path"]));
     foreach ($entries as $entry) {
@@ -264,11 +266,11 @@ rows = {
     )
 }
 required = {
-    "testuser1/empty-dir": "directory",
-    "testuser1/empty-parent": "directory",
-    "testuser1/empty-parent/empty-child": "directory",
-    "testuser1/documents/unicode-äöü-😀.txt": "file",
-    "testuser1/documents/reserved # % + ? = & ; , @.txt": "file",
+    "files/testuser1/data/empty-dir": "directory",
+    "files/testuser1/data/empty-parent": "directory",
+    "files/testuser1/data/empty-parent/empty-child": "directory",
+    "files/testuser1/data/documents/unicode-äöü-😀.txt": "file",
+    "files/testuser1/data/documents/reserved # % + ? = & ; , @.txt": "file",
 }
 for path, entry_type in required.items():
     row = rows.get(path)
@@ -310,19 +312,19 @@ assert_rclone_fixtures() {
     code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
       -H 'Content-Type: application/xml; charset=utf-8' \
       --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
-      -o /dev/null -w '%{http_code}' "$base/testuser1/$path/")
+      -o /dev/null -w '%{http_code}' "$base/files/testuser1/data/$path/")
     assert_status 207 "$code" "backup exposes rclone fixture collection $path"
   done
 
   code=$(curl -s --max-time 15 -u "$handle:$password" \
     -o /tmp/regression-unicode-backup.bin -w '%{http_code}' \
-    "$base/testuser1/documents/unicode-%C3%A4%C3%B6%C3%BC-%F0%9F%98%80.txt")
+    "$base/files/testuser1/data/documents/unicode-%C3%A4%C3%B6%C3%BC-%F0%9F%98%80.txt")
   assert_status 200 "$code" "backup exposes Unicode rclone fixture"
   assert_byte_identity /tmp/regression-unicode-fixture.bin /tmp/regression-unicode-backup.bin "Unicode fixture bytes"
 
   code=$(curl -s --max-time 15 -u "$handle:$password" \
     -o /tmp/regression-reserved-backup.bin -w '%{http_code}' \
-    "$base/testuser1/documents/reserved%20%23%20%25%20%2B%20%3F%20%3D%20%26%20%3B%20%2C%20%40.txt")
+    "$base/files/testuser1/data/documents/reserved%20%23%20%25%20%2B%20%3F%20%3D%20%26%20%3B%20%2C%20%40.txt")
   assert_status 200 "$code" "backup exposes reserved-character rclone fixture"
   assert_byte_identity /tmp/regression-reserved-fixture.bin /tmp/regression-reserved-backup.bin "reserved-character fixture bytes"
 }
@@ -413,7 +415,7 @@ run_rclone_full_cycle() {
   rclone --config "$config" copy backup: "$destination" "${rclone_flags[@]}" \
     2>&1 | tee "$third_log"
   assert_transfer_stats "$third_log" "$modified_bytes" 1 "single-file modification rclone pull"
-  assert_byte_identity "$modified" "$destination/testuser1/documents/readme.txt" "modified file bytes after third pull"
+  assert_byte_identity "$modified" "$destination/files/testuser1/data/documents/readme.txt" "modified file bytes after third pull"
   assert_rclone_manifest "$source_manifest" "$destination" "third rclone pull matches the regenerated complete manifest"
   record_measurement "rclone: modification pulled exactly 1 file ($modified_bytes bytes); complete manifest matched again"
 
@@ -429,7 +431,7 @@ run_large_file_checks() {
   local actual=/tmp/regression-large-actual-range.bin
   local headers=/tmp/regression-large.headers
   local user_base="http://localhost:${port}/remote.php/dav/files/testuser1"
-  local backup_file="$base/testuser1/large-file.bin"
+  local backup_file="$base/files/testuser1/data/large-file.bin"
   local code suffix_start
 
   if [[ -z "$large_file_bytes" ]]; then
@@ -487,10 +489,11 @@ run_large_file_checks() {
 }
 
 assert_home_set() {
-  local expected="$1" response_file="$2" description="$3"
+  local expected="$1" response_file="$2" description="$3" prefix="${4:-}"
   local actual
   actual=$(grep -oE '<d:href>[^<]+</d:href>' "$response_file" \
     | sed -E 's|<d:href>/remote.php/webdavbackup/??||; s|</d:href>||' \
+    | sed -E "s|^${prefix}/??||" \
     | grep -E '^[^/]+/?$' \
     | sed 's|/$||' \
     | sort -u)
@@ -528,12 +531,12 @@ run_negative_controls() {
   fi
   cat > /tmp/regression-negative-homes.xml <<'XML'
 <d:multistatus xmlns:d="DAV:">
-  <d:response><d:href>/remote.php/webdavbackup/testuser1/</d:href></d:response>
-  <d:response><d:href>/remote.php/webdavbackup/testuser2/</d:href></d:response>
+  <d:response><d:href>/remote.php/webdavbackup/files/</d:href></d:response>
+  <d:response><d:href>/remote.php/webdavbackup/dav/</d:href></d:response>
 </d:multistatus>
 XML
-  if (assert_home_set 'testuser1' /tmp/regression-negative-homes.xml 'negative control') >/dev/null 2>&1; then
-    fail "negative control accepted an extra home"
+  if (assert_home_set 'files' /tmp/regression-negative-homes.xml 'negative control') >/dev/null 2>&1; then
+    fail "negative control accepted an extra app"
   fi
   printf 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n' > /tmp/regression-negative-head-headers
   cp /tmp/regression-negative-head-headers /tmp/regression-negative-head-output
@@ -541,7 +544,7 @@ XML
   if (assert_head_has_no_body /tmp/regression-negative-head-headers /tmp/regression-negative-head-output 'negative control') >/dev/null 2>&1; then
     fail "negative control accepted a HEAD response body"
   fi
-  echo "ok: negative controls reject altered bytes, wrong statuses, extra homes, and HEAD bodies"
+  echo "ok: negative controls reject altered bytes, wrong statuses, extra apps, and HEAD bodies"
 }
 
 run_negative_controls
@@ -634,17 +637,39 @@ code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
 assert_status 207 "$code" "valid PROPFIND"
 assert_no_server_error "$code" "valid PROPFIND"
 
+assert_home_set 'files' /tmp/regression-propfind.xml "PROPFIND root lists exactly the files app"
+
 expected_homes=$(printf 'testuser1\ntestuser2\ntestuser3')
-assert_home_set "$expected_homes" /tmp/regression-propfind.xml "PROPFIND lists exactly the configured homes"
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
+  -H 'Content-Type: application/xml; charset=utf-8' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  -o /tmp/regression-files-propfind.xml -w '%{http_code}' "$base/files/")
+assert_status 207 "$code" "files app PROPFIND"
+assert_home_set "$expected_homes" /tmp/regression-files-propfind.xml "files app lists exactly the configured homes" 'files'
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
+  -H 'Content-Type: application/xml; charset=utf-8' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+  -o /tmp/regression-user-propfind.xml -w '%{http_code}' "$base/files/testuser1/")
+assert_status 207 "$code" "user home PROPFIND"
+assert_home_set 'data' /tmp/regression-user-propfind.xml "user home lists exactly the data collection" 'files/testuser1'
+
+code=$(curl -s --max-time 15 -u "$handle:$password" \
+  -o /tmp/regression-old-path.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+assert_no_server_error "$code" "old user-centric path"
+assert_status 404 "$code" "old user-centric path exposes no content"
+if grep -q 'synthetic document' /tmp/regression-old-path.bin; then
+  fail "old user-centric path returned file content"
+fi
 
 echo "=== Encoded traversal checks ==="
 traversal_paths=(
   '%2e%2e/outside.txt'
   '%2E%2E/outside.txt'
-  'testuser1%2f..%2f..%2foutside.txt'
-  'testuser1/%252e%252e/outside.txt'
-  'testuser1/..%5coutside.txt'
-  'testuser1/documents/%2e%2e/%2e%2e/%2e%2e/testuser2/documents/readme.txt'
+  'files%2ftestuser1%2f..%2f..%2foutside.txt'
+  'files/testuser1/%252e%252e/outside.txt'
+  'files/testuser1/..%5coutside.txt'
+  'files/testuser1/data/documents/%2e%2e/%2e%2e/%2e%2e/%2e%2e/files/testuser2/data/documents/readme.txt'
 )
 for path in "${traversal_paths[@]}"; do
   code=$(curl --path-as-is -s --max-time 15 -u "$handle:$password" \
@@ -660,7 +685,7 @@ echo "=== Content GET check ==="
 printf 'synthetic document 1\n' > /tmp/regression-expected-get.bin
 code=$(curl -s --max-time 15 -u "$handle:$password" \
   -D /tmp/regression-get.headers \
-  -o /tmp/regression-get.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+  -o /tmp/regression-get.bin -w '%{http_code}' "$base/files/testuser1/data/documents/readme.txt")
 assert_no_server_error "$code" "nested GET"
 if [[ "$encryption_mode" == "per-user" ]]; then
   assert_status 403 "$code" "per-user encrypted GET is refused"
@@ -678,13 +703,13 @@ else
 fi
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -I \
-  -D /tmp/regression-head.headers -o /tmp/regression-head.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+  -D /tmp/regression-head.headers -o /tmp/regression-head.bin -w '%{http_code}' "$base/files/testuser1/data/documents/readme.txt")
 assert_status 200 "$code" "HEAD metadata"
 assert_header /tmp/regression-head.headers Content-Length '21' "HEAD content length"
 assert_head_has_no_body /tmp/regression-head.headers /tmp/regression-head.bin "HEAD response"
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -H 'Range: bytes=0-4' \
-  -D /tmp/regression-range.headers -o /tmp/regression-range.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+  -D /tmp/regression-range.headers -o /tmp/regression-range.bin -w '%{http_code}' "$base/files/testuser1/data/documents/readme.txt")
 if [[ "$encryption_mode" == "per-user" ]]; then
   assert_status 403 "$code" "per-user encrypted Range is refused"
   assert_header /tmp/regression-range.headers X-WebDAV-Backup-Status 'unsupported-encryption' "per-user Range status header"
@@ -697,7 +722,7 @@ else
 fi
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -H 'Range: bytes=99-100' \
-  -o /dev/null -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+  -o /dev/null -w '%{http_code}' "$base/files/testuser1/data/documents/readme.txt")
 if [[ "$encryption_mode" == "per-user" ]]; then
   assert_status 403 "$code" "per-user encrypted invalid Range is refused"
 else
@@ -715,7 +740,7 @@ for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
       data=(--data-binary '<?xml version="1.0" encoding="UTF-8"?><propertyupdate xmlns="DAV:"/>')
       ;;
     COPY|MOVE)
-      headers=(-H "Destination: $base/testuser1/copy-target.txt")
+      headers=(-H "Destination: $base/files/testuser1/data/copy-target.txt")
       ;;
     LOCK)
       data=(--data-binary '<?xml version="1.0" encoding="UTF-8"?><lockinfo xmlns="DAV:"/>')
@@ -726,7 +751,7 @@ for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
   esac
   code=$(curl -s --max-time 15 -u "$handle:$password" -X "$method" \
     "${headers[@]}" "${data[@]}" \
-    -o /dev/null -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+    -o /dev/null -w '%{http_code}' "$base/files/testuser1/data/documents/readme.txt")
   assert_no_server_error "$code" "$method read-only refusal"
   assert_status 403 "$code" "$method is read-only refused"
 done
@@ -787,7 +812,7 @@ code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
   -H 'Content-Type: application/xml; charset=utf-8' \
   --data-binary @/tmp/regression-owner-request.xml \
   -o /tmp/regression-owner-response.xml -w '%{http_code}' \
-  "$base/testuser1/documents/readme.txt")
+  "$base/files/testuser1/data/documents/readme.txt")
 assert_no_server_error "$code" "owner property PROPFIND"
 assert_status 207 "$code" "owner property PROPFIND"
 if grep -q 'owner-id' /tmp/regression-owner-response.xml; then
@@ -809,14 +834,14 @@ code=$(curl -s --max-time 15 -u 'testuser2:testuser2-pass' -X DELETE \
   -o /dev/null -w '%{http_code}' "$user_base/documents/readme.txt")
 assert_status 204 "$code" "synthetic user moves the file to trash"
 code=$(curl -s --max-time 15 -u "$handle:$password" \
-  -o /dev/null -w '%{http_code}' "$base/testuser2/documents/readme.txt")
+  -o /dev/null -w '%{http_code}' "$base/files/testuser2/data/documents/readme.txt")
 assert_no_server_error "$code" "deleted file GET"
 assert_status 404 "$code" "deleted file is not exposed"
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
   --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
-  -o /tmp/regression-trash-propfind.xml -w '%{http_code}' "$base/testuser2/documents/")
+  -o /tmp/regression-trash-propfind.xml -w '%{http_code}' "$base/files/testuser2/data/documents/")
 assert_no_server_error "$code" "trash exclusion PROPFIND"
 assert_status 207 "$code" "trash exclusion PROPFIND"
 if grep -q 'readme.txt' /tmp/regression-trash-propfind.xml; then
@@ -824,7 +849,7 @@ if grep -q 'readme.txt' /tmp/regression-trash-propfind.xml; then
 fi
 for path in files_trashbin files_versions; do
   code=$(curl -s --max-time 15 -u "$handle:$password" \
-    -o /dev/null -w '%{http_code}' "$base/testuser2/$path/")
+    -o /dev/null -w '%{http_code}' "$base/files/testuser2/data/$path/")
   assert_no_server_error "$code" "$path exclusion"
   assert_status 404 "$code" "$path is not exposed"
 done
@@ -836,13 +861,13 @@ restart_nextcloud
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
   --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
-  -o /tmp/regression-disabled-home-propfind.xml -w '%{http_code}' "$base/")
+  -o /tmp/regression-disabled-home-propfind.xml -w '%{http_code}' "$base/files/")
 assert_no_server_error "$code" "disabled home PROPFIND"
 assert_status 207 "$code" "disabled home PROPFIND"
 expected_homes=$(printf 'testuser1\ntestuser2')
-assert_home_set "$expected_homes" /tmp/regression-disabled-home-propfind.xml "disabled home is omitted"
+assert_home_set "$expected_homes" /tmp/regression-disabled-home-propfind.xml "disabled home is omitted" 'files'
 code=$(curl -s --max-time 15 -u "$handle:$password" \
-  -o /dev/null -w '%{http_code}' "$base/testuser3/documents/readme.txt")
+  -o /dev/null -w '%{http_code}' "$base/files/testuser3/data/documents/readme.txt")
 assert_no_server_error "$code" "disabled home direct GET"
 assert_status 404 "$code" "disabled home direct GET exposes no content"
 record_measurement "disabled home: user and direct file URL are not exposed while disabled"
@@ -855,13 +880,13 @@ restart_nextcloud
 code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
   -H 'Content-Type: application/xml; charset=utf-8' \
   --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
-  -o /tmp/regression-deleted-home-propfind.xml -w '%{http_code}' "$base/")
+  -o /tmp/regression-deleted-home-propfind.xml -w '%{http_code}' "$base/files/")
 assert_no_server_error "$code" "deleted home PROPFIND"
 assert_status 207 "$code" "deleted home PROPFIND"
 expected_homes=$(printf 'testuser1\ntestuser2')
-assert_home_set "$expected_homes" /tmp/regression-deleted-home-propfind.xml "deleted home is omitted"
+assert_home_set "$expected_homes" /tmp/regression-deleted-home-propfind.xml "deleted home is omitted" 'files'
 code=$(curl -s --max-time 15 -u "$handle:$password" \
-  -o /dev/null -w '%{http_code}' "$base/testuser3/documents/readme.txt")
+  -o /dev/null -w '%{http_code}' "$base/files/testuser3/data/documents/readme.txt")
 assert_no_server_error "$code" "deleted home direct GET"
 assert_status 404 "$code" "deleted home direct GET exposes no skeleton"
 record_measurement "deleted home: user and direct file URL are not exposed after deletion"

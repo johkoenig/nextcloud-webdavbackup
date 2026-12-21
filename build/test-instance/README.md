@@ -33,15 +33,16 @@ docker compose -p test-instance-nc35 -f docker-compose.nc35.yml up -d
   `./regression-test.sh test-instance docker-compose.yml 8080 per-user`.
 - All fixtures are written through each synthetic user's real WebDAV endpoint. Unencrypted and master-key reads verify the expected bytes; per-user reads verify
   the documented 403 refusal and `unsupported-encryption` header instead of claiming decryption support.
-- The regression script checks every write method, exact home sets, byte identity, owner metadata, deleted homes, and trash/version exclusion. CI records the
-  sanitized measurements in the job summary. DynDNS is not applicable to the phase 1 spike because IP pinning is not implemented.
+- The regression script checks every write method, the root `files` app, exact app/user/`data` child sets, byte identity, owner metadata, deleted homes, and
+  trash/version exclusion. Old user-centric paths must return 404. CI records the sanitized measurements in the job summary. DynDNS is not applicable to the
+  phase 1 spike because IP pinning is not implemented.
 
 ## rclone full cycle
 
 `RUN_RCLONE=1 ./regression-test.sh ... master` additionally requires `rclone` and `python3` on `PATH`. It configures a synthetic WebDAV remote without printing
-credentials and creates empty-directory, Unicode-name, and reserved-character fixtures through the synthetic user's real WebDAV endpoint. The complete source
-and destination manifests include every file and directory; files are compared by path, size, and SHA-256. Negative controls reject extra files, extra empty
-directories, altered bytes, and nonzero transfer statistics.
+credentials and creates empty-directory, Unicode-name, and reserved-character fixtures through the synthetic user's real WebDAV endpoint. The destination uses
+`files/<user-id>/data/...`. The complete source and destination file inventories include every file and directory; files are compared by path, size, and
+SHA-256. Negative controls reject extra files, extra empty directories, altered bytes, and nonzero transfer statistics.
 
 A second unchanged pull must report zero transferred bytes and zero transfers. After modifying one source file through user WebDAV, a third pull must transfer
 exactly that file's new byte count and one file, and the regenerated complete manifest must match again.

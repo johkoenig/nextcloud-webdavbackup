@@ -62,6 +62,12 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   and encoded/decoded traversal. Real-HTTP tests cover authentication, every phase 1 write method, exact home sets, disabled/deleted users, trash/version
   exclusion, and exact Range bytes. Full Cycle additionally covers empty directories, Unicode and reserved-character names, extra-file/directory negative
   controls, zero-change and single-file modification pulls, and a 32 MiB streamed GET with HEAD and Range checks.
+- [Issue #60](https://github.com/johkoenig/nextcloud-webdavbackup/issues/60), [#62](https://github.com/johkoenig/nextcloud-webdavbackup/issues/62), and
+  [#63](https://github.com/johkoenig/nextcloud-webdavbackup/issues/63): unit tests cover the root `files` collection, per-app user listing, and per-user `data`
+  collection. Real-HTTP and rclone tests use `files/<user-id>/data/`, verify exact child sets at all three levels, reject old user-centric paths, and repeat
+  traversal checks at the new depth.
+- [Issue #61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61): global, per-app, and per-user JSON manifests are planned; no manifest coverage is
+  claimed yet.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature

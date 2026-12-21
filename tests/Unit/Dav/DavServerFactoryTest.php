@@ -72,24 +72,26 @@ final class DavServerFactoryTest extends TestCase {
     }
 
     public function testCreatesServerWithExplicitRequest(): void {
-        $server = $this->makeFactory()->create('PROPFIND', 'alice/hello.txt', ['Depth' => '0'], null, self::BASE_URI);
+        $server = $this->makeFactory()->create('PROPFIND', 'files/alice/data/hello.txt', ['Depth' => '0'], null, self::BASE_URI);
         self::assertInstanceOf(SabreServer::class, $server);
         self::assertSame('PROPFIND', $server->httpRequest->getMethod());
-        self::assertSame('alice/hello.txt', $server->httpRequest->getPath());
+        self::assertSame('files/alice/data/hello.txt', $server->httpRequest->getPath());
         self::assertSame(self::BASE_URI, $server->getBaseUri());
     }
 
-    public function testPropfindListsConfiguredHome(): void {
+    public function testPropfindListsFilesApp(): void {
         $server = $this->makeFactory()->create('PROPFIND', '', ['Depth' => '1'], null, self::BASE_URI);
         $response = (new DavInvoker())->invoke($server);
         self::assertSame(207, $response->getStatus());
         $body = $response->getBody();
         self::assertIsString($body);
-        self::assertStringContainsString('alice', $body);
+        self::assertSame(2, substr_count($body, '<d:response>'));
+        self::assertStringContainsString('files', $body);
+        self::assertStringNotContainsString('alice', $body);
     }
 
     public function testGetDeliversFileContent(): void {
-        $server = $this->makeFactory()->create('GET', 'alice/hello.txt', [], null, self::BASE_URI);
+        $server = $this->makeFactory()->create('GET', 'files/alice/data/hello.txt', [], null, self::BASE_URI);
         $response = (new DavInvoker())->invoke($server);
         self::assertSame(200, $response->getStatus());
         $body = $response->getBody();
@@ -100,13 +102,13 @@ final class DavServerFactoryTest extends TestCase {
     }
 
     public function testPutIsAnsweredWith403(): void {
-        $server = $this->makeFactory()->create('PUT', 'alice/new.txt', [], 'data', self::BASE_URI);
+        $server = $this->makeFactory()->create('PUT', 'files/alice/data/new.txt', [], 'data', self::BASE_URI);
         $response = (new DavInvoker())->invoke($server);
         self::assertSame(403, $response->getStatus());
     }
 
     public function testDeleteIsAnsweredWith403(): void {
-        $server = $this->makeFactory()->create('DELETE', 'alice/hello.txt', [], null, self::BASE_URI);
+        $server = $this->makeFactory()->create('DELETE', 'files/alice/data/hello.txt', [], null, self::BASE_URI);
         $response = (new DavInvoker())->invoke($server);
         self::assertSame(403, $response->getStatus());
     }

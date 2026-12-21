@@ -24,8 +24,9 @@ log and CI surfaces.
 ## Cross-user reads
 
 - Threat: a backup account reads homes or folders outside its intended scope.
-- Implemented: an explicit allowlist of exposed user IDs; deleted or disabled users are skipped fail closed; exact home sets are verified in real-HTTP tests
-  ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25)).
+- Implemented: an explicit allowlist of exposed user IDs below the `files` app; deleted or disabled users are skipped fail closed; exact app and user sets are
+  verified in real-HTTP tests ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12),
+  [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25), [#60](https://github.com/johkoenig/nextcloud-webdavbackup/issues/60)).
 - Planned M1: authorization profiles with allow/deny scopes for users, groups, and team folders, applying on the next request
   ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)); team folder scopes
   ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
@@ -42,8 +43,10 @@ log and CI surfaces.
 ## Path traversal
 
 - Threat: crafted request paths escape the exposed tree or reach other users' data.
-- Implemented: the raw request path is forwarded to Sabre without decoding or reconstruction; encoded and decoded traversal fail closed with 404, and
-  reserved-character names remain intact ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25)).
+- Implemented: the raw request path is forwarded to Sabre without decoding or reconstruction; encoded and decoded traversal at the app-centric depth fails
+  closed with 404, old user-centric paths expose no resource, and reserved-character names remain intact
+  ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25), [#60](https://github.com/johkoenig/nextcloud-webdavbackup/issues/60),
+  [ADR-0008](adr/0008-app-centric-backup-structure.md)).
 
 ## Logging and diagnostics
 
