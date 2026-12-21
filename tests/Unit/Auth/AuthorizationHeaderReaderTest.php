@@ -20,7 +20,6 @@ final class AuthorizationHeaderReaderTest extends TestCase {
         unset(
             $_SERVER['HTTP_AUTHORIZATION'],
             $_SERVER['REDIRECT_HTTP_AUTHORIZATION'],
-            $_SERVER['HTTP_XAUTHORIZATION'],
             $_SERVER['PHP_AUTH_USER'],
             $_SERVER['PHP_AUTH_PW'],
         );
@@ -44,9 +43,9 @@ final class AuthorizationHeaderReaderTest extends TestCase {
         self::assertSame('Basic ' . base64_encode('handle:s3cret'), (new AuthorizationHeaderReader())->read());
     }
 
-    public function testReadsHttpXAuthorization(): void {
+    public function testIgnoresNonStandardHttpXAuthorization(): void {
         $_SERVER['HTTP_XAUTHORIZATION'] = 'Basic ' . base64_encode('handle:s3cret');
-        self::assertSame('Basic ' . base64_encode('handle:s3cret'), (new AuthorizationHeaderReader())->read());
+        self::assertSame('', (new AuthorizationHeaderReader())->read());
     }
 
     public function testPrefersHttpAuthorizationOverRedirect(): void {
