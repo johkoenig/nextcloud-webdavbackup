@@ -58,8 +58,8 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 - [Issue #23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23): `.github/workflows/focused-verification.yml` verifies the `remote.php` endpoint,
   direct-entry refusal, and removed app routes on NC 34/35 in every supported encryption mode. Manual dispatches pin both the exact app head and harness
   revision.
-- [Issue #25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25): unit tests cover OPTIONS, HEAD, Range headers, encoded traversal, and
-  Content-Length-limited emission. Real-HTTP tests cover authentication, every phase 1 write method, exact home sets, disabled/deleted users, trash/version
+- [Issue #25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25): unit tests cover OPTIONS, HEAD, Range headers, Content-Length-limited emission,
+  and encoded/decoded traversal. Real-HTTP tests cover authentication, every phase 1 write method, exact home sets, disabled/deleted users, trash/version
   exclusion, and exact Range bytes. Full Cycle additionally covers empty directories, Unicode and reserved-character names, extra-file/directory negative
   controls, zero-change and single-file modification pulls, and a 32 MiB streamed GET with HEAD and Range checks.
 

@@ -11,6 +11,7 @@ namespace OCA\WebdavBackup\Dav;
 
 use Sabre\DAV\Exception as DavException;
 use Sabre\DAV\Server as SabreServer;
+use Sabre\HTTP\RequestException;
 use Sabre\HTTP\Response as SabreResponse;
 
 /**
@@ -27,8 +28,8 @@ final class DavInvoker {
         $response = new SabreResponse();
         try {
             $server->invokeMethod($server->httpRequest, $response, false);
-        } catch (DavException $e) {
-            $response->setStatus($e->getHTTPCode());
+        } catch (DavException|RequestException $e) {
+            $response->setStatus($e instanceof DavException ? $e->getHTTPCode() : 404);
             if ($e instanceof UnsupportedEncryptedContent) {
                 $response->setHeader(UnsupportedEncryptedContent::STATUS_HEADER, UnsupportedEncryptedContent::STATUS_VALUE);
             }
@@ -38,7 +39,7 @@ final class DavInvoker {
         return $response;
     }
 
-    private function errorBody(DavException $e): string {
+    private function errorBody(\Throwable $e): string {
         $dom = new \DOMDocument('1.0', 'utf-8');
         $error = $dom->createElementNS('DAV:', 'd:error');
         $error->setAttribute('xmlns:s', SabreServer::NS_SABREDAV);

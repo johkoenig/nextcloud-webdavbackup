@@ -21,6 +21,8 @@ All notable changes to this project are documented in this file. Versions follow
 
 ### Fixed
 
+- Encoded and decoded path traversal now fails closed with 404 instead of an uncaught HTTP 500
+  ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
 - Range responses now stop at the declared `Content-Length` instead of emitting bytes beyond the requested range; large bodies remain chunked
   ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
 - All phase 1 WebDAV write methods now consistently return 403 after authentication ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12))

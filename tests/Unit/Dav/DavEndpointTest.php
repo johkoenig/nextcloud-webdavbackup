@@ -183,8 +183,10 @@ final class DavEndpointTest extends TestCase {
     /**
      * @return array<string, array{string}>
      */
-    public static function encodedTraversalPaths(): array {
+    public static function traversalPaths(): array {
         return [
+            'decoded dots' => ['/../outside.txt'],
+            'decoded existing target' => ['/alice/documents/../../../alice/hello.txt'],
             'encoded dots' => ['/%2e%2e/outside.txt'],
             'uppercase encoded dots' => ['/%2E%2E/outside.txt'],
             'encoded slashes' => ['/alice%2f..%2f..%2foutside.txt'],
@@ -194,8 +196,8 @@ final class DavEndpointTest extends TestCase {
         ];
     }
 
-    #[DataProvider('encodedTraversalPaths')]
-    public function testEncodedTraversalDoesNotServeFiles(string $path): void {
+    #[DataProvider('traversalPaths')]
+    public function testTraversalDoesNotServeFiles(string $path): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
         $response = $this->makeEndpoint()->handle($header, 'GET', $path, [], null, self::BASE_URI);
         self::assertSame(404, $response->getStatus());
