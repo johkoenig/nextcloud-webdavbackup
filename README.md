@@ -4,18 +4,23 @@
 
 # WebDAV Backup
 
-Nextcloud app (`webdavbackup`) that exposes a whole Nextcloud instance as one read-only WebDAV tree, so an external backup target (NAS with Cloud Sync or Hyper
-Backup, rclone, ...) can pull full backups over WebDAV.
+Nextcloud app (`webdavbackup`) that exposes a whole Nextcloud instance as one read-only WebDAV tree, so an external backup target (NAS, rclone, ...)
+can pull full backups over WebDAV.
 
-- Team folders and user home directories are exposed as read-only mounts.
+- User home directories are exposed as read-only mounts; team folders are planned for M1
+  ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
 - Calendars, tasks, and contacts will be exported as virtual `.ics` / `.vcf` files (planned for v2).
 - Read-only by design: every write method is rejected with 403.
-- Backup accounts are token-like handles stored in the app config (no user-backend entries). Basic Auth is validated against the app config via
-  `OCP\Security\IHasher`, with optional per-account IP pinning (IP, CIDR, DynDNS), fail closed.
+- Basic Auth is validated against the app config via `OCP\Security\IHasher`. The phase 1 spike uses a single handle plus password hash in the app
+  config; the M1 account model with multiple token-like handles and authorization profiles
+  ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)) and optional per-account IP pinning (IP, CIDR, DynDNS, fail closed,
+  [#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)) are planned.
 
 ## Status
 
-Pre-release skeleton (0.x, private repository). Not in the Nextcloud App Store yet.
+Pre-release skeleton (0.x, private repository). Not in the Nextcloud App Store yet. The implemented phase 1 spike and its limitations are described
+under [Spike endpoint (phase 1)](#spike-endpoint-phase-1); planned M1/M2 functionality is labeled as planned and linked to its implementation issue
+throughout this document.
 
 ## Usage
 
