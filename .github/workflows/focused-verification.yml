@@ -66,24 +66,34 @@ jobs:
     steps:
       - name: Resolve revisions
         id: revs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_APP_SHA: ${{ inputs.app_sha }}
+          INPUT_HARNESS_SHA: ${{ inputs.harness_sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "app_sha=${{ inputs.app_sha }}" >> "$GITHUB_OUTPUT"
-            echo "harness_sha=${{ inputs.harness_sha }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "app_sha=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
-            echo "harness_sha=${PINNED_HARNESS_SHA}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "app_sha=$INPUT_APP_SHA" >> "$GITHUB_OUTPUT"
+            echo "harness_sha=$INPUT_HARNESS_SHA" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "app_sha=$PR_HEAD_SHA" >> "$GITHUB_OUTPUT"
+            echo "harness_sha=$PINNED_HARNESS_SHA" >> "$GITHUB_OUTPUT"
           else
-            echo "app_sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
-            echo "harness_sha=${PINNED_HARNESS_SHA}" >> "$GITHUB_OUTPUT"
+            echo "app_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "harness_sha=$PINNED_HARNESS_SHA" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Record revisions
+        env:
+          APP_SHA: ${{ steps.revs.outputs.app_sha }}
+          HARNESS_SHA: ${{ steps.revs.outputs.harness_sha }}
+          NC_VERSION: ${{ matrix.nc }}
+          ENCRYPTION_MODE: ${{ matrix.mode }}
         run: |
-          echo "app_sha=${{ steps.revs.outputs.app_sha }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "harness_sha=${{ steps.revs.outputs.harness_sha }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "nc_version=${{ matrix.nc }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "encryption_mode=${{ matrix.mode }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "app_sha=$APP_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "harness_sha=$HARNESS_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "nc_version=$NC_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "encryption_mode=$ENCRYPTION_MODE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check out app at pinned revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -144,8 +144,9 @@ jobs:
         working-directory: server
         run: |
           if [ -f data/nextcloud.log ]; then
-            # Sanitize: remove potential secrets, tokens, and personal data.
-            sed -E 's/(password|token|secret|key)="[^"]*"/\1="***"/gi' data/nextcloud.log | tail -n 100
+            tail -n 100 data/nextcloud.log > /tmp/nextcloud-log-tail.txt
+            apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/nextcloud-log-tail.txt \
+              || echo "Log suppressed: sensitive material detected."
           else
             echo "No nextcloud.log found"
           fi
