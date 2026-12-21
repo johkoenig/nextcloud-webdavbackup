@@ -337,6 +337,8 @@ services:
         done
         if [ -z "$$db_ok" ]; then
           log "ERROR: database did not become ready - the installation will likely fail"
+        else
+          log "database connection established"
         fi
 
         exec /entrypoint.sh /bin/bash /tmp/wdb-provision.sh
