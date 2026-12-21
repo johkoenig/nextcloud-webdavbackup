@@ -62,10 +62,10 @@ run_php() {
 set_app_config() {
   local key="$1" value="$2"
   if ! run_occ config:app:set webdavbackup "$key" --value="$value" >/dev/null 2>&1; then
-    echo "Failed to set app config key $key" >&2
+    echo "Failed to set a synthetic app config value" >&2
     return 1
   fi
-  echo "ok: app config key $key set"
+  echo "ok: synthetic app config value set"
 }
 
 record_measurement() {
@@ -180,6 +180,9 @@ if [[ "$remote_value" != "webdavbackup/appinfo/v1/dav.php" ]]; then
   fail "core::remote_webdavbackup: expected 'webdavbackup/appinfo/v1/dav.php', got '$remote_value'"
 fi
 echo "ok: core::remote_webdavbackup = $remote_value"
+
+echo "=== Restarting container to clear the remote service cache ==="
+restart_nextcloud
 
 echo "=== Unconfigured backup account fails closed ==="
 # Tested before any config is set: the fast config cache persists across occ
