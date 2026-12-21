@@ -31,7 +31,7 @@ final class DavEndpoint {
      * Request headers forwarded to the Sabre request.
      */
     private const FORWARDED_HEADERS = ['Content-Type', 'Depth', 'Brief', 'Range', 'If-Match', 'If-None-Match', 'Lock-Token', 'Timeout'];
-    private const WRITE_METHODS = ['PUT', 'DELETE', 'MKCOL', 'PROPPATCH', 'COPY', 'MOVE', 'LOCK', 'UNLOCK'];
+    private const READ_METHODS = ['GET', 'HEAD', 'PROPFIND'];
 
     public function __construct(
         private readonly BasicAuthParser $parser,
@@ -60,11 +60,9 @@ final class DavEndpoint {
             return $response;
         }
 
-        if (in_array(strtoupper($method), self::WRITE_METHODS, true)) {
-            return new SabreResponse(403);
-        }
+        $upperMethod = strtoupper($method);
 
-        if (strtoupper($method) === 'OPTIONS') {
+        if ($upperMethod === 'OPTIONS') {
             $response = new SabreResponse(200);
             $response->setHeader('Allow', 'OPTIONS, GET, HEAD, PROPFIND');
             $response->setHeader('DAV', '1');
@@ -72,6 +70,10 @@ final class DavEndpoint {
             $response->setHeader('Accept-Ranges', 'bytes');
             $response->setHeader('Content-Length', '0');
             return $response;
+        }
+
+        if (!in_array($upperMethod, self::READ_METHODS, true)) {
+            return new SabreResponse(403);
         }
 
         $normalizedPath = str_replace('\\', '/', rawurldecode($path));
