@@ -14,11 +14,15 @@ use OCP\IAppConfig;
 use Sabre\DAV;
 
 final class UserHomeCollection extends DAV\Collection {
+    private readonly ManifestGenerator $manifestGenerator;
+
     public function __construct(
         private readonly Folder $folder,
         private readonly string $displayName,
         private readonly IAppConfig $config,
+        ?ManifestGenerator $manifestGenerator = null,
     ) {
+        $this->manifestGenerator = $manifestGenerator ?? new ManifestGenerator($config);
     }
 
     #[\Override]
@@ -28,7 +32,14 @@ final class UserHomeCollection extends DAV\Collection {
 
     #[\Override]
     public function getChildren(): array {
-        return [new HomeDirectoryNode($this->folder, 'data', $this->config)];
+        $manifest = new ManifestNode(
+            fn (): string => $this->manifestGenerator->generateUser($this->displayName, $this->folder),
+            $this->manifestGenerator->getLastModified(),
+        );
+        return [
+            new HomeDirectoryNode($this->folder, 'data', $this->config),
+            $manifest,
+        ];
     }
 
     #[\Override]
