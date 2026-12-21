@@ -189,7 +189,7 @@ run_rclone_full_cycle() {
   trap 'rm -f /tmp/regression-rclone.conf; rm -rf /tmp/regression-rclone-destination /tmp/regression-rclone-negative' EXIT
 
   rclone --config "$config" config create backup webdav \
-    url "$base/" vendor nextcloud user "$handle" pass "$password" \
+    url "$base/" vendor owncloud user "$handle" pass "$password" \
     --obscure --no-output
   echo "ok: synthetic rclone remote configured without credential output"
 
