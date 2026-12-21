@@ -11,7 +11,8 @@
 #     config is set because the fast config cache persists across occ calls)
 #   - missing/wrong credentials -> 401 with WWW-Authenticate
 #   - valid PROPFIND -> 207 listing exactly the configured homes (exact set)
-#   - nested GET -> 200 with byte-identical content (SHA-256 comparison)
+#   - master-key GET -> 200 with byte-identical content (SHA-256 comparison)
+#   - per-user encrypted GET -> 403 with unsupported-encryption header
 #   - PUT/DELETE/MKCOL/PROPPATCH/COPY/MOVE/LOCK/UNLOCK -> 403
 #   - owner, SSE, deleted-home, and trash/version measurements
 #   - direct entry point call -> 401 with credentials (core intercepts) /
@@ -237,15 +238,26 @@ assert_no_server_error "$code" "valid PROPFIND"
 expected_homes=$(printf 'testuser1\ntestuser2\ntestuser3')
 assert_home_set "$expected_homes" /tmp/regression-propfind.xml "PROPFIND lists exactly the configured homes"
 
-# Compare the HTTP response with the known synthetic plaintext. This remains
-# valid when SSE encrypts the storage blob; command substitution is not used
-# for byte identity because it strips trailing newlines.
-echo "=== Byte-identical GET check ==="
-code=$(curl -s --max-time 15 -u "$handle:$password" \
-  -o /tmp/regression-get.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
-assert_status 200 "$code" "nested GET status"
+echo "=== Content GET check ==="
 printf 'synthetic document 1\n' > /tmp/regression-expected-get.bin
-assert_byte_identity /tmp/regression-expected-get.bin /tmp/regression-get.bin "nested GET is byte-identical"
+code=$(curl -s --max-time 15 -u "$handle:$password" \
+  -D /tmp/regression-get.headers \
+  -o /tmp/regression-get.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
+assert_no_server_error "$code" "nested GET"
+if [[ "$encryption_mode" == "per-user" ]]; then
+  assert_status 403 "$code" "per-user encrypted GET is refused"
+  if ! grep -qi '^X-WebDAV-Backup-Status:[[:space:]]*unsupported-encryption' /tmp/regression-get.headers; then
+    fail "per-user encrypted GET is missing the unsupported-encryption header"
+  fi
+  if cmp -s /tmp/regression-expected-get.bin /tmp/regression-get.bin; then
+    fail "per-user encrypted GET returned plaintext instead of the expected refusal"
+  fi
+  record_measurement "SSE: per-user mode; encrypted content refused with 403 (follow-up #41)"
+else
+  assert_status 200 "$code" "nested GET status"
+  assert_byte_identity /tmp/regression-expected-get.bin /tmp/regression-get.bin "nested GET is byte-identical"
+  record_measurement "SSE: master mode; backup GET byte identity passed"
+fi
 
 for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
   headers=()
@@ -329,17 +341,18 @@ else
   owner_property="absent"
 fi
 record_measurement "owner: DAV owner-id property is $owner_property"
-record_measurement "SSE: $encryption_mode mode; backup GET byte identity passed"
 record_measurement "DynDNS: not applicable; the phase 1 spike has no DynDNS or IP-pinning configuration"
 
 echo "=== Trashbin and version exclusion ==="
-run_php '
-  require "/var/www/html/lib/base.php";
-  $root = \OCP\Server::get(\OCP\Files\IRootFolder::class);
-  $file = $root->getUserFolder("testuser2")->get("documents/readme.txt");
-  $file->putContent("synthetic document 2 updated\n");
-  $file->delete();
-'
+user_base="http://localhost:${port}/remote.php/dav/files/testuser2"
+printf 'synthetic document 2 updated\n' > /tmp/regression-updated-document.bin
+code=$(curl -s --max-time 15 -u 'testuser2:testuser2-pass' -X PUT \
+  --data-binary @/tmp/regression-updated-document.bin \
+  -o /dev/null -w '%{http_code}' "$user_base/documents/readme.txt")
+assert_status 204 "$code" "synthetic user update creates a version"
+code=$(curl -s --max-time 15 -u 'testuser2:testuser2-pass' -X DELETE \
+  -o /dev/null -w '%{http_code}' "$user_base/documents/readme.txt")
+assert_status 204 "$code" "synthetic user moves the file to trash"
 code=$(curl -s --max-time 15 -u "$handle:$password" \
   -o /dev/null -w '%{http_code}' "$base/testuser2/documents/readme.txt")
 assert_no_server_error "$code" "deleted file GET"
