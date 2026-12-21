@@ -67,6 +67,45 @@ Every matrix uses `fail-fast: false`; the exact app and harness revisions and sa
 permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature
 requires its adversarial automated test before its own merge.
 
+## Test pyramid and gate ownership
+
+Every gate and acceptance layer has an owning issue and a current verification command. Workflow names refer to `.github/workflows/`; local commands run from
+the repository root unless noted.
+
+- **PHP quality gates** (CI / `php quality gates`): composer validate, lockfile install, PHP lint, info.xml check, Psalm, unit tests with the 80% coverage
+  floor, composer audit, Semgrep SAST. Owning issues: [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3),
+  [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4), [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification:
+  `composer run lint`, `composer run psalm`, `composer run test:unit`, `composer run test:coverage:floor`, `composer audit`.
+- **Unit and integration suites on NC 34 and NC 35** (CI / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
+  [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
+  requires a server checkout with the app under `apps/webdavbackup`).
+- **Repository contract** (CI / `repository contract`): required files, SPDX headers, markdownlint, mdformat, commit messages. Owning issues:
+  [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
+  `tools/check-spdx-headers.sh`, `tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`, `mdformat --check`.
+- **Focused real-HTTP verification** of the exact app revision on NC 34/35 in every encryption mode (Focused Regression Verification /
+  `verify NC 34/35 encryption=none/master/per-user`). Owning issue: [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification:
+  `cd build/test-instance && ./regression-test.sh` (encryption modes per [build/test-instance/README.md](../build/test-instance/README.md)); manual workflow
+  dispatch pins `app_sha` and `harness_sha`.
+- **Full-cycle pull verification** on NC 34/35 with pinned rclone (Full Cycle / `full cycle NC 34`, `full cycle NC 35`). Owning issues:
+  [#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25). Verification:
+  `RUN_RCLONE=1 ./regression-test.sh ... master` and `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` from `build/test-instance/`.
+- **Private acceptance** on reproducible private infrastructure (planned, no public workflow yet). Owning issues:
+  [#32](https://github.com/johkoenig/nextcloud-webdavbackup/issues/32), [#29](https://github.com/johkoenig/nextcloud-webdavbackup/issues/29),
+  [#35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35). Verification: planned; the environment must be reproducible from synthetic inputs and
+  pin the tested app revision.
+- **Pre-public audit** before any visibility change (planned, no CI gate). Owning issue: [#14](https://github.com/johkoenig/nextcloud-webdavbackup/issues/14).
+  Verification: planned; audit evidence must be reproducible before the repository becomes public.
+
+## Synthetic data rules
+
+- All fixtures, accounts, and files in tests and test instances are synthetic; no real user data, real instance names, or production systems are used, and
+  production consumes released artifacts only.
+- The local test instance writes its fixtures through each synthetic user's real WebDAV endpoint; see
+  [build/test-instance/README.md](../build/test-instance/README.md) for the fixture and encryption-mode matrix.
+- Logs and diagnostics are printed through `build/test-instance/print-sanitized-log.sh` with structured field selection; passwords, password hashes, session
+  cookies, tokens, and personal data are redacted, and redaction is verified with negative controls.
+- Coverage is never claimed for unimplemented behavior; planned layers are marked as planned in the issue-to-test map and in the list above.
+
 ## Rejected alternatives
 
 ### nextcloud_testing framework (ChristophWurst/nextcloud_testing)
