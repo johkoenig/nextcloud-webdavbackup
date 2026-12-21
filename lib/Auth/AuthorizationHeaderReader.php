@@ -29,7 +29,6 @@ final class AuthorizationHeaderReader {
     private const HEADER_KEYS = [
         'HTTP_AUTHORIZATION',
         'REDIRECT_HTTP_AUTHORIZATION',
-        'HTTP_XAUTHORIZATION',
     ];
 
     public function read(): string {
