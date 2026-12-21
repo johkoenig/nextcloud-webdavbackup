@@ -23,6 +23,8 @@ All notable changes to this project are documented in this file. Versions follow
 
 - Defined the general project working rules and aligned the documented and manifest Nextcloud support window with the tested NC 34/35 boundaries
   ([`1ba3c66`](https://github.com/johkoenig/nextcloud-webdavbackup/commit/1ba3c661bc3f8c0c2775c9d20dca6730b29bd1f397b816fdb0b8be1c50ba07b2))
+- Separated the implemented phase 1 spike from planned M1/M2 functionality in the README and the app manifest description
+  ([#26](https://github.com/johkoenig/nextcloud-webdavbackup/issues/26))
 
 ### Fixed
 
