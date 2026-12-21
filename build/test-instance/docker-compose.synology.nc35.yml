@@ -1,0 +1,370 @@
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# ============================================================================
+# Nextcloud 35 + WebDAV Backup app - test instance for the Synology
+# Container Manager (issue #32). Synthetic data only, trusted internal
+# network only; never expose these ports to the internet.
+#
+# Every container start RESETS the instance completely (reset wrapper in
+# the entrypoint): Nextcloud data and database are wiped, the app is
+# cloned fresh from APP_BRANCH, and certificate, users and dummy files are
+# recreated. Each start therefore takes several minutes until the server
+# responds. Set WDB_NO_RESET=1 to keep existing state (troubleshooting).
+#
+# Ports: NC 34 uses the 34xxx range, NC 35 the 35xxx range, so both
+# variants can run side by side. 35080 = HTTP, 35443 = HTTPS.
+#
+# Adjust before use (lines marked <==):
+#   1) GITHUB_TOKEN : personal access token with read access to the private
+#                     repo johkoenig/nextcloud-webdavbackup (Contents: Read)
+#   2) optional     : BACKUP_PASSWORD, APP_BRANCH, NC_ENCRYPTION_MODE
+#
+# The self-signed certificate uses the fixed test name example.com on
+# purpose: no personal infrastructure data (hostname, domain, IP) in this
+# file. Trusted domains are wildcarded via NC_TRUSTED_DOMAINS.
+# ============================================================================
+services:
+  nextcloud:
+    image: nextcloud:35-apache@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+    container_name: nc35-webdavbackup
+    restart: unless-stopped
+    ports:
+      # 35080 = HTTP, 35443 = HTTPS. NC_PORT below must match the HTTPS host
+      # port (info display only).
+      - "35080:80"
+      - "35443:443"
+    environment:
+      - "MYSQL_HOST=db"
+      - "MYSQL_DATABASE=nextcloud"
+      - "MYSQL_USER=nextcloud"
+      - "MYSQL_PASSWORD=nextcloud"
+      - "MYSQL_ROOT_PASSWORD=root" # synthetic, only for the reset wrapper
+      - "NEXTCLOUD_ADMIN_USER=admin"
+      - "NEXTCLOUD_ADMIN_PASSWORD=admin" # synthetic test credentials
+      # --- main adjustments: ---
+      - "NC_PORT=35443" # info display only, must match the HTTPS host port above
+      - "GITHUB_TOKEN=INSERT_TOKEN_HERE" # <== PAT (Contents: Read) for the private repo
+      - "APP_BRANCH=main" # <== optional: other branch or tag to test
+      # --- fine tuning (defaults fit the test): ---
+      - "WDB_NO_RESET=0" # 1 = keep state instead of reset (troubleshooting)
+      - "NC_TRUSTED_DOMAINS=*" # '*' = allow every domain; or your NAS hostname
+      - "NC_ENCRYPTION_MODE=master" # none | master | per-user
+      - "BACKUP_HANDLE=backup" # credentials for the WebDAV backup endpoint
+      - "BACKUP_PASSWORD=backup-test-password" # <== optional: change
+      - "APP_SOURCE_PATH=" # optional: mounted folder with app sources instead of git clone
+    volumes:
+      - "nc-data:/var/www/html"
+      # Optional instead of GITHUB_TOKEN: download the app as ZIP from GitHub,
+      # extract it, upload it via File Station to
+      # /volume1/docker/webdavbackup-app-source and activate the line below
+      # plus APP_SOURCE_PATH=/app-source:
+      # - "/volume1/docker/webdavbackup-app-source:/app-source:ro"
+    depends_on:
+      - db
+      - redis
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        # Reset wrapper for the Synology test instance. Runs as the container
+        # entrypoint BEFORE the original nextcloud entrypoint. Wipes all state so
+        # that EVERY container start provisions a completely fresh instance: fresh
+        # Nextcloud install, fresh database, fresh app clone, fresh certificate,
+        # fresh users and dummy files. The named volumes are truncated instead of
+        # grown, so no data accumulates over starts. Set WDB_NO_RESET=1 to keep
+        # the existing state (troubleshooting only).
+        # NOTE on argument forwarding: this wrapper itself runs as bash -c with the
+        # script plus the command arguments. Bash consumes the first command argument
+        # as $$0, so "$$@" alone would lose it (verified locally: chain breaks with
+        # exit 127). "$$0" "$$@" forwards the complete original command to the image
+        # entrypoint.
+        set -u
+
+        log() { echo "[wdb-reset] $$*"; }
+
+        if [ "$${WDB_NO_RESET:-0}" = "1" ]; then
+          log "WDB_NO_RESET=1 - keeping existing state, no reset"
+          exec /entrypoint.sh "$$0" "$$@"
+        fi
+
+        log "wiping /var/www/html (config, data, apps) ..."
+        find /var/www/html -mindepth 1 -delete 2>/dev/null || true
+
+        log "waiting for MariaDB and recreating the database ..."
+        db_ok=""
+        for i in $$(seq 1 60); do
+          if php -r '
+            $$host = getenv("MYSQL_HOST") ?: "db";
+            $$db = getenv("MYSQL_DATABASE") ?: "nextcloud";
+            $$attempts = [
+              ["root", getenv("MYSQL_ROOT_PASSWORD") ?: "root"],
+              [getenv("MYSQL_USER") ?: "nextcloud", getenv("MYSQL_PASSWORD") ?: "nextcloud"],
+            ];
+            foreach ($$attempts as $$a) {
+              try {
+                $$p = new PDO("mysql:host=" . $$host . ";port=3306", $$a[0], $$a[1]);
+                $$p->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+                $$p->exec("DROP DATABASE IF EXISTS " . $$db);
+                $$p->exec("CREATE DATABASE " . $$db);
+                exit(0);
+              } catch (Throwable $$e) {
+              }
+            }
+            exit(1);
+          '; then
+            db_ok=1
+            break
+          fi
+          sleep 5
+        done
+        if [ -z "$$db_ok" ]; then
+          log "ERROR: could not reset the database - the installation may fail"
+        fi
+
+        exec /entrypoint.sh "$$0" "$$@"
+
+    command:
+      - /bin/bash
+      - -c
+      - |
+        # Provisioning for the Synology test instance. Runs as root INSIDE the
+        # nextcloud container, after the image entrypoint finished the installation
+        # and before apache starts. The reset wrapper (entrypoint) wipes all state
+        # before this runs, so every start provisions a completely fresh instance:
+        # fresh app clone, fresh certificate, fresh users and dummy files.
+        # Mirrors build/test-instance/setup.sh and regression-test.sh.
+        set -u
+
+        occ() {
+          runuser -u www-data -- php /var/www/html/occ "$$@"
+        }
+
+        log() { echo "[wdb-setup] $$*"; }
+        err() { echo "[wdb-setup] ERROR: $$*" >&2; }
+
+        app_dir=/var/www/html/apps/webdavbackup
+
+        # --- 0. wait until Nextcloud is installed (the entrypoint normally did it) ---
+        installed=""
+        for i in $$(seq 1 60); do
+          if occ status 2>/dev/null | grep -qE 'installed"?:[[:space:]]*true'; then
+            installed=1
+            break
+          fi
+          sleep 5
+        done
+        if [ -z "$$installed" ]; then
+          err "Nextcloud is not installed - check the db container log"
+          exit 1
+        fi
+        log "Nextcloud is installed"
+
+        # --- 1. tools needed for provisioning ---
+        if ! command -v git >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+          log "installing git/curl/openssl (one time) ..."
+          if ! apt-get update -qq || ! apt-get install -y -qq --no-install-recommends git curl openssl ca-certificates; then
+            err "apt-get failed - no internet access from the container?"
+          fi
+          apt-get clean
+          rm -rf /var/lib/apt/lists/*
+        fi
+
+        # --- 2. install the webdavbackup app (skip if already present on the volume) ---
+        if [ ! -f "$$app_dir/appinfo/info.xml" ]; then
+          src=""
+          if [ -n "$${APP_SOURCE_PATH:-}" ] && [ -f "$${APP_SOURCE_PATH}/appinfo/info.xml" ]; then
+            src="$$APP_SOURCE_PATH"
+            log "copying app from mounted source $$src"
+          else
+            log "cloning app repo, branch $$APP_BRANCH ..."
+            rm -rf /tmp/wdb-src
+            if [ -n "$${GITHUB_TOKEN:-}" ]; then
+              auth=$$(printf 'x-access-token:%s' "$$GITHUB_TOKEN" | base64 -w0)
+              git -c http.extraHeader="Authorization: Basic $$auth" clone --depth 1 --branch "$$APP_BRANCH" \
+                https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src
+            else
+              git clone --depth 1 --branch "$$APP_BRANCH" \
+                https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src
+            fi
+            if [ -f /tmp/wdb-src/appinfo/info.xml ]; then
+              src=/tmp/wdb-src
+            else
+              err "clone failed - check GITHUB_TOKEN and APP_BRANCH (the repo is private)"
+            fi
+          fi
+          if [ -n "$$src" ]; then
+            mkdir -p "$$app_dir"
+            cp -a "$$src/appinfo" "$$src/lib" "$$app_dir/"
+            chown -R www-data:www-data "$$app_dir"
+            rm -rf /tmp/wdb-src
+            log "app files installed"
+          fi
+        fi
+
+        if [ -f "$$app_dir/appinfo/info.xml" ]; then
+          occ app:enable webdavbackup || err "app:enable webdavbackup failed"
+          occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php" \
+            || err "remote service registration failed"
+        else
+          err "webdavbackup app is not installed - the backup endpoint will not work"
+        fi
+
+        # --- 3. server-side encryption (only on a fresh instance) ---
+        mode="$${NC_ENCRYPTION_MODE:-master}"
+        current=$$(occ config:app:get encryption useMasterKey 2>/dev/null || true)
+        if [ -z "$$current" ]; then
+          case "$$mode" in
+            none)
+              log "leaving server-side encryption disabled"
+              ;;
+            master|per-user)
+              log "enabling server-side encryption ($$mode keys) ..."
+              occ app:enable encryption
+              occ encryption:set-default-module OC_DEFAULT_MODULE
+              occ encryption:enable
+              if [ "$$mode" = "master" ]; then
+                occ encryption:enable-master-key <<< "y"
+                occ config:app:set encryption useMasterKey --value="1"
+              else
+                occ encryption:disable-master-key <<< "y"
+                occ config:app:set encryption useMasterKey --value="0"
+              fi
+              ;;
+            *)
+              err "unsupported NC_ENCRYPTION_MODE: $$mode (use none, master or per-user)"
+              ;;
+          esac
+        else
+          log "encryption already configured (useMasterKey=$$current) - skipping"
+        fi
+
+        # --- 4. trusted domains ---
+        log "setting trusted_domains[0] to '$$NC_TRUSTED_DOMAINS'"
+        occ config:system:set trusted_domains 0 --value="$$NC_TRUSTED_DOMAINS" \
+          || err "could not set trusted_domains"
+
+        # --- 5. spike backup account (handle + IHasher password hash + exposed homes) ---
+        if [ -f "$$app_dir/appinfo/info.xml" ]; then
+          hash=$$(runuser -u www-data -- env WDB_PW="$$BACKUP_PASSWORD" php -r \
+            'require "/var/www/html/lib/base.php"; $$h = \OCP\Server::get(\OCP\Security\IHasher::class); echo $$h->hash(getenv("WDB_PW"));')
+          if [ -n "$$hash" ]; then
+            occ config:app:set webdavbackup basic_auth_handle --value="$$BACKUP_HANDLE"
+            occ config:app:set webdavbackup basic_auth_password_hash --value="$$hash"
+            occ config:app:set webdavbackup exposed_home_users --value='["testuser1","testuser2","testuser3"]'
+            log "backup account configured (handle: $$BACKUP_HANDLE)"
+          else
+            err "could not hash the backup password"
+          fi
+        fi
+
+        # --- 6. self-signed certificate and apache ssl site (port 443) ---
+        log "generating fresh self-signed certificate (fixed test name) ..."
+        mkdir -p /etc/ssl/certs /etc/ssl/private
+        rm -f /etc/ssl/certs/ssl-cert-snakeoil.pem /etc/ssl/private/ssl-cert-snakeoil.key
+        if ! openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+          -keyout /etc/ssl/private/ssl-cert-snakeoil.key \
+          -out /etc/ssl/certs/ssl-cert-snakeoil.pem \
+          -subj "/CN=example.com" \
+          -addext "subjectAltName=DNS:example.com" 2>/tmp/wdb-openssl.log; then
+          err "certificate generation failed:"
+          cat /tmp/wdb-openssl.log
+        fi
+        rm -f /tmp/wdb-openssl.log
+        chmod 600 /etc/ssl/private/ssl-cert-snakeoil.key
+        a2enmod ssl >/dev/null
+        a2ensite default-ssl >/dev/null
+        log "apache ssl site enabled (container port 443)"
+
+        # --- 7. synthetic test users ---
+        for i in 1 2 3; do
+          if ! occ user:info "testuser$$i" >/dev/null 2>&1; then
+            log "creating user testuser$$i ..."
+            if ! runuser -u www-data -- env OC_PASS="testuser$$i-pass" \
+              php /var/www/html/occ user:add --password-from-env "testuser$$i"; then
+              err "could not create testuser$$i"
+            fi
+          fi
+        done
+
+        # --- 8. post-start tasks in the background, apache stays in the foreground ---
+        (
+          ready=""
+          for i in $$(seq 1 90); do
+            code=$$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost/status.php 2>/dev/null || true)
+            if [ "$$code" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$$ready" ]; then
+            err "apache did not become ready"
+            exit 0
+          fi
+
+          # synthetic files through each user's real WebDAV endpoint (mirrors setup.sh)
+          for i in 1 2 3; do
+            base="http://localhost/remote.php/dav/files/testuser$$i"
+            auth="testuser$$i:testuser$$i-pass"
+            code=$$(curl -s --max-time 20 -u "$$auth" -X PROPFIND -H 'Depth: 0' \
+              -o /dev/null -w '%{http_code}' "$$base/")
+            if [ "$$code" != "207" ]; then
+              err "session init for testuser$$i failed (HTTP $$code)"
+              continue
+            fi
+            code=$$(curl -s --max-time 20 -u "$$auth" -X PROPFIND -H 'Depth: 0' \
+              -o /dev/null -w '%{http_code}' "$$base/documents/readme.txt")
+            if [ "$$code" = "404" ]; then
+              curl -s --max-time 20 -u "$$auth" -X MKCOL -o /dev/null "$$base/documents"
+              printf 'synthetic document %s\n' "$$i" > "/tmp/wdb-doc-$$i.txt"
+              curl -s --max-time 20 -u "$$auth" -X PUT --data-binary @"/tmp/wdb-doc-$$i.txt" \
+                -o /dev/null "$$base/documents/readme.txt"
+              rm -f "/tmp/wdb-doc-$$i.txt"
+              log "created synthetic file for testuser$$i"
+            fi
+          done
+
+          cat <<EOF
+        [wdb-setup] ============================================================
+        [wdb-setup] Ready! Test credentials (passwords are in your compose file):
+        [wdb-setup]   Nextcloud UI : https://<YOUR-NAS>:$$NC_PORT
+        [wdb-setup]   WebDAV Backup: https://<YOUR-NAS>:$$NC_PORT/remote.php/webdavbackup/
+        [wdb-setup]                  Handle: $$BACKUP_HANDLE
+        [wdb-setup]   Test users   : testuser1 .. testuser3
+        [wdb-setup] ============================================================
+        EOF
+        ) &
+
+        exec apache2-foreground
+
+  db:
+    image: mariadb:11@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+    restart: unless-stopped
+    environment:
+      - "MYSQL_ROOT_PASSWORD=root"
+      - "MYSQL_ROOT_HOST=%" # allows the reset wrapper to reset the database
+      - "MYSQL_DATABASE=nextcloud"
+      - "MYSQL_USER=nextcloud"
+      - "MYSQL_PASSWORD=nextcloud"
+    volumes:
+      - "db-data:/var/lib/mysql"
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+volumes:
+  nc-data:
+  db-data:
