@@ -15,6 +15,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  APP_NAME: webdavbackup
+
 jobs:
   quality:
     name: php quality gates
@@ -41,9 +44,9 @@ jobs:
           php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
       - name: Psalm type check (EG-CI-02)
         run: vendor/bin/psalm --no-cache --threads=2
-      - name: PHPUnit with 80 percent coverage floor (EG-TST-05)
+      - name: PHPUnit unit tests with 80 percent coverage floor (EG-TST-05)
         run: |
-          vendor/bin/phpunit --configuration phpunit.xml --coverage-clover build/coverage/clover.xml
+          composer run test:unit -- --coverage-clover build/coverage/clover.xml
           php tools/check-coverage-floor.php build/coverage/clover.xml 80
       - name: Composer audit
         run: composer audit --no-interaction
@@ -55,6 +58,97 @@ jobs:
           python -m venv "$RUNNER_TEMP/semgrep-venv"
           "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
           "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --metrics=off --config .semgrep/rules.yml --error $(git ls-files '*.php')
+
+  phpunit:
+    name: phpunit NC ${{ matrix.server-versions }} PHP ${{ matrix.php-versions }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - server-versions: 'stable34'
+            php-versions: '8.3'
+          - server-versions: 'stable35'
+            php-versions: '8.3'
+    steps:
+      - name: Checkout server
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: nextcloud/server
+          ref: ${{ matrix.server-versions }}
+          path: server
+          submodules: true
+
+      - name: Checkout app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: server/apps/${{ env.APP_NAME }}
+
+      - name: Set up PHP ${{ matrix.php-versions }}
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php-versions }}
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
+          coverage: none
+          ini-file: development
+          ini-values: disable_functions=
+          tools: composer
+
+      - name: Install app dependencies
+        working-directory: server/apps/${{ env.APP_NAME }}
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Install Nextcloud with SQLite
+        working-directory: server
+        run: |
+          mkdir -p data
+          php occ maintenance:install --verbose \
+            --database=sqlite \
+            --database-name=nextcloud \
+            --admin-user=admin \
+            --admin-pass=admin
+
+      - name: Enable app
+        working-directory: server
+        run: php occ app:enable --force ${{ env.APP_NAME }}
+
+      - name: Check test scripts are defined
+        id: check_scripts
+        continue-on-error: true
+        working-directory: server/apps/${{ env.APP_NAME }}
+        run: |
+          composer run --list | grep -q '^  test:unit ' && \
+          composer run --list | grep -q '^  test:integration '
+
+      - name: Run unit tests
+        if: steps.check_scripts.outcome == 'success'
+        working-directory: server/apps/${{ env.APP_NAME }}
+        run: composer run test:unit
+
+      - name: Run integration tests
+        if: steps.check_scripts.outcome == 'success'
+        working-directory: server/apps/${{ env.APP_NAME }}
+        run: composer run test:integration
+
+      - name: Fail when neither test suite is defined
+        if: steps.check_scripts.outcome == 'failure'
+        run: |
+          echo 'Neither test:unit nor test:integration scripts are defined in composer.json'
+          exit 1
+
+      - name: Print sanitized Nextcloud logs on failure
+        if: failure()
+        working-directory: server
+        run: |
+          if [ -f data/nextcloud.log ]; then
+            # Sanitize: remove potential secrets, tokens, and personal data.
+            sed -E 's/(password|token|secret|key)="[^"]*"/\1="***"/gi' data/nextcloud.log | tail -n 100
+          else
+            echo "No nextcloud.log found"
+          fi
 
   repo-contract:
     name: repository contract
