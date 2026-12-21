@@ -16,9 +16,13 @@ All notable changes to this project are documented in this file. Versions follow
   ([#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15))
 - Authors and copyright attribution in `AUTHORS.md`, referenced from the README and required by the repo contract
   ([#16](https://github.com/johkoenig/nextcloud-webdavbackup/issues/16))
+- Read-only `OPTIONS` responses and real NC 34/35 security, rclone incrementality, special-character, and large-file Range acceptance coverage
+  ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
 
 ### Fixed
 
+- Range responses now stop at the declared `Content-Length` instead of emitting bytes beyond the requested range; large bodies remain chunked
+  ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
 - All phase 1 WebDAV write methods now consistently return 403 after authentication ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12))
 - Per-user encrypted content now fails closed with 403 and an explicit header instead of HTTP 500; long-term recovery is tracked in
   [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41) ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12))
