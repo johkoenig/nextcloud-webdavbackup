@@ -1,0 +1,72 @@
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
+
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+# Testing Strategy
+
+This document records the chosen patterns for unit and integration testing, and the rejected alternatives, as required by the documentation umbrella (see
+[#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24)).
+
+## Chosen patterns
+
+The test structure follows the public patterns from [nextcloud/app-tutorial](https://github.com/nextcloud/app-tutorial),
+[nextcloud/calendar](https://github.com/nextcloud/calendar), and [nextcloud/groupfolders](https://github.com/nextcloud/groupfolders).
+
+### Separate unit and integration suites
+
+- **Composer scripts**: `composer run test:unit` and `composer run test:integration` (pattern from app-tutorial and calendar).
+- **PHPUnit configurations**: `tests/phpunit.unit.xml` and `tests/phpunit.integration.xml` (pattern from app-tutorial).
+- **Test directories**: `tests/Unit/` for unit tests, `tests/Integration/` for integration tests.
+
+### Unit tests
+
+- Bootstrap: `tests/bootstrap.php` provides minimal stand-ins for server-internal classes (`OC`, `OC\Hooks\Emitter`) that are not part of the public
+  `nextcloud/ocp` package. Faking stays at the I/O boundary (EG-TST-01); the class under test is never faked.
+- No server checkout required. Runs fast on any machine with `composer install`.
+
+### Integration tests
+
+- Bootstrap: `tests/integration-bootstrap.php` requires the checked-out server's own test bootstrap (`<server>/tests/bootstrap.php`), providing the real
+  OCP/server environment: database, app container, server container (pattern from app-tutorial, calendar, groupfolders).
+- The app must be checked out under `<server>/apps/webdavbackup` so the relative path to the server bootstrap resolves.
+- Integration tests exercise real `OCP\Server` services (e.g. `IAppConfig`, `IHasher`, `IAppManager`) rather than faked functionality.
+- CI checks out `nextcloud/server` for the supported stable branches (stable34, stable35), places this app under `apps/webdavbackup`, installs with SQLite, and
+  enables the app with `occ app:enable` (pattern from app-tutorial and calendar).
+
+### CI version matrix
+
+- The `phpunit` job in `.github/workflows/ci.yml` runs unit and integration suites on NC 34 (stable34) and NC 35 (stable35) for pull requests and pushes to
+  `main`.
+- Actions are pinned to full commit SHAs (EG-RPD-03).
+- `fail-fast: false` for the version matrix so one leg's failure does not cancel the others.
+- Fast quality gates (lint, Psalm, Semgrep, Composer audit, coverage floor) stay in the `quality` job, separate from the slower integration jobs.
+- The job fails explicitly when neither `test:unit` nor `test:integration` scripts are defined in `composer.json`.
+- Sanitized Nextcloud logs are printed on failure (passwords, tokens, secrets, and keys are redacted).
+
+### Coverage floor
+
+- The existing 80% coverage floor (EG-TST-05) remains enforced in the `quality` job via `tools/check-coverage-floor.php` against the unit test coverage report.
+
+## Rejected alternatives
+
+### nextcloud_testing framework (ChristophWurst/nextcloud_testing)
+
+- **Rejected**: Adds an external dependency that abstracts the server bootstrap. The app-tutorial/calendar/groupfolders pattern of requiring the server's own
+  `tests/bootstrap.php` directly is simpler, has no additional dependency, and is the documented Nextcloud approach.
+
+### Docker Compose for CI integration tests
+
+- **Rejected for CI**: The existing `build/test-instance/` Docker Compose setup remains the recommended local development environment, but checking out the
+  server source directly in CI (as app-tutorial and calendar do) is faster, needs no Docker-in-Docker, and tests against the exact server code for each stable
+  branch. The full-cycle workflow (`.github/workflows/full-cycle.yml`) continues to provide the Docker-based end-to-end checks.
+
+### Path filters for the phpunit job
+
+- **Rejected**: Path filters (e.g. `dorny/paths-filter`) can hide required checks when a filtered-out job does not report a status. The issue explicitly
+  requires failing explicitly when neither test suite runs; unconditional execution on every PR and push to `main` guarantees this.
+
+### Single combined PHPUnit configuration
+
+- **Rejected**: A single `phpunit.xml` mixing unit and integration tests would either require a server checkout for all tests (slow feedback loop) or fake the
+  server boundary for integration tests (violates EG-TST-01). Separate configurations keep fast unit tests independent from the server-dependent integration
+  tests.

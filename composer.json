@@ -29,8 +29,11 @@
   "scripts": {
     "lint": "find appinfo lib tests tools -name '*.php' -print0 | xargs -0 -n1 php -l",
     "psalm": "psalm --no-cache --threads=2",
-    "test": "phpunit --configuration phpunit.xml",
-    "test:coverage": "phpunit --configuration phpunit.xml --coverage-clover build/coverage/clover.xml --coverage-text"
+    "test": "composer run test:unit",
+    "test:unit": "phpunit --configuration tests/phpunit.unit.xml",
+    "test:integration": "phpunit --configuration tests/phpunit.integration.xml",
+    "test:coverage": "phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml --coverage-text",
+    "test:coverage:floor": "php tools/check-coverage-floor.php build/coverage/clover.xml 80"
   },
   "config": {
     "platform": {
