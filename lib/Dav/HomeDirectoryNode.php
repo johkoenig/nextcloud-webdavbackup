@@ -12,6 +12,7 @@ namespace OCA\WebdavBackup\Dav;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\Node;
+use OCP\IAppConfig;
 use Sabre\DAV;
 
 /**
@@ -27,6 +28,7 @@ final class HomeDirectoryNode extends DAV\Collection {
     public function __construct(
         private readonly Folder $folder,
         private readonly string $displayName,
+        private readonly IAppConfig $config,
     ) {
     }
 
@@ -52,10 +54,10 @@ final class HomeDirectoryNode extends DAV\Collection {
     private function wrapNode(Node $node): DAV\INode {
         $name = $node->getName();
         if ($node instanceof Folder) {
-            return new HomeDirectoryNode($node, $name);
+            return new HomeDirectoryNode($node, $name, $this->config);
         }
         if ($node instanceof File) {
-            return new HomeFileNode($node);
+            return new HomeFileNode($node, $this->config);
         }
         throw new DAV\Exception\Forbidden('Unsupported node type: ' . $name);
     }

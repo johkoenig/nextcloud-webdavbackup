@@ -29,6 +29,9 @@ final class DavInvoker {
             $server->invokeMethod($server->httpRequest, $response, false);
         } catch (DavException $e) {
             $response->setStatus($e->getHTTPCode());
+            if ($e instanceof UnsupportedEncryptedContent) {
+                $response->setHeader(UnsupportedEncryptedContent::STATUS_HEADER, UnsupportedEncryptedContent::STATUS_VALUE);
+            }
             $response->setHeader('Content-Type', 'application/xml; charset=utf-8');
             $response->setBody($this->errorBody($e));
         }

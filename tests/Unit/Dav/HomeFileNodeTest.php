@@ -10,22 +10,35 @@ declare(strict_types=1);
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
 use OCA\WebdavBackup\Dav\HomeFileNode;
+use OCA\WebdavBackup\Dav\UnsupportedEncryptedContent;
 use OCP\Files\File;
+use OCP\IAppConfig;
 use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 
 final class HomeFileNodeTest extends TestCase {
-    private function makeNode(): HomeFileNode {
+    private function makeNode(bool $encrypted = false, bool $encryptionEnabled = false, bool $masterKeyEnabled = false): HomeFileNode {
         $file = $this->createStub(File::class);
         $file->method('getName')->willReturn('notes.txt');
         $file->method('getSize')->willReturn(123);
         $file->method('getEtag')->willReturn('abc123');
         $file->method('getMTime')->willReturn(1700000000);
         $file->method('getMimeType')->willReturn('text/plain');
+        $file->method('isEncrypted')->willReturn($encrypted);
         $stream = fopen('php://memory', 'r');
         self::assertIsResource($stream);
         $file->method('fopen')->willReturn($stream);
-        return new HomeFileNode($file);
+
+        $config = $this->createStub(IAppConfig::class);
+        $config->method('getValueBool')->willReturnCallback(
+            static fn (string $app, string $key, bool $default = false): bool => match (true) {
+                $app === 'core' && $key === 'encryption_enabled' => $encryptionEnabled,
+                $app === 'encryption' && $key === 'useMasterKey' => $masterKeyEnabled,
+                default => $default,
+            },
+        );
+
+        return new HomeFileNode($file, $config);
     }
 
     public function testReadProperties(): void {
@@ -40,6 +53,21 @@ final class HomeFileNodeTest extends TestCase {
     public function testGetReturnsReadableStream(): void {
         $body = $this->makeNode()->get();
         self::assertIsResource($body);
+    }
+
+    public function testMasterKeyEncryptedContentRemainsReadable(): void {
+        $body = $this->makeNode(true, true, true)->get();
+        self::assertIsResource($body);
+    }
+
+    public function testPerUserEncryptedContentIsRejected(): void {
+        $this->expectException(UnsupportedEncryptedContent::class);
+        $this->makeNode(true, true, false)->get();
+    }
+
+    public function testEncryptedContentWithDisabledEncryptionIsRejected(): void {
+        $this->expectException(UnsupportedEncryptedContent::class);
+        $this->makeNode(true, false, false)->get();
     }
 
     public function testPutIsForbidden(): void {

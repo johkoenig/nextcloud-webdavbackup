@@ -56,7 +56,7 @@ final class BackupRootCollection extends DAV\Collection {
             } catch (NotFoundException) {
                 continue; // deleted user: fail closed, expose nothing
             }
-            $children[] = new HomeDirectoryNode($folder, $uid);
+            $children[] = new HomeDirectoryNode($folder, $uid, $this->config);
         }
         return $children;
     }

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\WebdavBackup\Dav;
 
 use OCP\Files\File;
+use OCP\IAppConfig;
 use Sabre\DAV;
 
 /**
@@ -21,7 +22,10 @@ use Sabre\DAV;
  * @psalm-api Instantiated by the DAV tree, not by the DI container.
  */
 final class HomeFileNode extends DAV\File {
-    public function __construct(private readonly File $file) {
+    public function __construct(
+        private readonly File $file,
+        private readonly IAppConfig $config,
+    ) {
     }
 
     #[\Override]
@@ -31,7 +35,15 @@ final class HomeFileNode extends DAV\File {
 
     #[\Override]
     public function get() {
+        if ($this->file->isEncrypted() && !$this->canDecrypt()) {
+            throw new UnsupportedEncryptedContent();
+        }
         return $this->file->fopen('r');
+    }
+
+    private function canDecrypt(): bool {
+        return $this->config->getValueBool('core', 'encryption_enabled')
+            && $this->config->getValueBool('encryption', 'useMasterKey');
     }
 
     #[\Override]

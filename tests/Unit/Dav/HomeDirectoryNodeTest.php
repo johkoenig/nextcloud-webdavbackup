@@ -13,6 +13,7 @@ use OCA\WebdavBackup\Dav\HomeDirectoryNode;
 use OCA\WebdavBackup\Dav\HomeFileNode;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\IAppConfig;
 use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 use Sabre\DAV\Exception\NotFound;
@@ -28,7 +29,7 @@ final class HomeDirectoryNodeTest extends TestCase {
         $folder->method('getDirectoryListing')->willReturn([$childFolder, $childFile]);
         $folder->method('getMTime')->willReturn(1700000000);
 
-        return new HomeDirectoryNode($folder, 'alice');
+        return new HomeDirectoryNode($folder, 'alice', $this->createStub(IAppConfig::class));
     }
 
     public function testNameAndLastModified(): void {
