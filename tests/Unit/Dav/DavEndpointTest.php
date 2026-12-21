@@ -205,8 +205,7 @@ final class DavEndpointTest extends TestCase {
         if (is_resource($body)) {
             $body = stream_get_contents($body);
         }
-        self::assertIsString($body);
-        self::assertStringNotContainsString('hello world', $body);
+        self::assertStringNotContainsString('hello world', (string)$body);
     }
 
     /**

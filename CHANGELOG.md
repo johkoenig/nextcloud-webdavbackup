@@ -21,6 +21,8 @@ All notable changes to this project are documented in this file. Versions follow
 
 ### Fixed
 
+- Filenames with reserved URL characters now remain intact because the endpoint forwards the raw request path to Sabre
+  ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
 - Encoded and decoded path traversal now fails closed with 404 instead of an uncaught HTTP 500
   ([#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25))
 - Range responses now stop at the declared `Content-Length` instead of emitting bytes beyond the requested range; large bodies remain chunked
