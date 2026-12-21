@@ -96,7 +96,7 @@ final class ManifestGenerator {
                 throw new UnsupportedEncryptedContent();
             }
             $files++;
-            $bytes += $node->getSize();
+            $bytes += (int)$node->getSize();
         }
         return ['files' => $files, 'bytes' => $bytes];
     }
