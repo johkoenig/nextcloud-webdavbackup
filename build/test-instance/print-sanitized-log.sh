@@ -3,6 +3,38 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -euo pipefail
 
+if [[ "${1:-}" == "--nextcloud-exceptions" ]]; then
+  if [[ $# -ne 2 || ! -f "$2" ]]; then
+    echo "Usage: $0 --nextcloud-exceptions <log-file>" >&2
+    exit 2
+  fi
+  filtered=$(mktemp)
+  trap 'rm -f "$filtered"' EXIT
+  python3 - "$2" > "$filtered" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+for line in Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").splitlines():
+    try:
+        row = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    if not isinstance(row, dict):
+        continue
+    candidates = [row]
+    data = row.get("data")
+    if isinstance(data, dict):
+        candidates.append(data)
+    for candidate in candidates:
+        exception = candidate.get("exception")
+        message = candidate.get("message")
+        if isinstance(exception, str) and isinstance(message, str):
+            print(f"{exception}: {message}")
+PY
+  set -- "$filtered"
+fi
+
 if [[ $# -ne 1 || ! -f "$1" ]]; then
   echo "Usage: $0 <log-file>" >&2
   exit 2

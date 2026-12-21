@@ -160,7 +160,7 @@ final class DavEndpointTest extends TestCase {
         $response = $this->makeEndpoint()->handle($header, 'HEAD', '/alice/hello.txt', [], null, self::BASE_URI);
         self::assertSame(200, $response->getStatus());
         $headers = $response->getHeaders();
-        self::assertSame(['11'], $headers['Content-Length'] ?? null);
+        self::assertSame([11], $headers['Content-Length'] ?? null);
         $body = $response->getBody();
         self::assertTrue($body === null || $body === '');
     }
@@ -171,7 +171,7 @@ final class DavEndpointTest extends TestCase {
         self::assertSame(206, $response->getStatus());
         $headers = $response->getHeaders();
         self::assertSame(['bytes 0-4/11'], $headers['Content-Range'] ?? null);
-        self::assertSame(['5'], $headers['Content-Length'] ?? null);
+        self::assertSame([5], $headers['Content-Length'] ?? null);
     }
 
     public function testInvalidRangeIsRejected(): void {

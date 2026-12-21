@@ -37,6 +37,9 @@ final class DavResponseEmitter {
                 return;
             }
             $output = fopen('php://output', 'wb');
+            if ($output === false) {
+                throw new \RuntimeException('Could not open the PHP output stream');
+            }
             $remaining = (int)$contentLength;
             while ($remaining > 0) {
                 $copied = stream_copy_to_stream($body, $output, min($remaining, 4 * 1024 * 1024));

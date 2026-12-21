@@ -128,6 +128,7 @@ jobs:
             echo "No Nextcloud diagnostic log available."
             exit 0
           fi
+          ./print-sanitized-log.sh --nextcloud-exceptions /tmp/webdavbackup-full-cycle-nextcloud.log || echo "No sanitized exception details available."
           ./print-sanitized-log.sh /tmp/webdavbackup-full-cycle-nextcloud.log || echo "Diagnostics suppressed because sensitive material was detected."
 
       - name: Tear down
