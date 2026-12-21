@@ -19,10 +19,11 @@ Pre-release skeleton (0.x, private repository). Not in the Nextcloud App Store y
 
 ## Usage
 
-Install into `apps/` of a Nextcloud 34+ instance and enable the app. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/` is registered
-automatically via the `<remote>` section in `appinfo/info.xml`. Instances that already had the app enabled before this change register the service explicitly
-once: `occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php"`. Until a backup account is configured, the endpoint answers every
-request with 401. Point your backup client at:
+Install into `apps/` of a supported Nextcloud instance and enable the app. The current support window is **Nextcloud 34 (minimum) through Nextcloud 35
+(maximum)**; the machine-readable bounds are declared in `appinfo/info.xml`. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/` is
+registered automatically via the `<remote>` section in `appinfo/info.xml`. Instances that already had the app enabled before this change register the service
+explicitly once: `occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php"`. Until a backup account is configured, the endpoint
+answers every request with 401. Point your backup client at:
 
 ```text
 https://<your-nextcloud>/remote.php/webdavbackup/
