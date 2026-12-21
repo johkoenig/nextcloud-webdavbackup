@@ -22,6 +22,7 @@ use OCP\IAppConfig;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Security\IHasher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DavEndpointTest extends TestCase {
@@ -39,13 +40,20 @@ final class DavEndpointTest extends TestCase {
         $_SERVER = $this->serverBackup;
     }
 
-    private function makeEndpoint(): DavEndpoint {
+    private function makeEndpoint(bool $encrypted = false, bool $encryptionEnabled = false, bool $masterKeyEnabled = false): DavEndpoint {
         $config = $this->createStub(IAppConfig::class);
         $config->method('getValueString')->willReturnMap([
             ['webdavbackup', 'basic_auth_handle', '', false, 'bv-handle'],
             ['webdavbackup', 'basic_auth_password_hash', '', false, '$2y$somehash'],
             ['webdavbackup', 'exposed_home_users', '', false, '["alice"]'],
         ]);
+        $config->method('getValueBool')->willReturnCallback(
+            static fn (string $app, string $key, bool $default = false): bool => match (true) {
+                $app === 'core' && $key === 'encryption_enabled' => $encryptionEnabled,
+                $app === 'encryption' && $key === 'useMasterKey' => $masterKeyEnabled,
+                default => $default,
+            },
+        );
 
         $hasher = $this->createStub(IHasher::class);
         $hasher->method('verify')->willReturnCallback(
@@ -63,6 +71,7 @@ final class DavEndpointTest extends TestCase {
         $hello->method('getEtag')->willReturn('etag1');
         $hello->method('getMTime')->willReturn(1700000000);
         $hello->method('getMimeType')->willReturn('text/plain');
+        $hello->method('isEncrypted')->willReturn($encrypted);
         $hello->method('fopen')->willReturn($stream);
 
         $aliceFolder = $this->createStub(Folder::class);
@@ -129,16 +138,50 @@ final class DavEndpointTest extends TestCase {
         self::assertSame('hello world', $body);
     }
 
-    public function testWriteMethodIsAnsweredWith403(): void {
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function writeMethods(): array {
+        return [
+            'PUT' => ['PUT'],
+            'DELETE' => ['DELETE'],
+            'MKCOL' => ['MKCOL'],
+            'PROPPATCH' => ['PROPPATCH'],
+            'COPY' => ['COPY'],
+            'MOVE' => ['MOVE'],
+            'LOCK' => ['LOCK'],
+            'UNLOCK' => ['UNLOCK'],
+        ];
+    }
+
+    public function testMasterKeyEncryptedGetRemainsReadable(): void {
         $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'DELETE', '/alice/hello.txt', [], null, self::BASE_URI);
+        $response = $this->makeEndpoint(true, true, true)->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(200, $response->getStatus());
+    }
+
+    public function testPerUserEncryptedGetReturns403WithStatusHeader(): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint(true, true, false)->handle($header, 'GET', '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(403, $response->getStatus());
+        $headers = $response->getHeaders();
+        self::assertSame(['unsupported-encryption'], $headers['X-WebDAV-Backup-Status'] ?? null);
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertStringContainsString('Encrypted content is not supported in the current key mode', $body);
+    }
+
+    #[DataProvider('writeMethods')]
+    public function testWriteMethodsAreAnsweredWith403(string $method): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, $method, '/alice/hello.txt', [], null, self::BASE_URI);
         self::assertSame(403, $response->getStatus());
     }
 
-    public function testPutIsAnsweredWith403(): void {
-        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
-        $response = $this->makeEndpoint()->handle($header, 'PUT', '/alice/new.txt', [], 'data', self::BASE_URI);
-        self::assertSame(403, $response->getStatus());
+    #[DataProvider('writeMethods')]
+    public function testWriteMethodsStillRequireAuthentication(string $method): void {
+        $response = $this->makeEndpoint()->handle('', $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(401, $response->getStatus());
     }
 
     public function testUnauthorizedResponseCarriesWwwAuthenticateHeader(): void {
