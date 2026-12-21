@@ -45,7 +45,35 @@ final class DavInvoker {
         $dom->appendChild($error);
         $escape = static fn (string $value): string => htmlspecialchars($value, ENT_NOQUOTES, 'UTF-8');
         $error->appendChild($dom->createElement('s:exception', $escape($e::class)));
-        $error->appendChild($dom->createElement('s:message', $escape($e->getMessage())));
+        $error->appendChild($dom->createElement('s:message', $escape($this->safeMessage($e))));
         return (string)$dom->saveXML();
+    }
+
+    /**
+     * Returns a safe, generic error message for the response body.
+     *
+     * Raw exception messages can contain internal filesystem paths, user IDs,
+     * or other server internals. Only well-known exception types with
+     * intentionally public messages are passed through; everything else gets
+     * a generic message derived from the HTTP status code.
+     */
+    private function safeMessage(DavException $e): string {
+        if ($e instanceof UnsupportedEncryptedContent) {
+            return $e->getMessage();
+        }
+        return match ($e->getHTTPCode()) {
+            400 => 'Bad request',
+            401 => 'Unauthorized',
+            403 => 'Forbidden',
+            404 => 'Not found',
+            405 => 'Method not allowed',
+            409 => 'Conflict',
+            412 => 'Precondition failed',
+            415 => 'Unsupported media type',
+            416 => 'Range not satisfiable',
+            423 => 'Locked',
+            507 => 'Insufficient storage',
+            default => 'Internal server error',
+        };
     }
 }

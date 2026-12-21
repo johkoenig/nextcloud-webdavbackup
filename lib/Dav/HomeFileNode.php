@@ -43,7 +43,7 @@ final class HomeFileNode extends DAV\File {
 
     private function canDecrypt(): bool {
         return $this->config->getValueBool('core', 'encryption_enabled')
-            && $this->config->getValueBool('encryption', 'useMasterKey', true);
+            && $this->config->getValueBool('encryption', 'useMasterKey', false);
     }
 
     #[\Override]

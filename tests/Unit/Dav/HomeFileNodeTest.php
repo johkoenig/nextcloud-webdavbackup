@@ -60,9 +60,9 @@ final class HomeFileNodeTest extends TestCase {
         self::assertIsResource($body);
     }
 
-    public function testDefaultMasterKeyModeRemainsReadable(): void {
-        $body = $this->makeNode(true, true)->get();
-        self::assertIsResource($body);
+    public function testMissingMasterKeyConfigFailsClosed(): void {
+        $this->expectException(UnsupportedEncryptedContent::class);
+        $this->makeNode(true, true)->get();
     }
 
     public function testPerUserEncryptedContentIsRejected(): void {

@@ -265,4 +265,41 @@ final class DavEndpointTest extends TestCase {
         self::assertStringContainsString('Basic', (string)$values[0]);
         self::assertStringContainsString('webdavbackup', (string)$values[0]);
     }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unknownMethods(): array {
+        return [
+            'ACL' => ['ACL'],
+            'SEARCH' => ['SEARCH'],
+            'BIND' => ['BIND'],
+            'UNBIND' => ['UNBIND'],
+            'REBIND' => ['REBIND'],
+            'CHECKOUT' => ['CHECKOUT'],
+            'CHECKIN' => ['CHECKIN'],
+            'UPDATE' => ['UPDATE'],
+            'LABEL' => ['LABEL'],
+            'REPORT' => ['REPORT'],
+            'MKWORKSPACE' => ['MKWORKSPACE'],
+            'SUBSCRIBE' => ['SUBSCRIBE'],
+            'UNSUBSCRIBE' => ['UNSUBSCRIBE'],
+            'NOTIFY' => ['NOTIFY'],
+            'POLL' => ['POLL'],
+            'ORDERPATCH' => ['ORDERPATCH'],
+        ];
+    }
+
+    #[DataProvider('unknownMethods')]
+    public function testUnknownMethodsAreAnsweredWith403(string $method): void {
+        $header = 'Basic ' . base64_encode('bv-handle:s3cret');
+        $response = $this->makeEndpoint()->handle($header, $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(403, $response->getStatus());
+    }
+
+    #[DataProvider('unknownMethods')]
+    public function testUnknownMethodsStillRequireAuthentication(string $method): void {
+        $response = $this->makeEndpoint()->handle('', $method, '/alice/hello.txt', [], null, self::BASE_URI);
+        self::assertSame(401, $response->getStatus());
+    }
 }
