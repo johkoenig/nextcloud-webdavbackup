@@ -22,15 +22,18 @@ for line in Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace").spli
         continue
     if not isinstance(row, dict):
         continue
-    candidates = [row]
     data = row.get("data")
-    if isinstance(data, dict):
-        candidates.append(data)
-    for candidate in candidates:
-        exception = candidate.get("exception")
-        message = candidate.get("message")
-        if isinstance(exception, str) and isinstance(message, str):
-            print(f"{exception}: {message}")
+    if not isinstance(data, dict):
+        data = {}
+    exception = data.get("exception") or row.get("exception")
+    message = data.get("message") or row.get("message")
+    if not isinstance(message, str):
+        continue
+    if not isinstance(exception, str):
+        if row.get("level") not in (3, 4):
+            continue
+        exception = "Nextcloud"
+    print(f"{exception}: {message}")
 PY
   set -- "$filtered"
 fi
