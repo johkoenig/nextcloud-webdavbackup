@@ -35,13 +35,13 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
         $this->parser = new BasicAuthParser();
 
         // Clean slate: remove any leftover config from previous runs.
-        $this->config->deleteAppConfig(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE);
-        $this->config->deleteAppConfig(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH);
+        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE);
+        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH);
     }
 
     protected function tearDown(): void {
-        $this->config->deleteAppConfig(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE);
-        $this->config->deleteAppConfig(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH);
+        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE);
+        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH);
     }
 
     public function testVerifyFailsWhenNoConfigIsSet(): void {
@@ -54,8 +54,8 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
         $password = 'integration-test-password';
         $hash = $this->hasher->hash($password);
 
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
 
         $credentials = new BasicCredentials($handle, $password);
         self::assertTrue($this->auth->verify($credentials));
@@ -66,8 +66,8 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
         $password = 'integration-test-password';
         $hash = $this->hasher->hash($password);
 
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
 
         $credentials = new BasicCredentials($handle, 'wrong-password');
         self::assertFalse($this->auth->verify($credentials));
@@ -78,8 +78,8 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
         $password = 'integration-test-password';
         $hash = $this->hasher->hash($password);
 
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
 
         $credentials = new BasicCredentials('wrong-handle', $password);
         self::assertFalse($this->auth->verify($credentials));
@@ -90,8 +90,8 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
         $password = 'integration-test-password';
         $hash = $this->hasher->hash($password);
 
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setAppValue(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
+        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
 
         $header = 'Basic ' . base64_encode($handle . ':' . $password);
         $credentials = $this->parser->parse($header);

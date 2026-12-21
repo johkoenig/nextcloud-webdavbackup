@@ -30,15 +30,12 @@ if (!file_exists($serverBootstrap)) {
     exit(1);
 }
 
-if (!defined('PHPUNIT_RUN')) {
-    define('PHPUNIT_RUN', 1);
-}
-
 /*
  * Load the app's autoloader first, then the server's bootstrap. Composer
  * registers autoloaders with prepend=true, so the server's autoloader
  * (registered last) is asked first and its OCP classes take precedence
- * over the app's vendored nextcloud/ocp copy.
+ * over the app's vendored nextcloud/ocp copy. The server's bootstrap
+ * defines PHPUNIT_RUN itself.
  */
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 require_once $serverBootstrap;
