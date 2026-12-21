@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 
 final class HomeFileNodeTest extends TestCase {
-    private function makeNode(bool $encrypted = false, bool $encryptionEnabled = false, bool $masterKeyEnabled = false): HomeFileNode {
+    private function makeNode(bool $encrypted = false, bool $encryptionEnabled = false, ?bool $masterKeyEnabled = null): HomeFileNode {
         $file = $this->createStub(File::class);
         $file->method('getName')->willReturn('notes.txt');
         $file->method('getSize')->willReturn(123);
@@ -33,7 +33,7 @@ final class HomeFileNodeTest extends TestCase {
         $config->method('getValueBool')->willReturnCallback(
             static fn (string $app, string $key, bool $default = false): bool => match (true) {
                 $app === 'core' && $key === 'encryption_enabled' => $encryptionEnabled,
-                $app === 'encryption' && $key === 'useMasterKey' => $masterKeyEnabled,
+                $app === 'encryption' && $key === 'useMasterKey' => $masterKeyEnabled ?? $default,
                 default => $default,
             },
         );
@@ -57,6 +57,11 @@ final class HomeFileNodeTest extends TestCase {
 
     public function testMasterKeyEncryptedContentRemainsReadable(): void {
         $body = $this->makeNode(true, true, true)->get();
+        self::assertIsResource($body);
+    }
+
+    public function testDefaultMasterKeyModeRemainsReadable(): void {
+        $body = $this->makeNode(true, true)->get();
         self::assertIsResource($body);
     }
 
