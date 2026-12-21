@@ -59,6 +59,15 @@ run_php() {
   docker exec -u www-data "$container" php -r "$1"
 }
 
+set_app_config() {
+  local key="$1" value="$2"
+  if ! run_occ config:app:set webdavbackup "$key" --value="$value" >/dev/null 2>&1; then
+    echo "Failed to set app config key $key" >&2
+    return 1
+  fi
+  echo "ok: app config key $key set"
+}
+
 record_measurement() {
   echo "$1"
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
@@ -84,6 +93,17 @@ assert_no_server_error() {
   if [[ "$actual" == 5* ]]; then
     fail "$description: got HTTP $actual (5xx must never happen)"
   fi
+}
+
+assert_byte_identity() {
+  local expected_file="$1" actual_file="$2" description="$3"
+  local expected_sha actual_sha
+  expected_sha=$(sha256sum "$expected_file" | cut -d' ' -f1)
+  actual_sha=$(sha256sum "$actual_file" | cut -d' ' -f1)
+  if [[ "$expected_sha" != "$actual_sha" ]]; then
+    fail "$description: expected sha256=$expected_sha, got sha256=$actual_sha"
+  fi
+  echo "ok: $description (sha256: $actual_sha)"
 }
 
 assert_home_set() {
@@ -116,6 +136,29 @@ restart_nextcloud() {
   container="$("${compose[@]}" ps -q nextcloud)"
   echo "ok: container restarted ($container)"
 }
+
+run_negative_controls() {
+  printf 'expected bytes\n' > /tmp/regression-negative-expected.bin
+  printf 'altered bytes\n' > /tmp/regression-negative-actual.bin
+  if (assert_byte_identity /tmp/regression-negative-expected.bin /tmp/regression-negative-actual.bin 'negative control') >/dev/null 2>&1; then
+    fail "negative control accepted altered bytes"
+  fi
+  if (assert_status 200 201 'negative control') >/dev/null 2>&1; then
+    fail "negative control accepted a wrong status"
+  fi
+  cat > /tmp/regression-negative-homes.xml <<'XML'
+<d:multistatus xmlns:d="DAV:">
+  <d:response><d:href>/remote.php/webdavbackup/testuser1/</d:href></d:response>
+  <d:response><d:href>/remote.php/webdavbackup/testuser2/</d:href></d:response>
+</d:multistatus>
+XML
+  if (assert_home_set 'testuser1' /tmp/regression-negative-homes.xml 'negative control') >/dev/null 2>&1; then
+    fail "negative control accepted an extra home"
+  fi
+  echo "ok: negative controls reject altered bytes, wrong statuses, and extra homes"
+}
+
+run_negative_controls
 
 echo "=== Resolving container ==="
 container="$("${compose[@]}" ps -q nextcloud)"
@@ -157,9 +200,9 @@ hash="$(run_php '
 if [[ -z "$hash" ]]; then
   fail "IHasher did not produce a hash"
 fi
-run_occ config:app:set webdavbackup basic_auth_handle --value="$handle"
-run_occ config:app:set webdavbackup basic_auth_password_hash --value="$hash"
-run_occ config:app:set webdavbackup exposed_home_users --value='["testuser1","testuser2","testuser3"]'
+set_app_config basic_auth_handle "$handle"
+set_app_config basic_auth_password_hash "$hash"
+set_app_config exposed_home_users '["testuser1","testuser2","testuser3"]'
 
 # Restart the container to clear the fast config cache populated during the
 # unconfigured test above. occ runs in a separate process and does not
@@ -199,12 +242,7 @@ code=$(curl -s --max-time 15 -u "$handle:$password" \
   -o /tmp/regression-get.bin -w '%{http_code}' "$base/testuser1/documents/readme.txt")
 assert_status 200 "$code" "nested GET status"
 printf 'synthetic document 1\n' > /tmp/regression-expected-get.bin
-expected_sha=$(sha256sum /tmp/regression-expected-get.bin | cut -d' ' -f1)
-actual_sha=$(sha256sum /tmp/regression-get.bin | cut -d' ' -f1)
-if [[ "$expected_sha" != "$actual_sha" ]]; then
-  fail "nested GET byte mismatch: source sha256=$expected_sha, http sha256=$actual_sha"
-fi
-echo "ok: nested GET is byte-identical (sha256: $actual_sha)"
+assert_byte_identity /tmp/regression-expected-get.bin /tmp/regression-get.bin "nested GET is byte-identical"
 
 for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
   headers=()

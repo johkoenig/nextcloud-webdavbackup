@@ -2,41 +2,36 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 name: Focused Regression Verification
 
-# Manually dispatchable real-HTTP verification for issue #23 (EG-TST-07).
-# Runs the focused regression test against the exact app revision on NC 34
-# first, then NC 35, using the pinned test harness owned by issue #15 (PR #18).
-# Records app and harness SHAs in the run summary.
-#
-# Triggered by applying the "run-verification" label to the PR (pre-merge,
-# from the PR branch) or via workflow_dispatch (post-merge, from main).
+# Real-HTTP verification for the phase 1 spike (EG-TST-07). Every pull request
+# and every push to main runs the exact app revision on NC 34 and NC 35 with
+# master and per-user keys. Manual dispatches can select explicit revisions.
 on:
   pull_request:
-    types: [labeled]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       app_sha:
-        description: 'App revision to verify (PR head SHA)'
+        description: 'App revision to verify'
         required: true
         type: string
       harness_sha:
-        description: 'Harness revision (PR #18 head SHA, owns NC 35 compose + parameterized setup)'
+        description: 'Pinned compose harness revision'
         required: true
         type: string
 
 concurrency:
-  group: focused-verification-${{ github.event.pull_request.head.sha || inputs.app_sha }}
+  group: focused-verification-${{ github.event.pull_request.head.sha || inputs.app_sha || github.sha }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
+env:
+  PINNED_HARNESS_SHA: b11c225e7cd43677726a74987412970a065bab5b0e10dac9c00e19ed6d69fffa
+
 jobs:
   verify:
-    # Only run when the "run-verification" label was applied (pull_request)
-    # or when manually dispatched (workflow_dispatch).
-    if: >
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && github.event.label.name == 'run-verification')
     name: verify NC ${{ matrix.nc }} ${{ matrix.mode }} keys
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -67,9 +62,12 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "app_sha=${{ inputs.app_sha }}" >> "$GITHUB_OUTPUT"
             echo "harness_sha=${{ inputs.harness_sha }}" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "app_sha=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
-            echo "harness_sha=b11c225e7cd43677726a74987412970a065bab5b0e10dac9c00e19ed6d69fffa" >> "$GITHUB_OUTPUT"
+            echo "harness_sha=${PINNED_HARNESS_SHA}" >> "$GITHUB_OUTPUT"
+          else
+            echo "app_sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+            echo "harness_sha=${PINNED_HARNESS_SHA}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Record revisions
@@ -96,15 +94,8 @@ jobs:
       - name: Assemble verification directory
         run: |
           set -eu
-          # Master-key runs keep the original pinned #23 harness. Per-user
-          # runs use the app-head setup that creates genuinely encrypted files.
-          if [ "${{ matrix.mode }}" = "master" ]; then
-            cp harness/build/test-instance/setup.sh app/build/test-instance/setup.sh
-          fi
-          if [ "${{ matrix.nc }}" = "35" ]; then
-            cp harness/build/test-instance/docker-compose.nc35.yml app/build/test-instance/
-          fi
-          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh
+          cp "harness/build/test-instance/${{ matrix.compose_file }}" "app/build/test-instance/${{ matrix.compose_file }}"
+          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh app/build/test-instance/print-sanitized-log.sh
 
       - name: Start Nextcloud ${{ matrix.nc }}
         working-directory: app/build/test-instance
@@ -112,11 +103,37 @@ jobs:
 
       - name: Wait for install and create synthetic data
         working-directory: app/build/test-instance
-        run: NC_ENCRYPTION_MODE="${{ matrix.mode }}" ./setup.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}"
+        run: |
+          set +e
+          NC_ENCRYPTION_MODE="${{ matrix.mode }}" ./setup.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}" > /tmp/webdavbackup-setup.log 2>&1
+          status=$?
+          set -e
+          ./print-sanitized-log.sh /tmp/webdavbackup-setup.log
+          exit "$status"
 
       - name: Run focused regression test
         working-directory: app/build/test-instance
-        run: ./regression-test.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}" "${{ matrix.mode }}"
+        run: |
+          set +e
+          ./regression-test.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}" "${{ matrix.mode }}" > /tmp/webdavbackup-regression.log 2>&1
+          status=$?
+          set -e
+          ./print-sanitized-log.sh /tmp/webdavbackup-regression.log
+          exit "$status"
+
+      - name: Print sanitized Nextcloud diagnostics
+        if: failure()
+        working-directory: app/build/test-instance
+        run: |
+          set +e
+          docker compose -p "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" -f "${{ matrix.compose_file }}" exec -T nextcloud tail -n 80 /var/www/html/data/nextcloud.log > /tmp/webdavbackup-nextcloud.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "No Nextcloud diagnostic log available."
+            exit 0
+          fi
+          ./print-sanitized-log.sh /tmp/webdavbackup-nextcloud.log || echo "Diagnostics suppressed because sensitive material was detected."
 
       - name: Tear down
         if: always()

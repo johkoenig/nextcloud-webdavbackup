@@ -19,7 +19,8 @@ docker compose up -d
 - Test users: `testuser1` .. `testuser3`, password `testuserN-pass`
 - Server-side encryption with a master key is enabled by default. For the per-user-key measurement, start a fresh instance and run
   `NC_ENCRYPTION_MODE=per-user ./setup.sh test-instance docker-compose.yml 8080` before `./regression-test.sh test-instance docker-compose.yml 8080 per-user`.
-- Per-user-key fixtures are written through each synthetic user's real WebDAV endpoint, so the backup GET measures decryption of genuinely encrypted content.
+- All fixtures are written through each synthetic user's real WebDAV endpoint, so the backup GET measures decryption of genuinely encrypted content in both key
+  modes.
 - The regression script checks every write method, exact home sets, byte identity, owner metadata, deleted homes, and trash/version exclusion. CI records the
   sanitized measurements in the job summary. DynDNS is not applicable to the phase 1 spike because IP pinning is not implemented.
 

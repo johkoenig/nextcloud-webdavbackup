@@ -104,41 +104,32 @@ for i in 1 2 3; do
   fi
 done
 
-if [[ "$encryption_mode" == "per-user" ]]; then
-  echo "Initializing per-user keys and creating encrypted synthetic files..."
-  for i in 1 2 3; do
-    user_base="http://localhost:${port}/remote.php/dav/files/testuser$i"
-    auth="testuser$i:testuser$i-pass"
-    code=$(curl -s --max-time 20 -u "$auth" -X PROPFIND -H 'Depth: 0' \
-      -H 'Content-Type: application/xml; charset=utf-8' \
-      --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
-      -o /dev/null -w '%{http_code}' "$user_base/")
-    if [[ "$code" != "207" ]]; then
-      fail "could not initialize the synthetic user key (HTTP $code)"
-    fi
+echo "Initializing user sessions and creating synthetic files through WebDAV..."
+for i in 1 2 3; do
+  user_base="http://localhost:${port}/remote.php/dav/files/testuser$i"
+  auth="testuser$i:testuser$i-pass"
+  code=$(curl -s --max-time 20 -u "$auth" -X PROPFIND -H 'Depth: 0' \
+    -H 'Content-Type: application/xml; charset=utf-8' \
+    --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>' \
+    -o /dev/null -w '%{http_code}' "$user_base/")
+  if [[ "$code" != "207" ]]; then
+    fail "could not initialize the synthetic user session (HTTP $code)"
+  fi
 
-    code=$(curl -s --max-time 20 -u "$auth" -X MKCOL \
-      -o /dev/null -w '%{http_code}' "$user_base/documents")
-    if [[ "$code" != "201" && "$code" != "405" ]]; then
-      fail "could not create the synthetic documents collection (HTTP $code)"
-    fi
+  code=$(curl -s --max-time 20 -u "$auth" -X MKCOL \
+    -o /dev/null -w '%{http_code}' "$user_base/documents")
+  if [[ "$code" != "201" && "$code" != "405" ]]; then
+    fail "could not create the synthetic documents collection (HTTP $code)"
+  fi
 
-    printf 'synthetic document %s\n' "$i" > "/tmp/webdavbackup-setup-$i.txt"
-    code=$(curl -s --max-time 20 -u "$auth" -X PUT \
-      --data-binary @"/tmp/webdavbackup-setup-$i.txt" \
-      -o /dev/null -w '%{http_code}' "$user_base/documents/readme.txt")
-    rm -f "/tmp/webdavbackup-setup-$i.txt"
-    if [[ "$code" != "201" && "$code" != "204" ]]; then
-      fail "could not create the encrypted synthetic document (HTTP $code)"
-    fi
-  done
-else
-  echo "Creating synthetic files..."
-  for i in 1 2 3; do
-    "${compose[@]}" exec -T -u www-data nextcloud bash -c \
-      "mkdir -p /var/www/html/data/testuser$i/files/documents && printf 'synthetic document $i\n' > /var/www/html/data/testuser$i/files/documents/readme.txt"
-  done
-  run_occ files:scan --all
-fi
+  printf 'synthetic document %s\n' "$i" > "/tmp/webdavbackup-setup-$i.txt"
+  code=$(curl -s --max-time 20 -u "$auth" -X PUT \
+    --data-binary @"/tmp/webdavbackup-setup-$i.txt" \
+    -o /dev/null -w '%{http_code}' "$user_base/documents/readme.txt")
+  rm -f "/tmp/webdavbackup-setup-$i.txt"
+  if [[ "$code" != "201" && "$code" != "204" ]]; then
+    fail "could not create the encrypted synthetic document (HTTP $code)"
+  fi
+done
 
 echo "Synthetic test instance is ready."
