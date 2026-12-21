@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Focused real-HTTP regression test for the DAV endpoint (issue #23).
+# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23).
 # Runs against a fresh local test instance with synthetic data only.
 #
 # Verifies:
@@ -14,28 +14,24 @@
 #   - unencrypted/master-key GET -> 200 with byte-identical content (SHA-256)
 #   - per-user encrypted GET -> 403 with unsupported-encryption header
 #   - PUT/DELETE/MKCOL/PROPPATCH/COPY/MOVE/LOCK/UNLOCK -> 403
+#   - RUN_RCLONE=1: complete full pull with source SHA-256 manifest and an
+#     unchanged second pull with zero transferred bytes and zero transfers
 #   - owner, SSE, deleted-home, and trash/version measurements
 #   - direct entry point call -> 401 with credentials (core intercepts) /
 #     404 without credentials (guard); fail closed, no 5xx
 #   - old app-route URL (both variants) -> 404 (no data access, no 5xx)
 #
-# Usage: ./regression-test.sh [compose-project] [compose-file] [port]
+# Usage: ./regression-test.sh [compose-project] [compose-file] [port] [mode]
 #   compose-project: compose project name (default: test-instance, matching
 #                    the directory name Compose uses when -p is omitted)
-#   compose-file:    compose file (default: docker-compose.yml)
+#   compose-file:    docker-compose.yml or docker-compose.nc35.yml
 #   port:            host port of the instance (default: 8080)
 #   encryption-mode: none, master (default), or per-user; recorded in results
 #
 # The container is resolved via 'docker compose ps -q nextcloud' so the
-# script does not depend on the derived container name.
-#
-# Harness states:
-#   NC 34: use the compose file from this repository (docker-compose.yml).
-#   NC 35: requires the NC 35 compose file and parameterized setup from PR #18
-#          (issue #15), which owns the test harness. Run NC 34 first, then
-#          NC 35, and record the non-sensitive results on issue #23.
-#
-# The repo root is two levels up from this script (build/test-instance/).
+# script does not depend on the derived container name. NC 34 and NC 35 use
+# their respective digest-pinned compose files from this repository or the
+# pinned CI harness. The repo root is two levels up from this script.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -105,6 +101,171 @@ assert_byte_identity() {
     fail "$description: expected sha256=$expected_sha, got sha256=$actual_sha"
   fi
   echo "ok: $description (sha256: $actual_sha)"
+}
+
+assert_transfer_stats() {
+  local log_file="$1" expected_bytes="$2" expected_transfers="$3" description="$4"
+  python3 - "$log_file" "$expected_bytes" "$expected_transfers" "$description" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+log_path, expected_bytes, expected_transfers, description = sys.argv[1:]
+records = []
+for line in Path(log_path).read_text(encoding="utf-8").splitlines():
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    if isinstance(record, dict) and isinstance(record.get("stats"), dict):
+        records.append(record["stats"])
+if not records:
+    raise SystemExit(f"FAIL: {description}: no rclone transfer statistics found")
+stats = records[-1]
+actual = (stats.get("errors"), stats.get("bytes"), stats.get("transfers"))
+expected = (0, int(expected_bytes), int(expected_transfers))
+if actual != expected:
+    raise SystemExit(f"FAIL: {description}: expected errors/bytes/transfers={expected}, got {actual}")
+print(f"ok: {description} (errors=0, bytes={actual[1]}, transfers={actual[2]})")
+PY
+}
+
+assert_rclone_manifest() {
+  local expected_file="$1" destination="$2" description="$3"
+  python3 - "$expected_file" "$destination" "$description" <<'PY'
+import difflib
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+expected_path, destination, description = sys.argv[1:]
+expected = [json.loads(line) for line in Path(expected_path).read_text(encoding="utf-8").splitlines() if line]
+root = Path(destination)
+paths = sorted((path for path in root.rglob("*") if path.is_file()), key=lambda path: path.relative_to(root).as_posix())
+actual = []
+for path in paths:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    actual.append({
+        "path": path.relative_to(root).as_posix(),
+        "size": path.stat().st_size,
+        "sha256": digest.hexdigest(),
+    })
+if actual != expected:
+    expected_lines = [json.dumps(row, sort_keys=True, ensure_ascii=False) for row in expected]
+    actual_lines = [json.dumps(row, sort_keys=True, ensure_ascii=False) for row in actual]
+    difference = "\n".join(difflib.unified_diff(expected_lines, actual_lines, fromfile="source", tofile="rclone", lineterm=""))
+    raise SystemExit(f"FAIL: {description}:\n{difference}")
+print(f"ok: {description} ({len(expected)} files match path, size, and SHA-256)")
+PY
+}
+
+run_rclone_full_cycle() {
+  local config=/tmp/regression-rclone.conf
+  local destination=/tmp/regression-rclone-destination
+  local negative_dest=/tmp/regression-rclone-negative
+  local first_log=/tmp/regression-rclone-first.jsonl
+  local second_log=/tmp/regression-rclone-second.jsonl
+  local source_manifest=/tmp/regression-rclone-source.jsonl
+  local manifest_stats expected_bytes expected_transfers
+
+  if [[ "$encryption_mode" == "per-user" ]]; then
+    fail "rclone full cycle requires readable unencrypted or master-key content"
+  fi
+  if ! command -v rclone >/dev/null 2>&1; then
+    fail "rclone is required when RUN_RCLONE=1"
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    fail "python3 is required for rclone manifest and stats assertions"
+  fi
+
+  rm -rf "$destination" "$negative_dest"
+  rm -f "$config" "$first_log" "$second_log" "$source_manifest"
+  install -m 600 /dev/null "$config"
+  mkdir -p "$destination"
+  trap 'rm -f /tmp/regression-rclone.conf; rm -rf /tmp/regression-rclone-destination /tmp/regression-rclone-negative' EXIT
+
+  rclone --config "$config" config create backup webdav \
+    url "$base/" vendor owncloud user "$handle" pass "$password" \
+    --obscure --no-output
+  echo "ok: synthetic rclone remote configured without credential output"
+
+  run_php '
+    require "/var/www/html/lib/base.php";
+    $root = \OCP\Server::get(\OCP\Files\IRootFolder::class);
+    $entries = [];
+    $walk = function ($folder, $prefix) use (&$walk, &$entries) {
+      foreach ($folder->getDirectoryListing() as $node) {
+        $path = $prefix . "/" . $node->getName();
+        if ($node instanceof \OCP\Files\Folder) {
+          $walk($node, $path);
+          continue;
+        }
+        if (!($node instanceof \OCP\Files\File)) {
+          continue;
+        }
+        $stream = $node->fopen("r");
+        if (!is_resource($stream)) {
+          throw new \RuntimeException("Could not read source file");
+        }
+        $context = hash_init("sha256");
+        $size = hash_update_stream($context, $stream);
+        fclose($stream);
+        $entries[] = ["path" => $path, "size" => $size, "sha256" => hash_final($context)];
+      }
+    };
+    foreach (["testuser1", "testuser2", "testuser3"] as $uid) {
+      $walk($root->getUserFolder($uid), $uid);
+    }
+    usort($entries, static fn (array $a, array $b): int => strcmp($a["path"], $b["path"]));
+    foreach ($entries as $entry) {
+      echo json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), "\n";
+    }
+  ' > "$source_manifest"
+
+  manifest_stats=$(python3 - "$source_manifest" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+rows = [json.loads(line) for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines() if line]
+if not rows:
+    raise SystemExit("FAIL: source manifest is empty")
+print(sum(int(row["size"]) for row in rows), len(rows))
+PY
+)
+  read -r expected_bytes expected_transfers <<< "$manifest_stats"
+
+  rclone --config "$config" copy backup: "$destination" \
+    --use-json-log -v --stats=1s --stats-one-line \
+    --retries 1 --low-level-retries 1 --contimeout 15s --timeout 60s \
+    2>&1 | tee "$first_log"
+  assert_transfer_stats "$first_log" "$expected_bytes" "$expected_transfers" "initial rclone full pull"
+  assert_rclone_manifest "$source_manifest" "$destination" "rclone full pull matches the source manifest"
+
+  cp -a "$destination" "$negative_dest"
+  printf 'negative control\n' > "$negative_dest/negative-control.txt"
+  if (assert_rclone_manifest "$source_manifest" "$negative_dest" "negative control") >/dev/null 2>&1; then
+    fail "rclone manifest negative control accepted an extra file"
+  fi
+  if (assert_transfer_stats "$first_log" 0 0 "negative control") >/dev/null 2>&1; then
+    fail "rclone stats negative control accepted nonzero transfers"
+  fi
+  echo "ok: rclone negative controls reject extra files and nonzero transfer stats"
+  rm -rf "$negative_dest"
+
+  rclone --config "$config" copy backup: "$destination" \
+    --use-json-log -v --stats=1s --stats-one-line \
+    --retries 1 --low-level-retries 1 --contimeout 15s --timeout 60s \
+    2>&1 | tee "$second_log"
+  assert_transfer_stats "$second_log" 0 0 "unchanged second rclone pull"
+  record_measurement "rclone: full pull matched $expected_transfers files ($expected_bytes bytes) by SHA-256; unchanged second pull transferred 0 bytes"
+
+  rm -f "$config" "$source_manifest"
+  rm -rf "$destination" "$negative_dest"
 }
 
 assert_home_set() {
@@ -285,6 +446,11 @@ for method in PUT DELETE MKCOL PROPPATCH COPY MOVE LOCK UNLOCK; do
   assert_no_server_error "$code" "$method read-only refusal"
   assert_status 403 "$code" "$method is read-only refused"
 done
+
+if [[ "${RUN_RCLONE:-0}" == "1" ]]; then
+  echo "=== rclone full cycle ==="
+  run_rclone_full_cycle
+fi
 
 echo "=== Edge cases ==="
 

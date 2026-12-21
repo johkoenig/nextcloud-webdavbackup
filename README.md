@@ -44,6 +44,9 @@ cd build/test-instance
 ./regression-test.sh
 ```
 
+The optional `RUN_RCLONE=1` mode also verifies a complete rclone pull against source SHA-256 manifests and an unchanged second pull. The blocking Full Cycle
+workflow runs this mode on NC 34 and NC 35; see [the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
+
 ### Spike endpoint (phase 1)
 
 The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)).
