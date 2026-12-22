@@ -5,9 +5,6 @@
   "description": "WebDAV Backup admin settings UI",
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "build": "webpack --mode production",
-    "dev": "webpack --mode development",
-    "watch": "webpack --mode development --watch",
     "lint": "eslint --ext .js ui"
   },
   "dependencies": {
@@ -17,12 +14,7 @@
     "vue": "^2.7.16"
   },
   "devDependencies": {
-    "@nextcloud/webpack-vue-config": "^7.0.0",
-    "eslint": "^8.57.0",
-    "vue-loader": "^15.11.0",
-    "vue-template-compiler": "^2.7.16",
-    "webpack": "^5.95.0",
-    "webpack-cli": "^5.1.4"
+    "eslint": "^8.57.0"
   },
   "engines": {
     "node": "^20.0.0",

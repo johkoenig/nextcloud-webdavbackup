@@ -24,7 +24,6 @@ final class AdminSettings implements ISettings {
 	#[\Override]
 	public function getForm(): TemplateResponse {
 		Util::addScript(Application::APP_ID, 'webdavbackup-settings');
-		Util::addStyle(Application::APP_ID, 'webdavbackup-settings');
 		return new TemplateResponse(Application::APP_ID, 'settings/admin');
 	}
 
