@@ -5,7 +5,7 @@
 # Contributing
 
 See [AGENTS.md](AGENTS.md) for the working rules of this repository. Shared conventions are collected in
-[johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines), pinned at v1.0.0 (see `.guidelines-version`).
+[johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines), pinned via `.guidelines-version`.
 
 - Issues and pull requests in English, synthetic data only.
 - Conventional Commits with a mandatory scope for every commit message; CI lints them.

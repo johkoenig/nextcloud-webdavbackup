@@ -210,5 +210,7 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python3 tools/check_pr_reference.py
+      - name: Guidelines pin consistency
+        run: python3 tools/check_guidelines_pin.py
       - name: Guideline check tool tests
         run: python3 -m unittest discover -s tools -p 'test_*.py'

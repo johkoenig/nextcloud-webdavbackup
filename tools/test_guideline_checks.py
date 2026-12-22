@@ -6,11 +6,14 @@ Run from the repository root: python3 -m unittest discover -s tools -p 'test_*.p
 """
 
 import unittest
+from unittest import mock
 
 import check_ai_attribution
 import check_branch_name
+import check_guidelines_pin
 import check_issue_metadata
 import check_pr_reference
+import guidelines_watch
 
 
 class BranchNameTests(unittest.TestCase):
@@ -125,6 +128,142 @@ class IssueMetadataTests(unittest.TestCase):
         """Pull requests are validated against type labels only."""
         self.assertEqual(check_issue_metadata.validate_labels({"labels": [{"name": "enhancement"}]}), [])
         self.assertEqual(len(check_issue_metadata.validate_labels({"labels": []})), 1)
+
+
+class GuidelinesPinTests(unittest.TestCase):
+    """Cover the single-source invariant of the guidelines pin."""
+
+    pin = "v1.3.0"
+
+    def texts(self, **overrides: str) -> dict[str, str]:
+        """Return invariant-compliant reference texts, with optional overrides."""
+        texts = {
+            "AGENTS.md": "The pinned guidelines version is recorded in `.guidelines-version`.",
+            "CONTRIBUTING.md": "pinned via `.guidelines-version`.",
+            ".github/PULL_REQUEST_TEMPLATE.md": (
+                "version pinned in `.guidelines-version`; see "
+                "[conventions](https://github.com/johkoenig/engineering-guidelines/blob/main/code-review.md)"
+            ),
+        }
+        texts.update(overrides)
+        return texts
+
+    def test_compliant_references_pass(self) -> None:
+        """References to the pin file without a hardcoded version produce no errors."""
+        self.assertEqual(check_guidelines_pin.evaluate_pin(self.pin, self.texts()), [])
+
+    def test_missing_pin_reference_fails(self) -> None:
+        """A reference file without a pin file reference fails."""
+        errors = check_guidelines_pin.evaluate_pin(self.pin, self.texts(**{"AGENTS.md": "no reference here"}))
+        self.assertEqual(len(errors), 1)
+
+    def test_hardcoded_version_in_agents_fails(self) -> None:
+        """Restating the version in AGENTS.md duplicates the pin file and fails."""
+        errors = check_guidelines_pin.evaluate_pin(
+            self.pin, self.texts(**{"AGENTS.md": "Pinned guidelines version: v1.0.0 (see `.guidelines-version`)."})
+        )
+        self.assertEqual(len(errors), 1)
+
+    def test_hardcoded_version_in_contributing_fails(self) -> None:
+        """Restating the version in CONTRIBUTING.md duplicates the pin file and fails."""
+        errors = check_guidelines_pin.evaluate_pin(
+            self.pin, self.texts(**{"CONTRIBUTING.md": "pinned at v1.0.0 via `.guidelines-version`."})
+        )
+        self.assertEqual(len(errors), 1)
+
+    def test_versioned_template_link_fails(self) -> None:
+        """A versioned guidelines link in the template duplicates the pin and fails."""
+        errors = check_guidelines_pin.evaluate_pin(
+            self.pin,
+            self.texts(
+                **{
+                    ".github/PULL_REQUEST_TEMPLATE.md": (
+                        "see `.guidelines-version` and "
+                        "https://github.com/johkoenig/engineering-guidelines/blob/v1.3.0/code-review.md"
+                    )
+                }
+            ),
+        )
+        self.assertEqual(len(errors), 1)
+
+    def test_invalid_pin_format_fails(self) -> None:
+        """A pin without the v-prefixed SemVer format fails."""
+        self.assertEqual(len(check_guidelines_pin.evaluate_pin("1.3.0", self.texts())), 1)
+
+
+class GuidelinesWatchTests(unittest.TestCase):
+    """Cover the upstream version comparison and issue flow of the watch."""
+
+    def test_parse_version(self) -> None:
+        """Only plain vX.Y.Z tags parse; anything else is rejected."""
+        self.assertEqual(guidelines_watch.parse_version("v1.3.0"), (1, 3, 0))
+        self.assertIsNone(guidelines_watch.parse_version("1.3.0"))
+        self.assertIsNone(guidelines_watch.parse_version("v1.3.0-rc1"))
+        self.assertIsNone(guidelines_watch.parse_version("main"))
+
+    def test_is_newer(self) -> None:
+        """Strictly newer stable versions compare greater, everything else not."""
+        self.assertTrue(guidelines_watch.is_newer("v1.3.0", "v1.0.0"))
+        self.assertTrue(guidelines_watch.is_newer("v2.0.0", "v1.9.9"))
+        self.assertFalse(guidelines_watch.is_newer("v1.3.0", "v1.3.0"))
+        self.assertFalse(guidelines_watch.is_newer("v1.0.0", "v1.3.0"))
+        self.assertFalse(guidelines_watch.is_newer("not-a-version", "v1.3.0"))
+
+    def test_main_current_pin_needs_no_issue(self) -> None:
+        """A current pin produces no issue and exits successfully."""
+        with mock.patch.object(guidelines_watch, "read_pin", return_value="v1.3.0"), mock.patch.object(
+            guidelines_watch, "run_gh", return_value="v1.3.0"
+        ) as gh:
+            self.assertEqual(guidelines_watch.main(), 0)
+            self.assertEqual(gh.call_count, 1)
+
+    def test_main_opens_issue_when_behind(self) -> None:
+        """A newer upstream release opens exactly one typed issue."""
+        calls = []
+
+        def fake_gh(args: list[str]) -> str:
+            calls.append(args)
+            if args[0] == "api":
+                return "v9.9.9"
+            if args[1] == "list":
+                return ""
+            if args[1] == "create":
+                return "https://github.com/johkoenig/nextcloud-webdavbackup/issues/999"
+            raise AssertionError(args)
+
+        with mock.patch.object(guidelines_watch, "read_pin", return_value="v1.0.0"), mock.patch.object(
+            guidelines_watch, "run_gh", side_effect=fake_gh
+        ):
+            self.assertEqual(guidelines_watch.main(), 0)
+        create_calls = [c for c in calls if c[1] == "create"]
+        self.assertEqual(len(create_calls), 1)
+        self.assertIn("--type", create_calls[0])
+        self.assertIn("Task", create_calls[0])
+
+    def test_main_skips_duplicate_issue(self) -> None:
+        """An existing open issue for the version prevents a duplicate."""
+        calls = []
+
+        def fake_gh(args: list[str]) -> str:
+            calls.append(args)
+            if args[0] == "api":
+                return "v9.9.9"
+            if args[1] == "list":
+                return "42"
+            raise AssertionError(args)
+
+        with mock.patch.object(guidelines_watch, "read_pin", return_value="v1.0.0"), mock.patch.object(
+            guidelines_watch, "run_gh", side_effect=fake_gh
+        ):
+            self.assertEqual(guidelines_watch.main(), 0)
+        self.assertFalse(any(c[1] == "create" for c in calls))
+
+    def test_main_reports_api_failure(self) -> None:
+        """An upstream API failure exits with the error code 2."""
+        with mock.patch.object(guidelines_watch, "read_pin", return_value="v1.0.0"), mock.patch.object(
+            guidelines_watch, "run_gh", side_effect=RuntimeError("boom")
+        ):
+            self.assertEqual(guidelines_watch.main(), 2)
 
 
 if __name__ == "__main__":

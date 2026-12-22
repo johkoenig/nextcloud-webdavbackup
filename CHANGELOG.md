@@ -42,6 +42,9 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
   classification and not-run evidence (EG-TST-09/EG-TST-10), review preventive artifacts and final-diff review (EG-REV-13/EG-REV-14), the single-maintainer
   acceptance path (EG-REV-01/EG-GIT-19), privacy-safe diagnostics (EG-COD-08/EG-PRV-10), and issue metadata conventions (EG-GIT-17)
   ([#43](https://github.com/johkoenig/nextcloud-webdavbackup/issues/43))
+- Engineering Guidelines pin bumped from v1.0.0 to v1.3.0 in `.guidelines-version`; AGENTS.md, CONTRIBUTING.md, and the pull request template now reference the
+  pin file instead of restating the version, `tools/check_guidelines_pin.py` enforces that single-source invariant in CI, and a weekly guidelines-watch workflow
+  opens an issue when a newer stable release exists upstream ([#43](https://github.com/johkoenig/nextcloud-webdavbackup/issues/43))
 
 ### Fixed
 
