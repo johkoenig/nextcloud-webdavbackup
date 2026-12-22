@@ -79,8 +79,7 @@ Both variants run one `nextcloud` container with a SQLite database and one volum
 revision from the selected branch. Every container start resets the instance completely: configuration, data including the SQLite file, apps, certificate,
 users, and dummy files are recreated. Set `WDB_NO_RESET=1` only for troubleshooting without a reset.
 
-While the repository is private, set `GITHUB_TOKEN` to a fine-grained personal access token with Contents: Read permission. Once the repository is public, leave
-`GITHUB_TOKEN` empty; the deployment then clones the selected branch without authentication. Never commit a real token.
+The repository is public; the deployment clones the selected branch without authentication.
 
 Deploy NC 34 from the directory containing the downloaded file:
 

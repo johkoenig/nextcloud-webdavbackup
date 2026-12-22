@@ -101,9 +101,9 @@
 - Do not expand transitional mechanisms when their replacement is already planned; implement the target architecture instead.
 - Architecture changes require an issue and an ADR. Private storage APIs or direct filesystem access require explicit architecture review.
 
-## Project-specific branching rule
+## Branch protection
 
-While this repository is private and the app is on a 0.x version, direct pushes to `main` are allowed. After the first stable release (or when the repo goes
-public), every change goes through a pull request with passing CI and human review. This matches the private 0.x playground exception whose authoritative
-definition lives in the Engineering Guidelines README ("Repository status"); the exception ends automatically at the first stable release or when the repository
-becomes public, whichever happens first (EG-GIT-15).
+`main` is protected by the repository ruleset: no direct pushes, no force pushes, and every change goes through a pull request with green required checks and an
+approving review (EG-GIT-09, EG-GIT-15). The private 0.x playground exception of the Engineering Guidelines expired when the repository went public; the
+authoritative status policy lives in the Engineering Guidelines README ("Repository status"). Work branch names are enforced by `tools/check_branch_name.py` in
+CI (EG-GIT-12, EG-GIT-13).

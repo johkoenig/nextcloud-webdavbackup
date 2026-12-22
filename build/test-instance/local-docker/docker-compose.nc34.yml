@@ -22,10 +22,8 @@
 # Ports: NC 34 uses the 34xxx range, NC 35 the 35xxx range, so both
 # variants can run side by side. 34080 = HTTP, 34443 = HTTPS.
 #
-# Adjust before use (lines marked <==):
-#   1) GITHUB_TOKEN : only while the repository is private: a fine-grained
-#                     PAT with Contents: Read. Leave empty once it is public.
-#   2) optional     : BACKUP_PASSWORD, APP_BRANCH, NC_ENCRYPTION_MODE
+# Adjust before use (lines marked <==); details in ../README.md:
+#   1) optional     : BACKUP_PASSWORD, APP_BRANCH, NC_ENCRYPTION_MODE
 #
 # The self-signed certificate uses the fixed test name example.com on
 # purpose: no personal infrastructure data (hostname, domain, IP) in this
@@ -48,7 +46,6 @@ services:
       - "NEXTCLOUD_ADMIN_PASSWORD=admin" # synthetic test credentials
       # --- main adjustments: ---
       - "NC_PORT=34443" # info display only, must match the HTTPS host port above
-      - "GITHUB_TOKEN=" # <== only required while the repository is private (Contents: Read)
       - "APP_BRANCH=main" # <== optional: other branch or tag to test
       # --- fine tuning (defaults fit the test): ---
       - "WDB_NO_RESET=0" # 1 = keep state instead of reset (troubleshooting)
@@ -153,18 +150,12 @@ services:
           else
             log "cloning app repo, branch $$APP_BRANCH ..."
             rm -rf /tmp/wdb-src
-            if [ -n "$${GITHUB_TOKEN:-}" ]; then
-              auth=$$(printf 'x-access-token:%s' "$$GITHUB_TOKEN" | base64 -w0)
-              git -c http.extraHeader="Authorization: Basic $$auth" clone --depth 1 --branch "$$APP_BRANCH" \
-                https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src
-            else
-              git clone --depth 1 --branch "$$APP_BRANCH" \
-                https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src
-            fi
+            git clone --depth 1 --branch "$$APP_BRANCH" \
+              https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src
             if [ -f /tmp/wdb-src/appinfo/info.xml ]; then
               src=/tmp/wdb-src
             else
-              err "clone failed - check APP_BRANCH, repository visibility, and GITHUB_TOKEN if private"
+              err "clone failed - check APP_BRANCH and repository visibility"
             fi
           fi
           if [ -n "$$src" ]; then
