@@ -39,11 +39,18 @@ The spike is implemented and verified on Nextcloud 34 and 35.
 
 All items in this section are planned and not yet implemented.
 
-- **Backup accounts and authorization profiles** ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)): multiple token-like handles with
-  password hashes in the app config, no Nextcloud user-backend entries, full-access default profiles plus allow/deny scopes. See
+- **Admin UI v1 — backup account password** ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91)): Vue settings page introducing the account
+  list model in the app config with the single M1 account `backup` (lowercase); password set/rotate with a 16-character minimum, the instance password-policy
+  event as an additional check, and a 32-character generate button; secrets are shown once and never logged. See
   [ADR-0003](adr/0003-token-like-account-handles.md).
-- **Team folders, IP pinning, and admin UI** ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)): team folder mounts through the public API,
-  IP/CIDR/DynDNS pinning with fail-closed behavior, storage-level read-only masks, and a Vue admin UI.
+- **Authorization model** ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)): default full read access to all supported apps (`files`,
+  `groupfolders`) and all users, plus deny-list scopes for users, groups, and team folders stored in the app config. See
+  [ADR-0003](adr/0003-token-like-account-handles.md).
+- **Team folders** ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)): team folder mounts through the Groupfolders app API (cross-app API
+  with a documented reason), storage-level read-only masks, and the manifest extension for groupfolders nodes.
+- **IP pinning** ([#90](https://github.com/johkoenig/nextcloud-webdavbackup/issues/90)): IP/CIDR/DynDNS pinning with fail-closed behavior.
+- **Admin UI v2 — exclusion lists** ([#92](https://github.com/johkoenig/nextcloud-webdavbackup/issues/92)): multiselect pickers for users, groups, and team
+  folders writing the deny-list configuration.
 - **M1 security tests and private acceptance** ([#35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35)): adversarial security tests and private
   acceptance with standard backup clients on the private test infrastructure.
 

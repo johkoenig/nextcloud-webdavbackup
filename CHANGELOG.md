@@ -26,6 +26,12 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
   plain display labels per owner decision); each workflow is gated by one stable aggregate job (EG-CI-01, distinct names per workflow because required check
   contexts are job names without workflow prefix), Semgrep remains the blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks
   pinned separately in the ruleset ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+- The M1 roadmap is resliced for a faster MVP ([#22](https://github.com/johkoenig/nextcloud-webdavbackup/issues/22)): admin UI v1
+  ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91)) introduces the account list model with the single `backup` account (lowercase) and the
+  password workflow; [#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33) carries the authorization model with default full access and deny-list
+  scopes for users, groups, and team folders; [#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34) is narrowed to team folders; IP pinning moves
+  to [#90](https://github.com/johkoenig/nextcloud-webdavbackup/issues/90) and the exclusion-list UI to
+  [#92](https://github.com/johkoenig/nextcloud-webdavbackup/issues/92); ADR-0003 is amended accordingly
 
 ### Added
 
