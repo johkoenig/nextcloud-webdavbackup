@@ -847,8 +847,7 @@ hash="$(run_php '
 if [[ -z "$hash" ]]; then
   fail "IHasher did not produce a hash"
 fi
-set_app_config basic_auth_handle "$handle"
-set_app_config basic_auth_password_hash "$hash"
+set_app_config accounts "[{\"handle\":\"$handle\",\"passwordHash\":\"$hash\"}]"
 set_app_config exposed_home_users '["testuser1","testuser2","testuser3"]'
 
 # Restart the container to clear the fast config cache populated during the

@@ -25,7 +25,7 @@ final class PasswordGenerator {
 	public const LENGTH = 32;
 
 	/** Upper/lowercase letters and digits; no `:` (Basic Auth separator). */
-	private const ALPHABET = ISecureRandom::CHAR_ALPHANUMERIC;
+	private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 	public function __construct(
 		private readonly ISecureRandom $random,

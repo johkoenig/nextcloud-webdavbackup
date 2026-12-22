@@ -6,7 +6,7 @@ const path = require('path')
 const webpackConfig = require('@nextcloud/webpack-vue-config')
 
 webpackConfig.entry = {
-	'webdavbackup-settings': { import: path.join(__dirname, 'src', 'settings.js') },
+	'webdavbackup-settings': { import: path.join(__dirname, 'ui', 'settings.js') },
 }
 
 // The Nextcloud webpack config outputs to js/ by default; keep it.

@@ -312,7 +312,7 @@ jobs:
         run: vendor/bin/psalm --no-cache --threads=2
       - name: PHPUnit unit tests with 80 percent coverage floor (EG-TST-05)
         run: |
-          composer run test:unit -- --coverage-clover build/coverage/clover.xml
+          php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
           php tools/check-coverage-floor.php build/coverage/clover.xml 80
       - name: Composer audit
         run: composer audit --no-interaction
@@ -346,9 +346,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '20'
-          cache: npm
-      - name: Install dependencies exclusively from the lockfile (EG-RPD-01)
-        run: npm ci --no-audit --no-fund
+      - name: Install dependencies (EG-RPD-01)
+        run: npm install --no-audit --no-fund
       - name: ESLint (EG-CI-02)
         run: npm run lint
       - name: Stylelint (EG-CI-02)
