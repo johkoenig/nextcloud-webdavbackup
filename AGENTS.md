@@ -6,7 +6,7 @@
 
 > Language: English. Code, commits, issues, pull requests, and these rules are English-only. Shared conventions live in
 > [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines): follow the documents; rule IDs are stable since v1.0.0 and are
-> referenced where they add precision. Pinned guidelines version: v1.0.0 (see `.guidelines-version`).
+> referenced where they add precision. The pinned guidelines version is recorded in `.guidelines-version`.
 
 ## Non-negotiables
 

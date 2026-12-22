@@ -24,6 +24,5 @@ Closes #<issue-number> (replace with the issue this pull request resolves, EG-GI
 - [ ] No secrets, tokens, or personal data included
 - [ ] Diagnostics use structured field selection and synthetic data; no raw logs, request data, cookies, or unredacted stack traces (EG-COD-08, EG-PRV-10)
 - [ ] Commit messages follow Conventional Commits with mandatory scope and EG-GIT-21 AI attribution
-- [ ] All review gates listed in the applicable version of the Engineering Guidelines’
-  [Code review conventions](https://github.com/johkoenig/engineering-guidelines/blob/v1.0.0/code-review.md) (`EG-REV-*`) have been checked and are resolved or
-  explicitly justified as not applicable.
+- [ ] All review gates listed in the [Code review conventions](https://github.com/johkoenig/engineering-guidelines/blob/main/code-review.md) of the Engineering
+  Guidelines version pinned in `.guidelines-version` (`EG-REV-*`) have been checked and are resolved or explicitly justified as not applicable.
