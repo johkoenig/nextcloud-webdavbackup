@@ -21,6 +21,13 @@
 - SemVer versions; release tags `vX.Y.Z` on `main`; snapshots and pre-releases (`-dev`, `-alpha`, `-rc`) are marked as pre-releases on GitHub and never
   published to the App Store.
 
+## Nextcloud AI Contribution Policy
+
+This repository interacts with Nextcloud community repositories (for example `nextcloud/app-certificate-requests`), which require AI-assisted contributions to
+follow the [Nextcloud AI Contribution Policy](https://github.com/nextcloud/.github/blob/master/AI_POLICY.md). The obligations relevant here: AI-generated content
+must be declared, DCO sign-offs (`Signed-off-by`) must come from a human, and coding assistants must follow this repository's own rules. The policy text stays in
+its authoritative Nextcloud location; this document only references it.
+
 ## Single source of truth
 
 - Keep each fact in one authoritative location and reference it from other documents instead of maintaining independent copies.
