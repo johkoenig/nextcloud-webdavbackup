@@ -4,7 +4,8 @@
 
 # Changelog
 
-All notable changes to this project are documented in this file. Versions follow SemVer; release tags are `vX.Y.Z` on `main`.
+All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions
+follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ## [Unreleased]
 
@@ -37,6 +38,10 @@ All notable changes to this project are documented in this file. Versions follow
   ([#26](https://github.com/johkoenig/nextcloud-webdavbackup/issues/26))
 - Real-HTTP transfer identity is verified by byte-level comparison (`cmp`) instead of shell command substitution, and the testing strategy documents EG-TST-07
   to EG-TST-10 conformance ([#43](https://github.com/johkoenig/nextcloud-webdavbackup/issues/43))
+- Process documentation and the pull request template are aligned with Engineering Guidelines v1.3.0: exact-revision CI evidence (EG-CI-07/EG-CI-08), failure
+  classification and not-run evidence (EG-TST-09/EG-TST-10), review preventive artifacts and final-diff review (EG-REV-13/EG-REV-14), the single-maintainer
+  acceptance path (EG-REV-01/EG-GIT-19), privacy-safe diagnostics (EG-COD-08/EG-PRV-10), and issue metadata conventions (EG-GIT-17)
+  ([#43](https://github.com/johkoenig/nextcloud-webdavbackup/issues/43))
 
 ### Fixed
 
