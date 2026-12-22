@@ -3,11 +3,18 @@
 """Check AI attribution consistency in commits (EG-GIT-21).
 
 Rules checked for every commit in the range:
-1. A known AI tool credited as Co-Author (Co-Authored-By trailer) requires an
-   "AI: <model>" line in the commit message.
-2. A known AI tool as commit Author (git metadata) requires an "AI: <model>"
-   line and a Co-Authored-By trailer naming the human operator.
-3. An "AI: <model>" line requires a known AI tool as Author or Co-Author.
+
+Variant A — human developer is the Author (git metadata):
+  - An "Assisted-by: <model>" line names the specific model (Nextcloud-compatible).
+  - An AI tool must NOT be credited as Co-Author (deprecated format).
+  - An "AI: <model>" line must NOT be present (that format is for Variant B).
+
+Variant B — AI tool is the Author (git metadata):
+  - A Co-Authored-By trailer must name the human operator.
+  - An "AI: <model>" line must name the specific model.
+  - An "Assisted-by:" line must NOT be present (that format is for Variant A).
+
+Without AI assistance no authorship trailers are added.
 
 Usage: python3 tools/check_ai_attribution.py <base-sha> <head-sha>
 """
@@ -83,20 +90,38 @@ def has_ai_model_line(message: str) -> bool:
     return bool(re.search(r"^AI:\s*\S+", message, re.MULTILINE | re.IGNORECASE))
 
 
+def has_assisted_by_line(message: str) -> bool:
+    """Return whether the message has an 'Assisted-by: <model>' line."""
+    return bool(re.search(r"^Assisted-by:\s*\S+", message, re.MULTILINE | re.IGNORECASE))
+
+
 def evaluate_commit(author_name: str, author_email: str, message: str) -> list[str]:
     """Return the EG-GIT-21 errors for a single commit."""
     errors = []
     author_is_ai = matches_ai_tool(author_name, author_email)
     ai_coauthor = has_ai_coauthor(message)
-    model_line = has_ai_model_line(message)
-    if ai_coauthor and not model_line:
-        errors.append("AI tool credited as Co-Author but no 'AI: <model>' line")
-    elif author_is_ai and not model_line:
-        errors.append("AI tool is the Author but no 'AI: <model>' line")
-    elif author_is_ai and not has_any_coauthor(message):
-        errors.append("AI tool is the Author but no Co-Authored-By trailer names the human operator")
-    elif model_line and not ai_coauthor and not author_is_ai:
-        errors.append("'AI: <model>' line present but no AI tool is Author or Co-Author")
+    any_coauthor = has_any_coauthor(message)
+    ai_line = has_ai_model_line(message)
+    assisted_by = has_assisted_by_line(message)
+
+    if author_is_ai:
+        # Variant B: AI tool is the Author.
+        # Requires: Co-Authored-By (human) + AI: <model> line.
+        if not any_coauthor:
+            errors.append("AI tool is the Author but no Co-Authored-By trailer names the human operator")
+        if not ai_line:
+            errors.append("AI tool is the Author but no 'AI: <model>' line")
+        if assisted_by:
+            errors.append("AI tool is the Author but 'Assisted-by:' found; use 'AI: <model>' for Variant B")
+    else:
+        # Variant A: human developer is the Author.
+        # AI-assisted commits use 'Assisted-by: <model>' (Nextcloud-compatible).
+        # The old format (AI tool as Co-Author + 'AI:' line) is deprecated.
+        if ai_coauthor:
+            errors.append("AI tool credited as Co-Author; use 'Assisted-by: <model>' for Variant A")
+        if ai_line:
+            errors.append("'AI: <model>' line found but human is Author; use 'Assisted-by: <model>' for Variant A")
+
     return errors
 
 

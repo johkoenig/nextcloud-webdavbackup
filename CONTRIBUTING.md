@@ -15,7 +15,13 @@ See [AGENTS.md](AGENTS.md) for the working rules of this repository. Shared conv
 
 ## AI-assisted contributions
 
-AI-assisted coding is welcome, but the guidelines apply without exception. Commits with AI assistance follow EG-GIT-21: the Author is git metadata only, never a
-message line; either the human developer or the AI tool is the Author and the other party is credited via `Co-Authored-By: <Name> <Email>`, followed directly by
-an `AI: <model>` line naming the specific model. Without AI assistance no authorship trailers are added. CI checks the attribution with
-`tools/check_ai_attribution.py`.
+AI-assisted coding is welcome, but the guidelines apply without exception. This repository aligns with the
+[Nextcloud AI Contribution Policy](https://github.com/nextcloud/.github/blob/master/AI_POLICY.md) — see [AGENTS.md](AGENTS.md#ai-assisted-contributions) for the
+full rules. In brief:
+
+- **Attribution (EG-GIT-21):** when the human developer is the Author, an `Assisted-by: <model>` line names the model; when the AI tool is the Author, the human
+  operator is credited via `Co-Authored-By: <Name> <Email>` followed by an `AI: <model>` line. CI checks the attribution with `tools/check_ai_attribution.py`.
+- **Code comments** document the code, not the AI process. AI assistance is recorded in the commit, never in code comments.
+- **DCO sign-offs** (`Signed-off-by`) must come from a human, never from an AI agent.
+- **Human accountability:** a human must always appear in the commit and the pull request and carries responsibility for everything submitted.
+- **Licensing:** contributors must ensure AI-generated code contains no material from sources incompatible with AGPL-3.0-or-later.

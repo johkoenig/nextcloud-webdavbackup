@@ -50,7 +50,7 @@ class BranchNameTests(unittest.TestCase):
 
 
 class AiAttributionTests(unittest.TestCase):
-    """Cover the EG-GIT-21 authorship variants and their violations."""
+    """Cover the EG-GIT-21 hybrid authorship variants and their violations."""
 
     human = ("Johannes König", "dev@johkoenig.de")
     ai_tool = ("Mistral Vibe", "vibe@mistral.ai")
@@ -59,35 +59,43 @@ class AiAttributionTests(unittest.TestCase):
         """A purely human commit needs no trailers."""
         self.assertEqual(check_ai_attribution.evaluate_commit(*self.human, "fix(core): change thing\n\nBody.\n"), [])
 
-    def test_human_author_with_ai_coauthor_and_model_line_is_valid(self) -> None:
-        """Variant 1: human Author, AI tool Co-Author plus AI model line."""
-        message = "feat(dav): add endpoint\n\nBody.\n\nCo-Authored-By: Mistral Vibe <vibe@mistral.ai>\nAI: mistral-large-4-0\n"
+    def test_human_author_with_assisted_by_is_valid(self) -> None:
+        """Variant A: human Author, Assisted-by line naming the model."""
+        message = "feat(dav): add endpoint\n\nBody.\n\nAssisted-by: mistral-large-4-0\n"
         self.assertEqual(check_ai_attribution.evaluate_commit(*self.human, message), [])
 
+    def test_human_author_with_ai_coauthor_fails(self) -> None:
+        """Deprecated format: AI tool as Co-Author with human Author is rejected."""
+        message = "feat(dav): add endpoint\n\nBody.\n\nCo-Authored-By: Mistral Vibe <vibe@mistral.ai>\nAI: mistral-large-4-0\n"
+        errors = check_ai_attribution.evaluate_commit(*self.human, message)
+        self.assertEqual(len(errors), 2)
+
+    def test_human_author_with_ai_model_line_fails(self) -> None:
+        """Deprecated format: AI: line with human Author is rejected."""
+        message = "feat(dav): add endpoint\n\nBody.\n\nAI: mistral-large-4-0\n"
+        errors = check_ai_attribution.evaluate_commit(*self.human, message)
+        self.assertEqual(len(errors), 1)
+
     def test_ai_author_with_human_coauthor_and_model_line_is_valid(self) -> None:
-        """Variant 2: AI tool Author, human Co-Author plus AI model line."""
+        """Variant B: AI tool Author, human Co-Author plus AI model line."""
         message = "feat(dav): add endpoint\n\nBody.\n\nCo-Authored-By: Johannes König <dev@johkoenig.de>\nAI: mistral-large-4-0\n"
         self.assertEqual(check_ai_attribution.evaluate_commit(*self.ai_tool, message), [])
 
-    def test_ai_coauthor_without_model_line_fails(self) -> None:
-        """An AI Co-Author without the AI model line is a violation."""
-        message = "feat(dav): add endpoint\n\nCo-Authored-By: Mistral Vibe <vibe@mistral.ai>\n"
-        self.assertEqual(len(check_ai_attribution.evaluate_commit(*self.human, message)), 1)
-
     def test_ai_author_without_model_line_fails(self) -> None:
-        """An AI Author without the AI model line is a violation."""
+        """Variant B: AI Author without the AI model line is a violation."""
         message = "feat(dav): add endpoint\n\nCo-Authored-By: Johannes König <dev@johkoenig.de>\n"
         self.assertEqual(len(check_ai_attribution.evaluate_commit(*self.ai_tool, message)), 1)
 
     def test_ai_author_without_coauthor_fails(self) -> None:
-        """An AI Author without any Co-Authored-By trailer is a violation."""
+        """Variant B: AI Author without any Co-Authored-By trailer is a violation."""
         message = "feat(dav): add endpoint\n\nAI: mistral-large-4-0\n"
         self.assertEqual(len(check_ai_attribution.evaluate_commit(*self.ai_tool, message)), 1)
 
-    def test_model_line_without_ai_tool_fails(self) -> None:
-        """An AI model line without an AI tool as Author or Co-Author is a violation."""
-        message = "feat(dav): add endpoint\n\nAI: mistral-large-4-0\n"
-        self.assertEqual(len(check_ai_attribution.evaluate_commit(*self.human, message)), 1)
+    def test_ai_author_with_assisted_by_fails(self) -> None:
+        """Variant B: Assisted-by line with AI Author is rejected."""
+        message = "feat(dav): add endpoint\n\nCo-Authored-By: Johannes König <dev@johkoenig.de>\nAssisted-by: mistral-large-4-0\n"
+        errors = check_ai_attribution.evaluate_commit(*self.ai_tool, message)
+        self.assertEqual(len(errors), 2)
 
 
 class PrReferenceTests(unittest.TestCase):
