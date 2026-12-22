@@ -26,7 +26,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DavEndpointTest extends TestCase {
-    private const BASE_URI = '/remote.php/webdavbackup/';
+    private const BASE_URI = '/remote.php/webdavbackup/dav/';
 
     private array $serverBackup;
 
@@ -152,9 +152,9 @@ final class DavEndpointTest extends TestCase {
         $body = $response->getBody();
         self::assertIsString($body);
         self::assertSame(3, substr_count($body, '<d:response>'));
-        self::assertStringContainsString('/remote.php/webdavbackup/files/', $body);
-        self::assertStringContainsString('/remote.php/webdavbackup/manifest.json', $body);
-        self::assertStringNotContainsString('/remote.php/webdavbackup/alice/', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/dav/files/', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/dav/manifest.json', $body);
+        self::assertStringNotContainsString('/remote.php/webdavbackup/dav/alice/', $body);
     }
 
     public function testFilesAppPropfindListsConfiguredUsers(): void {
@@ -164,8 +164,8 @@ final class DavEndpointTest extends TestCase {
         $body = $response->getBody();
         self::assertIsString($body);
         self::assertSame(3, substr_count($body, '<d:response>'));
-        self::assertStringContainsString('/remote.php/webdavbackup/files/alice/', $body);
-        self::assertStringContainsString('/remote.php/webdavbackup/files/manifest.json', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/dav/files/alice/', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/dav/files/manifest.json', $body);
     }
 
     public function testUserHomePropfindContainsDataAndManifest(): void {
@@ -175,8 +175,8 @@ final class DavEndpointTest extends TestCase {
         $body = $response->getBody();
         self::assertIsString($body);
         self::assertSame(3, substr_count($body, '<d:response>'));
-        self::assertStringContainsString('/remote.php/webdavbackup/files/alice/data/', $body);
-        self::assertStringContainsString('/remote.php/webdavbackup/files/alice/manifest.json', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/dav/files/alice/data/', $body);
+        self::assertStringContainsString('/remote.php/webdavbackup/dav/files/alice/manifest.json', $body);
         self::assertStringNotContainsString('hello.txt', $body);
     }
 

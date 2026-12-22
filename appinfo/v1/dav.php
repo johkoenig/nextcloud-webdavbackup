@@ -19,9 +19,14 @@ declare(strict_types=1);
  *
  * Required variables provided by remote.php: $baseuri, $service.
  *
- * The endpoint is reachable at /remote.php/webdavbackup/. The service is
- * registered automatically when the app is enabled for the first time (or
- * re-enabled after a disable) via the <remote> section in appinfo/info.xml;
+ * The DAV tree is reachable at /remote.php/webdavbackup/dav/. The service
+ * root /remote.php/webdavbackup/ is reserved for future non-DAV endpoints
+ * (status.php, health check, version info); every path below it without the
+ * /dav/ prefix is answered 404 by the router placeholder for now, and the
+ * un-prefixed DAV paths of earlier revisions return 404 as well (issue #84,
+ * ADR-0010). The service is registered automatically when the app is enabled
+ * for the first time (or re-enabled after a disable) via the <remote> section
+ * in appinfo/info.xml;
  * Nextcloud's Installer sets core::remote_webdavbackup from it during
  * installApp(). Already-enabled installations register explicitly once:
  *   occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php"
@@ -43,6 +48,7 @@ use OCA\WebdavBackup\Dav\DavEndpoint;
 use OCA\WebdavBackup\Dav\DavInvoker;
 use OCA\WebdavBackup\Dav\DavResponseEmitter;
 use OCA\WebdavBackup\Dav\DavServerFactory;
+use OCA\WebdavBackup\Routing\ServiceRouter;
 use OCP\App\IAppManager;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
@@ -65,14 +71,19 @@ $userManager = \OCP\Server::get(IUserManager::class);
 
 $requestUri = $_SERVER['REQUEST_URI'] ?? '';
 $rawPath = is_string($requestUri) ? explode('?', $requestUri, 2)[0] : '';
-$basePath = rtrim($baseuri, '/');
-if ($rawPath !== $basePath && !str_starts_with($rawPath, $basePath . '/')) {
+
+$route = (new ServiceRouter())->route($rawPath, $baseuri);
+if ($route['kind'] !== 'dav') {
+    // Router placeholder: every path below the service root without the /dav/
+    // prefix is reserved for future non-DAV endpoints and returns 404 for now
+    // (issue #84, ADR-0010). This fails closed before authentication and
+    // exposes no data.
     http_response_code(404);
     echo 'Not found';
     return;
 }
-$remainder = substr($rawPath, strlen($basePath));
-$davPath = is_string($remainder) && $remainder !== '' ? $remainder : '/';
+$davPath = $route['path'];
+$davBaseUri = $route['baseUri'];
 
 $headers = [];
 foreach ($_SERVER as $key => $value) {
@@ -99,7 +110,7 @@ $response = $endpoint->handle(
     $davPath,
     $headers,
     $body === false ? null : $body,
-    $baseuri,
+    $davBaseUri,
 );
 
 if (is_resource($body)) {

@@ -38,13 +38,13 @@ Calendars, tasks, and contacts are planned to be exported as virtual `.ics` / `.
 ## 🚀 Usage
 
 Install into `apps/` of a supported Nextcloud instance and enable the app. The current support window is **Nextcloud 34 (minimum) through Nextcloud 35
-(maximum)**; the machine-readable bounds are declared in `appinfo/info.xml`. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/` is
+(maximum)**; the machine-readable bounds are declared in `appinfo/info.xml`. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/dav/` is
 registered automatically via the `<remote>` section in `appinfo/info.xml`. Instances that already had the app enabled before this change register the service
 explicitly once: `occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php"`. Until a backup account is configured, the endpoint
 answers every request with 401. Point your backup client at:
 
 ```text
-https://<your-nextcloud>/remote.php/webdavbackup/
+https://<your-nextcloud>/remote.php/webdavbackup/dav/
 ```
 
 User home directories are exposed as read-only mounts below `files/<user-id>/data/`. Global, per-app, and per-user JSON manifests describe the app list, user
@@ -53,7 +53,7 @@ size ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68)). The
 content from JSON metadata. Manifests are generated on demand without a cross-request cache:
 
 ```text
-/remote.php/webdavbackup/
+/remote.php/webdavbackup/dav/
 ├── manifest.json                  # Global app list and app count
 └── files/
     ├── manifest.json              # User list and total bytes
@@ -64,17 +64,23 @@ content from JSON metadata. Manifests are generated on demand without a cross-re
         └── manifest.json          # Total bytes and last modified (O(1) metadata)
 ```
 
+The DAV tree lives below the `/dav/` prefix. The service root `/remote.php/webdavbackup/` is reserved for future non-DAV endpoints (for example a status or
+health endpoint); every path below it without the `/dav/` prefix — including the un-prefixed DAV paths of earlier revisions — returns 404 and exposes no data
+([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84)). The namespace decision is recorded in
+[ADR-0010](docs/adr/0010-dav-prefix-and-reserved-service-root.md).
+
 Example pull with rclone (the destination contains the same tree, including all `manifest.json` files):
 
 ```sh
-rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/remote.php/webdavbackup/ --webdav-username <account> --webdav-password <password> --webdav-vendor owncloud
+rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/remote.php/webdavbackup/dav/ --webdav-username <account> --webdav-password <password> --webdav-vendor owncloud
 ```
 
 ## Spike endpoint (phase 1)
 
-The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)).
-It serves the configured user homes read-only below `files/<user-id>/data/` (all write methods return 403) and requires Basic Auth against the app config. The
-old user-centric `/<user-id>/...` paths return 404. Authenticated `OPTIONS` requests advertise only `OPTIONS`, `GET`, `HEAD`, and `PROPFIND`. `HEAD` returns
+The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/dav/`
+([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12), [#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84)). It serves the
+configured user homes read-only below `files/<user-id>/data/` (all write methods return 403) and requires Basic Auth against the app config. The old
+user-centric `/<user-id>/...` paths return 404. Authenticated `OPTIONS` requests advertise only `OPTIONS`, `GET`, `HEAD`, and `PROPFIND`. `HEAD` returns
 metadata without a body; `GET` supports byte ranges with `206` and `Content-Range`, while unsatisfiable ranges return `416`.
 
 Unencrypted files and files protected by a master key are streamed as plaintext in bounded chunks, limited to the declared `Content-Length`. Files protected by

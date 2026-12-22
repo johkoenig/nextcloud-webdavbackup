@@ -51,17 +51,19 @@ probe() {
 
 echo "Probing $base (read-only, home probes for user: $user)"
 echo
-probe "root without credentials"              401 PROPFIND "/remote.php/webdavbackup/" 0 0
-probe "root, Depth 0"                         207 PROPFIND "/remote.php/webdavbackup/" 0 1
-probe "root, Depth 1"                         207 PROPFIND "/remote.php/webdavbackup/" 1 1
-probe "global manifest.json (GET)"            200 GET      "/remote.php/webdavbackup/manifest.json" 0 1
-probe "files/, Depth 1"                       207 PROPFIND "/remote.php/webdavbackup/files/" 1 1
-probe "files/$user/, Depth 0 (getMTime)"      207 PROPFIND "/remote.php/webdavbackup/files/$user/" 0 1
-probe "files/$user/, Depth 1 (manifest props)" 207 PROPFIND "/remote.php/webdavbackup/files/$user/" 1 1 "$((timeout * 2))"
-probe "files/$user/data/, Depth 0"            207 PROPFIND "/remote.php/webdavbackup/files/$user/data/" 0 1
-probe "files/$user/data/, Depth 1 (listing)"  207 PROPFIND "/remote.php/webdavbackup/files/$user/data/" 1 1 "$((timeout * 2))"
-probe "files/$user/manifest.json (GET)"       200 GET      "/remote.php/webdavbackup/files/$user/manifest.json" 0 1 "$((timeout * 4))"
-probe "files/$user/data/documents/readme.txt" 207 PROPFIND "/remote.php/webdavbackup/files/$user/data/documents/readme.txt" 0 1
+probe "root without credentials"              401 PROPFIND "/remote.php/webdavbackup/dav/" 0 0
+probe "root, Depth 0"                         207 PROPFIND "/remote.php/webdavbackup/dav/" 0 1
+probe "root, Depth 1"                         207 PROPFIND "/remote.php/webdavbackup/dav/" 1 1
+probe "global manifest.json (GET)"            200 GET      "/remote.php/webdavbackup/dav/manifest.json" 0 1
+probe "files/, Depth 1"                       207 PROPFIND "/remote.php/webdavbackup/dav/files/" 1 1
+probe "files/$user/, Depth 0 (getMTime)"      207 PROPFIND "/remote.php/webdavbackup/dav/files/$user/" 0 1
+probe "files/$user/, Depth 1 (manifest props)" 207 PROPFIND "/remote.php/webdavbackup/dav/files/$user/" 1 1 "$((timeout * 2))"
+probe "files/$user/data/, Depth 0"            207 PROPFIND "/remote.php/webdavbackup/dav/files/$user/data/" 0 1
+probe "files/$user/data/, Depth 1 (listing)"  207 PROPFIND "/remote.php/webdavbackup/dav/files/$user/data/" 1 1 "$((timeout * 2))"
+probe "files/$user/manifest.json (GET)"       200 GET      "/remote.php/webdavbackup/dav/files/$user/manifest.json" 0 1 "$((timeout * 4))"
+probe "files/$user/data/documents/readme.txt" 207 PROPFIND "/remote.php/webdavbackup/dav/files/$user/data/documents/readme.txt" 0 1
+probe "unprefixed service root reserved"      404 PROPFIND "/remote.php/webdavbackup/" 0 1
+probe "unprefixed files/ reserved"            404 PROPFIND "/remote.php/webdavbackup/files/" 1 1
 
 echo
 if [ "$failures" -eq 0 ]; then

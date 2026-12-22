@@ -92,6 +92,11 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   per-file inventory). Real-HTTP tests validate v2 schema and source totals. `build/test-instance/generate-large-dataset.sh` creates a configurable synthetic
   dataset (default: 1000 files à 4 KiB) and `build/test-instance/performance-test.sh` measures PROPFIND/GET/HEAD response times against configurable thresholds
   (`RUN_PERF=1 ./regression-test.sh`). ADR-0009 records the format decision.
+- [Issue #84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84): `tests/Unit/Routing/ServiceRouterTest.php` covers the `/dav/` prefix split, the
+  reserved service root, and encoded lookalike segments; `tests/Unit/Dav/DavEndpointTest.php` and `tests/Unit/Dav/DavServerFactoryTest.php` run against the
+  prefixed base URI. Real-HTTP tests probe the DAV tree below `/dav/` and verify that every unprefixed service-root path returns 404 without data (with and
+  without credentials, including writes and encoded traversal), that traversal against `/dav/../` returns 404, and that write methods on DAV paths keep
+  returning 403. ADR-0010 records the namespace decision.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature

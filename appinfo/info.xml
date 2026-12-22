@@ -5,7 +5,7 @@
   <id>webdavbackup</id>
   <name>WebDAV Backup</name>
   <summary>Read-only WebDAV endpoint for full-instance pull backups</summary>
-  <description>Exposes user files as one read-only WebDAV tree at /remote.php/webdavbackup/ so external backup targets can pull full backups. Team folders are planned for M1; calendars, tasks and contacts as virtual files from v2.</description>
+  <description>Exposes user files as one read-only WebDAV tree at /remote.php/webdavbackup/dav/ so external backup targets can pull full backups. Team folders are planned for M1; calendars, tasks and contacts as virtual files from v2.</description>
   <version>0.1.0-alpha.1</version>
   <licence>AGPL-3.0-or-later</licence>
   <author>johkoenig</author>

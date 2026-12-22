@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#61/#62/#63/#68).
+# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#61/#62/#63/#68/#84).
 # Runs against a fresh local test instance with synthetic data only.
 #
 # Verifies:
@@ -12,6 +12,8 @@
 #   - missing/wrong credentials -> 401 with WWW-Authenticate
 #   - OPTIONS -> read-only Allow/DAV headers; HEAD -> metadata without a body
 #   - valid PROPFIND -> 207 with exact root/app/user child sets below files/
+#   - DAV tree served below /dav/; every unprefixed service-root path -> 404
+#     without data, even with valid credentials (issue #84)
 #   - old user-centric paths and encoded traversal -> 404 without content or 5xx
 #   - global/app/user JSON manifests (v2, O(1) metadata) -> exact schema and
 #     source totals (totalBytes); no per-file inventory (issue #68)
@@ -51,7 +53,8 @@ encryption_mode="${4:-master}"
 repo_root="$(cd ../.. && pwd)"
 
 compose=(docker compose -f "$file" -p "$project")
-base="http://localhost:${port}/remote.php/webdavbackup"
+service_base="http://localhost:${port}/remote.php/webdavbackup"
+base="$service_base/dav"
 old_base_index="http://localhost:${port}/index.php/apps/webdavbackup/dav"
 old_base_pretty="http://localhost:${port}/apps/webdavbackup/dav/"
 handle="regression-handle"
@@ -540,7 +543,7 @@ assert_home_set() {
   local expected="$1" response_file="$2" description="$3" prefix="${4:-}"
   local actual
   actual=$(grep -oE '<d:href>[^<]+</d:href>' "$response_file" \
-    | sed -E 's|<d:href>/remote.php/webdavbackup/??||; s|</d:href>||' \
+    | sed -E 's|<d:href>/remote.php/webdavbackup/dav/??||; s|</d:href>||' \
     | sed -E "s|^${prefix}/??||" \
     | grep -E '^[^/]+/?$' \
     | sed 's|/$||' \
@@ -783,8 +786,8 @@ run_negative_controls() {
   fi
   cat > /tmp/regression-negative-homes.xml <<'XML'
 <d:multistatus xmlns:d="DAV:">
-  <d:response><d:href>/remote.php/webdavbackup/files/</d:href></d:response>
-  <d:response><d:href>/remote.php/webdavbackup/dav/</d:href></d:response>
+  <d:response><d:href>/remote.php/webdavbackup/dav/files/</d:href></d:response>
+  <d:response><d:href>/remote.php/webdavbackup/dav/extra/</d:href></d:response>
 </d:multistatus>
 XML
   if (assert_home_set 'files' /tmp/regression-negative-homes.xml 'negative control') >/dev/null 2>&1; then
@@ -916,6 +919,42 @@ if grep -q 'synthetic document' /tmp/regression-old-path.bin; then
   fail "old user-centric path returned file content"
 fi
 
+echo "=== Reserved service-root paths (issue #84) ==="
+# Everything below /remote.php/webdavbackup/ without the /dav/ prefix is
+# reserved for future non-DAV endpoints and returns 404 without exposing
+# data, even with valid credentials (ADR-0010). The router placeholder fails
+# closed before authentication.
+for path in '' 'files/' 'files/testuser1/data/documents/readme.txt' 'manifest.json' 'testuser1/documents/readme.txt' 'status.php' 'davious/'; do
+  code=$(curl -s --max-time 15 -u "$handle:$password" \
+    -o /tmp/regression-reserved.bin -w '%{http_code}' "$service_base/$path")
+  assert_no_server_error "$code" "reserved service-root path /$path"
+  assert_status 404 "$code" "reserved service-root path /$path exposes no data"
+  if grep -q 'synthetic document' /tmp/regression-reserved.bin; then
+    fail "reserved service-root path /$path returned file content"
+  fi
+done
+
+code=$(curl -s --max-time 15 -u "$handle:$password" \
+  -o /dev/null -w '%{http_code}' "$service_base")
+assert_no_server_error "$code" "service root without trailing slash"
+assert_status 404 "$code" "service root without trailing slash is reserved"
+
+code=$(curl -s --max-time 15 \
+  -o /dev/null -w '%{http_code}' "$service_base/files/")
+assert_no_server_error "$code" "unprefixed path without credentials"
+assert_status 404 "$code" "unprefixed path without credentials exposes no data"
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PUT \
+  --data-binary 'x' -o /dev/null -w '%{http_code}' \
+  "$service_base/files/testuser1/data/documents/readme.txt")
+assert_no_server_error "$code" "write to unprefixed path"
+assert_status 404 "$code" "write to unprefixed path is refused with 404"
+
+code=$(curl --path-as-is -s --max-time 15 -u "$handle:$password" \
+  -o /dev/null -w '%{http_code}' "$service_base/%2e%2e/outside.txt")
+assert_no_server_error "$code" "unprefixed encoded traversal"
+assert_status 404 "$code" "unprefixed encoded traversal exposes no resource"
+
 echo "=== Manifest checks ==="
 if [[ "$encryption_mode" == "per-user" ]]; then
   assert_per_user_manifest_refusals
@@ -958,6 +997,7 @@ echo "=== Encoded traversal checks ==="
 traversal_paths=(
   '%2e%2e/outside.txt'
   '%2E%2E/outside.txt'
+  '../files/testuser1/data/documents/readme.txt'
   'files%2ftestuser1%2f..%2f..%2foutside.txt'
   'files/testuser1/%252e%252e/outside.txt'
   'files/testuser1/..%5coutside.txt'

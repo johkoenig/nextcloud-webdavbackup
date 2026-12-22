@@ -325,7 +325,7 @@ services:
         [wdb-setup] ============================================================
         [wdb-setup] Provisioning complete! Test credentials (passwords are in your compose file):
         [wdb-setup]   Nextcloud UI : https://<DOCKER-HOST>:$$NC_PORT
-        [wdb-setup]   WebDAV Backup: https://<DOCKER-HOST>:$$NC_PORT/remote.php/webdavbackup/
+        [wdb-setup]   WebDAV Backup: https://<DOCKER-HOST>:$$NC_PORT/remote.php/webdavbackup/dav/
         [wdb-setup]                  Handle: $$BACKUP_HANDLE
         [wdb-setup]   Test users   : testuser1 .. testuser3
 $$perf_info[wdb-setup] Starting Apache now - the server answers within a few seconds.

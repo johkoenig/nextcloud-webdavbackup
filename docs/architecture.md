@@ -12,9 +12,10 @@ in [docs/adr/](adr/).
 
 The spike is implemented and verified on Nextcloud 34 and 35.
 
-- **Endpoint.** An own Sabre/DAV server is served through Nextcloud's `remote.php` entry point at `/remote.php/webdavbackup/`. The service is registered via the
-  `<remote>` section in `appinfo/info.xml`; the previous app route `/apps/webdavbackup/dav/` is removed and exposes no data. See
-  [ADR-0001](adr/0001-remote-php-endpoint-url.md).
+- **Endpoint.** An own Sabre/DAV server is served through Nextcloud's `remote.php` entry point below the `/dav/` prefix at `/remote.php/webdavbackup/dav/`. The
+  service root `/remote.php/webdavbackup/` is reserved for future non-DAV endpoints; every path below it without the `/dav/` prefix returns 404 and exposes no
+  data. The service is registered via the `<remote>` section in `appinfo/info.xml`; the previous app route `/apps/webdavbackup/dav/` is removed and exposes no
+  data. See [ADR-0001](adr/0001-remote-php-endpoint-url.md) and [ADR-0010](adr/0010-dav-prefix-and-reserved-service-root.md).
 - **Authentication.** Basic Auth credentials are validated against the app config: a single handle plus an `OCP\Security\IHasher` password hash
   (`basic_auth_handle`, `basic_auth_password_hash`). Only the hash is stored. Until credentials are configured, every request fails closed with 401.
 - **Data tree.** The root contains the global `manifest.json` and a `files` app collection. The app contains its own manifest and one collection per configured,

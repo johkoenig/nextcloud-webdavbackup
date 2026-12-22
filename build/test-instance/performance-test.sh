@@ -25,7 +25,7 @@ password="${NC_PERF_PASSWORD:-regression-test-password}"
 max_propfind_s="${NC_PERF_MAX_PROPFIND_S:-5}"
 max_manifest_s="${NC_PERF_MAX_MANIFEST_S:-10}"
 
-base="http://localhost:${port}/remote.php/webdavbackup"
+base="http://localhost:${port}/remote.php/webdavbackup/dav"
 failures=0
 
 record() {
