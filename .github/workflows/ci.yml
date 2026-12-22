@@ -51,8 +51,9 @@ jobs:
       - name: Composer audit
         run: composer audit --no-interaction
       # Blocking PHP SAST gate (EG-SEC-04, EG-SEC-05), CLI pinned to an explicit
-      # version. CodeQL is an accepted exception until after M1, tracked in #8
-      # (private repository, and CodeQL has no PHP analyzer).
+      # version. CodeQL has no PHP analyzer, so Semgrep remains the PHP gate;
+      # CodeQL default setup covers actions and python, and blocking pull request
+      # gating is tracked in #8.
       - name: Semgrep PHP SAST gate
         run: |
           python -m venv "$RUNNER_TEMP/semgrep-venv"

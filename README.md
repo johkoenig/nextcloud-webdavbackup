@@ -19,7 +19,7 @@ full backups over WebDAV.
 
 ## Status
 
-Pre-alpha proof of concept (0.x, private repository). Not in the Nextcloud App Store yet. The implemented phase 1 spike and its limitations are described under
+Pre-alpha proof of concept (0.x). Not in the Nextcloud App Store yet. The implemented phase 1 spike and its limitations are described under
 [Spike endpoint (phase 1)](#spike-endpoint-phase-1); planned M1/M2 functionality is labeled as planned and linked to its implementation issue throughout this
 document. The [roadmap](docs/roadmap.md) links the four roadmap umbrellas, [docs/architecture.md](docs/architecture.md) separates implemented from planned
 behavior, and architecture decisions are recorded in [docs/adr/](docs/adr/).
