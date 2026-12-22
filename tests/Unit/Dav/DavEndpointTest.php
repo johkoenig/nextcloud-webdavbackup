@@ -77,6 +77,7 @@ final class DavEndpointTest extends TestCase {
 
         $aliceFolder = $this->createStub(Folder::class);
         $aliceFolder->method('getDirectoryListing')->willReturn([$hello]);
+        $aliceFolder->method('getSize')->willReturn(11);
         $aliceFolder->method('getMTime')->willReturn(1700000000);
 
         $rootFolder = $this->createStub(IRootFolder::class);
@@ -202,7 +203,7 @@ final class DavEndpointTest extends TestCase {
     public function testGlobalManifestGet(): void {
         $payload = $this->getManifest('/manifest.json');
         self::assertSame(['version', 'generated', 'apps', 'appCount'], array_keys($payload));
-        self::assertSame(1, $payload['version']);
+        self::assertSame(2, $payload['version']);
         self::assertSame(['files'], $payload['apps']);
         self::assertSame(1, $payload['appCount']);
         self::assertIsString($payload['generated']);
@@ -211,27 +212,20 @@ final class DavEndpointTest extends TestCase {
 
     public function testAppManifestGet(): void {
         $payload = $this->getManifest('/files/manifest.json');
-        self::assertSame(['version', 'generated', 'app', 'users', 'totalFiles', 'totalBytes'], array_keys($payload));
-        self::assertSame(1, $payload['version']);
+        self::assertSame(['version', 'generated', 'app', 'users', 'totalBytes'], array_keys($payload));
+        self::assertSame(2, $payload['version']);
         self::assertSame('files', $payload['app']);
         self::assertSame(['alice'], $payload['users']);
-        self::assertSame(1, $payload['totalFiles']);
         self::assertSame(11, $payload['totalBytes']);
     }
 
     public function testUserManifestGet(): void {
         $payload = $this->getManifest('/files/alice/manifest.json');
-        self::assertSame(['version', 'generated', 'user', 'files'], array_keys($payload));
-        self::assertSame(1, $payload['version']);
+        self::assertSame(['version', 'generated', 'user', 'totalBytes', 'lastModified'], array_keys($payload));
+        self::assertSame(2, $payload['version']);
         self::assertSame('alice', $payload['user']);
-        self::assertSame([[
-            'path' => 'data/hello.txt',
-            'id' => 12345,
-            'etag' => 'etag1',
-            'sha256' => hash('sha256', 'hello world'),
-            'size' => 11,
-            'mtime' => 1700000000,
-        ]], $payload['files']);
+        self::assertSame(11, $payload['totalBytes']);
+        self::assertSame(1700000000, $payload['lastModified']);
     }
 
     public function testPerUserEncryptedAppAndUserManifestsFailClosed(): void {

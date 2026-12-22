@@ -95,6 +95,8 @@ For NC 35, use project `webdavbackup-nc35` and file `docker-compose.nc35.yml`. T
 - Backup endpoint: `https://<docker-host>:34443/remote.php/webdavbackup/` for NC 34; use port 35443 for NC 35. The handle is `backup` and the password is set by
   `BACKUP_PASSWORD`.
 - Test users: `testuser1` .. `testuser3` (password `testuserN-pass`), each with `data/documents/readme.txt`.
+- Optional performance dataset (issue #68): set `NC_PERF_DATASET=1` in the compose file to generate a large synthetic dataset during provisioning.
+  `NC_PERF_FILE_COUNT` (default: 1000) and `NC_PERF_FILE_SIZE_KB` (default: 4) configure the size. Files land in `testuser1/perf-batch/`.
 
 The self-signed certificate uses the fixed test name `example.com`, so a browser certificate warning is expected. Trusted domains are wildcarded for this local
 test. Use the instance only on a trusted local network and never expose its ports to the internet. A browser GET on the backup root collection answers 501/412
@@ -117,5 +119,24 @@ TIMEOUT=60 ./check-local-endpoint.sh https://localhost:34443
 ```
 
 `HANDLE`, `PASSWORD`, `TIMEOUT`, and `USER` override the synthetic defaults. Exit code 0 means every probe returned its expected status; timeouts and unexpected
-statuses count as deviations. The known manifest-generation performance issue is tracked separately in
-[#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68).
+statuses count as deviations.
+
+### Performance measurement (issue #68)
+
+Manifests use O(1) file-cache metadata (version 2, see [ADR-0009](../../docs/adr/0009-o1-manifest-metadata.md)); response times are independent of dataset size.
+Two scripts verify this with a configurable synthetic dataset:
+
+```sh
+# Generate 1000 files à 4 KiB for testuser1 through the real WebDAV endpoint
+./generate-large-dataset.sh
+
+# Measure PROPFIND/GET/HEAD response times against thresholds
+./performance-test.sh
+
+# Or run both as part of the regression suite
+RUN_PERF=1 ./regression-test.sh
+```
+
+- `NC_PERF_FILE_COUNT` (default: 1000) and `NC_PERF_FILE_SIZE_KB` (default: 4) configure the dataset size.
+- `NC_PERF_MAX_PROPFIND_S` (default: 5) and `NC_PERF_MAX_MANIFEST_S` (default: 10) set the acceptable response time thresholds.
+- `NC_PERF_USER` (default: `testuser1`) selects the target user.

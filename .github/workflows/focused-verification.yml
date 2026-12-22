@@ -4,24 +4,14 @@ name: Focused Regression Verification
 
 # Real-HTTP verification for the phase 1 spike (EG-TST-07). Every pull request
 # and every push to main runs the exact app revision on NC 34 and NC 35 without
-# SSE and with master and per-user keys. Manual dispatches can select revisions.
+# SSE and with master and per-user keys.
 on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      app_sha:
-        description: 'App revision to verify'
-        required: true
-        type: string
-      harness_sha:
-        description: 'Pinned compose harness revision'
-        required: true
-        type: string
 
 concurrency:
-  group: focused-verification-${{ github.event.pull_request.head.sha || inputs.app_sha || github.sha }}
+  group: focused-verification-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 
 permissions:
@@ -34,7 +24,7 @@ jobs:
   verify:
     name: verify NC ${{ matrix.nc }} encryption=${{ matrix.mode }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -67,21 +57,15 @@ jobs:
       - name: Resolve revisions
         id: revs
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_APP_SHA: ${{ inputs.app_sha }}
-          INPUT_HARNESS_SHA: ${{ inputs.harness_sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "app_sha=$INPUT_APP_SHA" >> "$GITHUB_OUTPUT"
-            echo "harness_sha=$INPUT_HARNESS_SHA" >> "$GITHUB_OUTPUT"
-          elif [ "$EVENT_NAME" = "pull_request" ]; then
+          set -euo pipefail
+          if [ -n "$PR_HEAD_SHA" ]; then
             echo "app_sha=$PR_HEAD_SHA" >> "$GITHUB_OUTPUT"
-            echo "harness_sha=$PINNED_HARNESS_SHA" >> "$GITHUB_OUTPUT"
           else
             echo "app_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-            echo "harness_sha=$PINNED_HARNESS_SHA" >> "$GITHUB_OUTPUT"
           fi
+          echo "harness_sha=$PINNED_HARNESS_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Record revisions
         env:
@@ -113,7 +97,8 @@ jobs:
         run: |
           set -eu
           cp "harness/build/test-instance/${{ matrix.compose_file }}" "app/build/test-instance/${{ matrix.compose_file }}"
-          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh app/build/test-instance/print-sanitized-log.sh
+          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh app/build/test-instance/print-sanitized-log.sh \
+            app/build/test-instance/generate-large-dataset.sh app/build/test-instance/performance-test.sh
 
       - name: Start Nextcloud ${{ matrix.nc }}
         working-directory: app/build/test-instance
@@ -137,6 +122,36 @@ jobs:
           status=$?
           set -e
           ./print-sanitized-log.sh /tmp/webdavbackup-regression.log
+          exit "$status"
+
+      - name: Generate performance dataset (NC 35, no encryption only)
+        if: matrix.nc == '35' && matrix.mode == 'none'
+        working-directory: app/build/test-instance
+        run: |
+          set +e
+          NC_PERF_FILE_COUNT=1000 NC_PERF_FILE_SIZE_KB=4 NC_PERF_USER=testuser1 \
+            ./generate-large-dataset.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}" \
+            > /tmp/webdavbackup-perf-dataset.log 2>&1
+          status=$?
+          set -e
+          ./print-sanitized-log.sh /tmp/webdavbackup-perf-dataset.log
+          exit "$status"
+
+      - name: Run performance probes (NC 35, no encryption only)
+        if: matrix.nc == '35' && matrix.mode == 'none'
+        working-directory: app/build/test-instance
+        run: |
+          set +e
+          NC_PERF_HANDLE=regression-handle \
+          NC_PERF_PASSWORD=regression-test-password \
+          NC_PERF_USER=testuser1 \
+          NC_PERF_MAX_PROPFIND_S=5 \
+          NC_PERF_MAX_MANIFEST_S=10 \
+            ./performance-test.sh "verify-nc${{ matrix.nc }}-${{ matrix.mode }}" "${{ matrix.compose_file }}" "${{ matrix.port }}" \
+            > /tmp/webdavbackup-perf-probes.log 2>&1
+          status=$?
+          set -e
+          ./print-sanitized-log.sh /tmp/webdavbackup-perf-probes.log
           exit "$status"
 
       - name: Print sanitized Nextcloud diagnostics

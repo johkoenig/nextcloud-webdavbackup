@@ -81,13 +81,17 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   controls, zero-change and single-file modification pulls, and a 32 MiB streamed GET with HEAD and Range checks.
 - [Issue #60](https://github.com/johkoenig/nextcloud-webdavbackup/issues/60): unit tests cover the `files` app, per-app user listing, and per-user `data`
   collection. Real-HTTP and rclone tests use `files/<user-id>/data/`, reject old user-centric paths, and repeat traversal checks at the new depth.
-- [Issue #61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61): generator and node tests cover global/app/user JSON schemas, recursive inventory,
-  stable IDs, ETags, SHA-256, sizes, mtimes, payload consistency, and encryption refusal. Real-HTTP tests compare every manifest with the source inventory and
-  verify GET, HEAD, PROPFIND, and write refusal.
+- [Issue #61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61): generator and node tests cover global/app/user JSON schemas, payload consistency,
+  and encryption refusal. Real-HTTP tests compare every manifest with the source inventory and verify GET, HEAD, PROPFIND, and write refusal. The original v1
+  format with per-file SHA-256 inventory was replaced by v2 O(1) metadata in #68.
 - [Issue #62](https://github.com/johkoenig/nextcloud-webdavbackup/issues/62) and [#63](https://github.com/johkoenig/nextcloud-webdavbackup/issues/63): unit and
   real-HTTP tests verify exact root/app/user child sets including manifests, old-path and traversal negative controls, and per-user encryption refusals. Full
   Cycle includes all five manifests in the initial pull, compares their JSON semantically while ignoring only `generated`, proves a zero-byte unchanged
   user-data pull with on-demand manifests excluded, and verifies one modified user file plus refreshed manifests.
+- [Issue #68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68): unit tests cover the v2 O(1) manifest schemas (totalBytes, lastModified, no
+  per-file inventory). Real-HTTP tests validate v2 schema and source totals. `build/test-instance/generate-large-dataset.sh` creates a configurable synthetic
+  dataset (default: 1000 files à 4 KiB) and `build/test-instance/performance-test.sh` measures PROPFIND/GET/HEAD response times against configurable thresholds
+  (`RUN_PERF=1 ./regression-test.sh`). ADR-0009 records the format decision.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature
