@@ -23,7 +23,7 @@ use Sabre\DAV\Server as SabreServer;
 use Sabre\HTTP\Response as SabreResponse;
 
 final class DavServerFactoryTest extends TestCase {
-    private const BASE_URI = '/remote.php/webdavbackup/';
+    private const BASE_URI = '/remote.php/webdavbackup/dav/';
 
     private array $serverBackup;
 

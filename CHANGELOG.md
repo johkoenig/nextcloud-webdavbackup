@@ -11,6 +11,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
+- The DAV tree is now served below the `/dav/` prefix at `/remote.php/webdavbackup/dav/`; the service root `/remote.php/webdavbackup/` is reserved for future
+  non-DAV endpoints and every unprefixed path returns 404 without exposing data ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
 - Manifest format bumped to version 2: per-user manifests now contain only O(1) metadata (`totalBytes`, `lastModified`) from the file cache instead of a
   recursive per-file inventory with SHA-256 hashes; app manifests drop `totalFiles`; generation no longer walks the tree or reads file content, so PROPFIND
   response times are independent of dataset size ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
@@ -25,6 +27,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
   `build/test-instance/performance-test.sh` measures PROPFIND/GET/HEAD response times against configurable thresholds; both run via
   `RUN_PERF=1 ./regression-test.sh` ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
 - ADR-0009 documenting the manifest v2 format decision ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
+- ADR-0010 documenting the `/dav/` prefix and the reserved service root for future non-DAV endpoints
+  ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
 
 ## [0.1.0-alpha.1] - 2026-12-22
 

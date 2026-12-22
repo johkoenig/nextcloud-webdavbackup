@@ -92,8 +92,8 @@ For NC 35, use project `webdavbackup-nc35` and file `docker-compose.nc35.yml`. T
 `Starting Apache now` after provisioning.
 
 - Web UI: `http://<docker-host>:34080` or `https://<docker-host>:34443` for NC 34; use ports 35080/35443 for NC 35 (admin / admin).
-- Backup endpoint: `https://<docker-host>:34443/remote.php/webdavbackup/` for NC 34; use port 35443 for NC 35. The handle is `backup` and the password is set by
-  `BACKUP_PASSWORD`.
+- Backup endpoint: `https://<docker-host>:34443/remote.php/webdavbackup/dav/` for NC 34; use port 35443 for NC 35. The handle is `backup` and the password is
+  set by `BACKUP_PASSWORD`.
 - Test users: `testuser1` .. `testuser3` (password `testuserN-pass`), each with `data/documents/readme.txt`.
 - Optional performance dataset (issue #68): set `NC_PERF_DATASET=1` in the compose file to generate a large synthetic dataset during provisioning.
   `NC_PERF_FILE_COUNT` (default: 1000) and `NC_PERF_FILE_SIZE_KB` (default: 4) configure the size. Files land in `testuser1/perf-batch/`.

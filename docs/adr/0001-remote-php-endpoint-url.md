@@ -8,6 +8,9 @@
 - Date: 2026-12-20
 - Issue: [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23)
 
+> Note: the endpoint URL stated below was refined to `/remote.php/webdavbackup/dav/` by [ADR-0010](0010-dav-prefix-and-reserved-service-root.md) (#84). This ADR
+> remains authoritative for the remote.php-versus-app-route decision.
+
 ## Context
 
 The phase 1 spike exposed the read-only WebDAV tree through an app route at `/apps/webdavbackup/dav/`, dispatched by Nextcloud's `index.php` front controller.
