@@ -19,6 +19,8 @@
   "devDependencies": {
     "@nextcloud/webpack-vue-config": "^7.0.0",
     "eslint": "^8.57.0",
+    "vue-loader": "^15.11.0",
+    "vue-template-compiler": "^2.7.16",
     "webpack": "^5.95.0",
     "webpack-cli": "^5.1.4"
   },
