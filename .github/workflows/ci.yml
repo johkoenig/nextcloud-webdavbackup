@@ -347,7 +347,7 @@ jobs:
         with:
           node-version: '20'
       - name: Install dependencies (EG-RPD-01)
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: ESLint (EG-CI-02)
         run: npm run lint
       - name: Stylelint (EG-CI-02)
