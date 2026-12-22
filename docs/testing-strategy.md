@@ -47,6 +47,23 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 
 - The existing 80% coverage floor (EG-TST-05) remains enforced in the `quality` job via `tools/check-coverage-floor.php` against the unit test coverage report.
 
+### Guideline conformance (EG-TST-07 to EG-TST-10)
+
+- **EG-TST-07 (real protocol tests):** `focused-verification.yml` and `full-cycle.yml` execute the exact proposed app revision with the pinned Compose harness
+  on every supported Nextcloud major (34 and 35) for every pull request and every push to `main`. Manual dispatches pin `app_sha` and `harness_sha`, and both
+  revisions are recorded in the job summary. Unit tests and static CI are never claimed as substitutes, and issue acceptance criteria name the CI evidence when
+  local execution is unavailable.
+- **EG-TST-08 (assertion rigor):** statuses are asserted exactly via `assert_status`, and `assert_no_server_error` rejects every 5xx response. Complete resource
+  sets are compared (exact PROPFIND child sets and full source/destination inventories). Data transfers are verified by byte-level comparison (`cmp` in
+  `assert_byte_identity`); shell command substitution is never used to establish byte identity. `run_negative_controls` proves that wrong statuses, extra
+  resources, and altered bytes fail.
+- **EG-TST-09 (failure classification):** before changing product code, tests, or the verification method, every failure is classified as a product defect (fix
+  the product code with a regression test), a test defect (fix the test or fixture), a harness or methodology defect (fix the pinned harness or verification
+  method), or a pre-existing/environmental failure (a comparable base-branch run with the same pinned tooling reproduces it). A test is never weakened merely to
+  make a run green.
+- **EG-TST-10 (not-run evidence):** skipped, unavailable, or unexecuted checks are reported as not run, naming the affected check and the reason. Unrelated
+  successful checks never replace missing evidence.
+
 ### Test-to-issue coverage map
 
 - [Issue #12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12): `tests/Unit/Dav/DavEndpointTest.php` covers authentication, read-only methods,

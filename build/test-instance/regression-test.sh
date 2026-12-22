@@ -15,7 +15,7 @@
 #   - old user-centric paths and encoded traversal -> 404 without content or 5xx
 #   - global/app/user JSON manifests -> exact schema and source inventory (SHA-256)
 #   - per-user encrypted app/user manifests -> 403; global app list remains readable
-#   - unencrypted/master-key GET -> 200 with byte-identical content (SHA-256)
+#   - unencrypted/master-key GET -> 200 with byte-identical content (cmp)
 #   - per-user encrypted GET -> 403 with unsupported-encryption header
 #   - Range -> exact partial content; invalid Range -> 416
 #   - PUT/DELETE/MKCOL/PROPPATCH/COPY/MOVE/LOCK/UNLOCK -> 403
@@ -119,13 +119,12 @@ assert_head_has_no_body() {
 
 assert_byte_identity() {
   local expected_file="$1" actual_file="$2" description="$3"
-  local expected_sha actual_sha
-  expected_sha=$(sha256sum "$expected_file" | cut -d' ' -f1)
-  actual_sha=$(sha256sum "$actual_file" | cut -d' ' -f1)
-  if [[ "$expected_sha" != "$actual_sha" ]]; then
-    fail "$description: expected sha256=$expected_sha, got sha256=$actual_sha"
+  # EG-TST-08: data transfers are verified by byte-level comparison; shell
+  # command substitution must not be used to establish byte identity.
+  if ! cmp -s "$expected_file" "$actual_file"; then
+    fail "$description: byte-level comparison failed (expected $expected_file, got $actual_file)"
   fi
-  echo "ok: $description (sha256: $actual_sha)"
+  echo "ok: $description (byte-identical per cmp)"
 }
 
 assert_transfer_stats() {
@@ -501,7 +500,7 @@ run_large_file_checks() {
     -D "$headers" -o "$download" -w '%{http_code}' "$backup_file")
   assert_status 200 "$code" "large-file streamed GET"
   assert_header "$headers" Content-Length "$large_file_bytes" "large-file GET length"
-  assert_byte_identity "$source" "$download" "large-file streamed GET SHA-256"
+  assert_byte_identity "$source" "$download" "large-file streamed GET byte identity"
 
   code=$(curl -s --max-time 30 -u "$handle:$password" -I \
     -D "$headers" -o "$actual" -w '%{http_code}' "$backup_file")
@@ -530,7 +529,7 @@ run_large_file_checks() {
     -o /dev/null -w '%{http_code}' "$backup_file")
   assert_no_server_error "$code" "large-file invalid Range"
   assert_status 416 "$code" "large-file invalid Range"
-  record_measurement "large file: $large_file_bytes bytes streamed with matching SHA-256; HEAD, second-MiB, suffix, and invalid Range checks passed"
+  record_measurement "large file: $large_file_bytes bytes streamed byte-identical (cmp); HEAD, second-MiB, suffix, and invalid Range checks passed"
 
   rm -f "$source" "$download" "$expected" "$actual" "$headers"
 }
