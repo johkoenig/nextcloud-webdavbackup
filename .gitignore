@@ -4,8 +4,20 @@
 /composer.phar
 *.log
 .DS_Store
+Thumbs.db
 .idea/
 .vscode/
 /node_modules/
 /build/coverage/
 /build/.phpunit.cache/
+
+# Python tooling (tools/ checks and local test runs): never stage bytecode,
+# packaging metadata, tool caches, or virtual environments.
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/

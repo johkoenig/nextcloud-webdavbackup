@@ -2,6 +2,7 @@
 name: Bug report
 description: Report a bug
 labels: [bug]
+type: Bug
 ---
 
 <!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->

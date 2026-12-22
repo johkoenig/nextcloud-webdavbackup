@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 name: CI
 
-# Single quality gate: runs on every pull request and every push to main (EG-CI-01).
+# Quality gates: run on every pull request and every push to main (EG-CI-01).
 on:
   pull_request:
   push:
@@ -165,7 +165,7 @@ jobs:
         run: |
           set -eu
           status=0
-          for f in LICENSE AUTHORS.md CONTRIBUTING.md AGENTS.md SECURITY.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml; do
+          for f in LICENSE AUTHORS.md CONTRIBUTING.md AGENTS.md SECURITY.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml .github/workflows/issue-metadata.yml; do
             [ -e "$f" ] || { echo "missing required file: $f"; status=1; }
           done
           exit "$status"
@@ -191,3 +191,24 @@ jobs:
             range="${{ github.event.before }}..${{ github.sha }}"
           fi
           tools/lint-commit-messages.sh "$range"
+      - name: AI attribution (EG-GIT-21)
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/main"
+            head="HEAD"
+          else
+            base="${{ github.event.before }}"
+            head="${{ github.sha }}"
+          fi
+          python3 tools/check_ai_attribution.py "$base" "$head"
+      - name: Branch name (EG-GIT-12, EG-GIT-13)
+        if: github.event_name == 'pull_request'
+        run: python3 tools/check_branch_name.py "${{ github.head_ref }}"
+      - name: Pull request issue reference (EG-GIT-16)
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 tools/check_pr_reference.py
+      - name: Guideline check tool tests
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
