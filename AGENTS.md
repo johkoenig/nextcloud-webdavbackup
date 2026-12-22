@@ -16,8 +16,9 @@
   authoritative issue (EG-CI-08).
 - Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples.
 - Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period. AI-assisted commits carry
-  the EG-GIT-21 attribution: the Author is git metadata only, the other party is credited via `Co-Authored-By: <Name> <Email>` followed directly by an
-  `AI: <model>` line naming the specific model; CI checks the attribution.
+  the EG-GIT-21 attribution in one of two variants: when the human developer is the Author (git metadata), an `Assisted-by: <model>` line names the specific
+  model; when the AI tool is the Author, the human operator is credited via `Co-Authored-By: <Name> <Email>` followed directly by an `AI: <model>` line naming
+  the specific model. CI checks the attribution.
 - SemVer versions; release tags `vX.Y.Z` on `main`; snapshots and pre-releases (`-dev`, `-alpha`, `-rc`) are marked as pre-releases on GitHub and never
   published to the App Store.
 
