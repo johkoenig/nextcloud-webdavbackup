@@ -16,10 +16,29 @@
   authoritative issue (EG-CI-08).
 - Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples.
 - Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period. AI-assisted commits carry
-  the EG-GIT-21 attribution: the Author is git metadata only, the other party is credited via `Co-Authored-By: <Name> <Email>` followed directly by an
-  `AI: <model>` line naming the specific model; CI checks the attribution.
+  the EG-GIT-21 attribution in one of two variants: when the human developer is the Author (git metadata), an `Assisted-by: <model>` line names the specific
+  model; when the AI tool is the Author, the human operator is credited via `Co-Authored-By: <Name> <Email>` followed directly by an `AI: <model>` line naming
+  the specific model. CI checks the attribution.
 - SemVer versions; release tags `vX.Y.Z` on `main`; snapshots and pre-releases (`-dev`, `-alpha`, `-rc`) are marked as pre-releases on GitHub and never
   published to the App Store.
+
+## AI-assisted contributions
+
+This repository aligns its AI contribution rules with the [Nextcloud AI Contribution Policy](https://github.com/nextcloud/.github/blob/master/AI_POLICY.md),
+which applies when contributing to Nextcloud community repositories (for example `nextcloud/app-certificate-requests`). The policy text stays in its
+authoritative Nextcloud location; this section only references it and states the repository-specific rules.
+
+- **Attribution (EG-GIT-21).** AI-assisted commits use one of two variants. When the human developer is the Author (git metadata), an `Assisted-by: <model>`
+  line names the specific model — the AI tool name and email are omitted. When the AI tool is the Author, the human operator is credited via
+  `Co-Authored-By: <Name> <Email>` followed directly by an `AI: <model>` line. Without AI assistance no authorship trailers are added. CI checks the attribution
+  with `tools/check_ai_attribution.py`.
+- **Code comments.** Code comments document the code itself — behavior, signatures, and constraints the code cannot express. AI assistance is recorded in the
+  commit message or metadata per EG-GIT-21, never in code comments.
+- **DCO sign-offs.** `Signed-off-by` tags must come from a human, never from an AI agent. Only humans can legally certify the Developer Certificate of Origin.
+- **Human accountability.** Fully AI-authored commits are permitted, but a human must always appear in the commit (as Author or Co-Author) and in the pull
+  request, and carries responsibility for everything submitted. AI agents must not act on their own.
+- **Licensing and copyright.** Contributors are responsible for ensuring AI-generated code contains no material from sources incompatible with this repository's
+  license (AGPL-3.0-or-later). Ignorance of AI-generated provenance is not a defense.
 
 ## Single source of truth
 
