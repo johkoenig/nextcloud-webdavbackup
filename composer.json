@@ -33,7 +33,8 @@
     "test:unit": "phpunit --configuration tests/phpunit.unit.xml",
     "test:integration": "phpunit --configuration tests/phpunit.integration.xml",
     "test:coverage": "phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml --coverage-text",
-    "test:coverage:floor": "php tools/check-coverage-floor.php build/coverage/clover.xml 80"
+    "test:coverage:floor": "php tools/check-coverage-floor.php build/coverage/clover.xml 80",
+    "post-update-cmd": "php tools/strip-lock-metadata.php"
   },
   "config": {
     "platform": {
