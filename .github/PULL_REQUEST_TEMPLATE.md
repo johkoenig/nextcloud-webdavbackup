@@ -15,6 +15,9 @@ Closes #<issue-number> (replace with the issue this pull request resolves, EG-GI
 
 ## Verification evidence
 
+<!-- Rule references (EG-CI-07, EG-TST-09, EG-TST-10) follow the Engineering
+     Guidelines version pinned in `.guidelines-version`. -->
+
 - Required CI run links (EG-CI-07):
 - Checks not run or skipped, with reason (EG-TST-10):
 - Failure classification and comparable base-branch evidence, if applicable (EG-TST-09):
