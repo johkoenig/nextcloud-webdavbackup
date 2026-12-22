@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+# SPDX-License-Identifier: MIT
+# Adapted from johkoenig/engineering-guidelines (.github/workflows/issue.yaml,
+# MIT license); see THIRD-PARTY-LICENSES.md. The adaptation uses this
+# repository's pinned action SHA and relies on the runner's preinstalled
+# python3 instead of a setup-python step.
+
+name: Issue
+
+# Issue triage assistant (EG-GIT-17). GitHub cannot require native types or
+# labels at issue creation, so a failing metadata check would only produce
+# confusing failure emails. Instead this workflow labels untriaged issues with
+# `needs-triage` and posts an explanatory comment, and removes the label again
+# once an issue carries a native type and at least one type label. It never
+# fails. The native type itself is never guessed by automation (EG-GIT-17).
+# Pull request metadata is validated blocking in ci.yml instead.
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, typed, untyped]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    name: "EG-GIT-17: untriaged issues are labeled"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Triage issue metadata (EG-GIT-17)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/issue_triage_bot.py

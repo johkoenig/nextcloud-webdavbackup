@@ -20,6 +20,12 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
   and later app content like Kanban boards — with any WebDAV client or rclone), the target audience (small instances of up to about ten users, typically run by
   a single person in their spare time), and the manual recovery model, and it carries a prominent alpha-stage warning (not for production use; the first App
   Store release will take a while) with sparing emoji use ([#82](https://github.com/johkoenig/nextcloud-webdavbackup/issues/82))
+- The pipeline is split into two workflows following the Engineering Guidelines main snapshot (EG-CI-09): `CI` (`.github/workflows/ci.yml`) runs the classic
+  guideline and quality checks as small parallel jobs, and `Nextcloud` (`.github/workflows/nextcloud.yml`) builds and tests the NC instances (phpunit matrix on
+  NC 34/35, master-key encryption test on NC 35, performance probes without encryption on NC 35, rclone full cycle on NC 34/35; instance suite job names are
+  plain display labels per owner decision); each workflow is gated by one stable aggregate job (EG-CI-01, distinct names per workflow because required check
+  contexts are job names without workflow prefix), Semgrep remains the blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks
+  pinned separately in the ruleset ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
 
 ### Added
 
@@ -29,6 +35,20 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 - ADR-0009 documenting the manifest v2 format decision ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
 - ADR-0010 documenting the `/dav/` prefix and the reserved service root for future non-DAV endpoints
   ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
+- Pipeline checks adopted from the Engineering Guidelines main snapshot: explicit workflow job names (EG-CI-09), action pins (EG-SEC-14), workflow hygiene
+  (EG-CI-03, EG-CI-06), and changelog structure (EG-DOC-08), plus the `issue.yaml` triage bot, the CI pull request metadata job, and `THIRD-PARTY-LICENSES.md`
+  for the adopted MIT-licensed tools ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+
+### Deprecated
+
+### Removed
+
+- The standalone `focused-verification.yml`, `full-cycle.yml`, and `issue-metadata.yml` workflows; their suites moved into `nextcloud.yml` and the CI pull
+  request metadata job, and issue triage is now handled by the labeling `issue.yaml` bot ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+
+### Fixed
+
+### Security
 
 ## [0.1.0-alpha.1] - 2026-12-22
 

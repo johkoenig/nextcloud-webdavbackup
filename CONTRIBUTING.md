@@ -9,7 +9,8 @@ See [AGENTS.md](AGENTS.md) for the working rules of this repository. Shared conv
 
 - Issues and pull requests in English, synthetic data only.
 - Conventional Commits with a mandatory scope for every commit message; CI lints them.
-- Every issue carries one native type (`Bug`, `Feature`, `Task`) and at least one type label; the issue-metadata workflow validates both layers (EG-GIT-17).
+- Every issue carries one native type (`Bug`, `Feature`, `Task`) and at least one type label; the `issue.yaml` triage bot labels incomplete issues with
+  `needs-triage`, and pull request labels are validated blocking in CI (EG-GIT-17).
 - Rule conflicts are escalated in an issue instead of being resolved silently; the owner decides when the instruction hierarchy does not resolve them.
 - Enable the pre-commit SPDX header check locally: `git config core.hooksPath .githooks`.
 

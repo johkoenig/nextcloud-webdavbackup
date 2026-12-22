@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   watch:
-    name: guidelines version watch
+    name: "EG-RPD-02: guidelines pin is compared with the latest release"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
