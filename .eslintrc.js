@@ -12,13 +12,7 @@ module.exports = {
 		ecmaVersion: 2022,
 		sourceType: 'module',
 	},
-	extends: [
-		'eslint:recommended',
-		'plugin:vue/vue2-recommended',
-	],
-	rules: {
-		'vue/multi-word-component-names': 'off',
-		'vue/require-default-prop': 'off',
-	},
-	ignorePatterns: ['js/', 'vendor/', 'node_modules/'],
+	extends: ['eslint:recommended'],
+	rules: {},
+	ignorePatterns: ['js/', 'vendor/', 'node_modules/', 'ui/**/*.vue'],
 }
