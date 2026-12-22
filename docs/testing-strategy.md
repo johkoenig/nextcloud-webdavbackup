@@ -99,9 +99,10 @@ the repository root unless noted.
   [#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25). Verification:
   `RUN_RCLONE=1 ./regression-test.sh ... master` and `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` from `build/test-instance/`.
 - **Private acceptance** on reproducible private infrastructure (planned, no public workflow yet). Owning issues:
-  [#32](https://github.com/johkoenig/nextcloud-webdavbackup/issues/32), [#29](https://github.com/johkoenig/nextcloud-webdavbackup/issues/29),
-  [#35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35). Verification: planned; the environment must be reproducible from synthetic inputs and
-  pin the tested app revision.
+  [#29](https://github.com/johkoenig/nextcloud-webdavbackup/issues/29) and [#35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35). Verification:
+  planned; the environment must be reproducible from synthetic inputs and pin the tested app revision. The local Docker deployment tooling completed in #32
+  (single container, SQLite, synthetic data) is documented in [build/test-instance/README.md](../build/test-instance/README.md#local-docker-deployment); the
+  private acceptance run itself is still planned.
 - **Pre-public audit** before any visibility change (planned, no CI gate). Owning issue: [#14](https://github.com/johkoenig/nextcloud-webdavbackup/issues/14).
   Verification: planned; audit evidence must be reproducible before the repository becomes public.
 

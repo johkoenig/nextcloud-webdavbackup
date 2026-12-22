@@ -5,10 +5,16 @@
 # Local test instance
 
 Reproducible Nextcloud 34 and 35 test instances (Docker Compose) with synthetic data only. All development and tests run against these instances; nothing here
-touches a production system. NC 34 uses `docker-compose.yml` on port 8080, and NC 35 uses `docker-compose.nc35.yml` on port 8081. All images are pinned by
-digest.
+touches a production system. This directory separates the pinned pipeline and development harness from the self-contained local Docker deployments. All images
+are pinned by digest.
 
-## Usage
+## Pipeline and development harness
+
+The pipeline uses `docker-compose.yml` for NC 34 on port 8080 and `docker-compose.nc35.yml` for NC 35 on port 8081. Workflows copy these files from the revision
+pinned in `PINNED_HARNESS_SHA`; rename them only together with a coordinated pin update. The harness also contains `setup.sh`, `regression-test.sh`, and
+`print-sanitized-log.sh`.
+
+### Usage
 
 NC 34:
 
@@ -38,7 +44,9 @@ docker compose -p test-instance-nc35 -f docker-compose.nc35.yml up -d
   content with 403. Old user-centric paths must return 404. CI records the sanitized measurements in the job summary. DynDNS is not applicable to the phase 1
   spike because IP pinning is not implemented.
 
-## rclone full cycle
+Tear down these instances with `docker compose down -v` or `docker compose -p test-instance-nc35 -f docker-compose.nc35.yml down -v`.
+
+### rclone full cycle
 
 `RUN_RCLONE=1 ./regression-test.sh ... master` additionally requires `rclone` and `python3` on `PATH`. It configures a synthetic WebDAV remote without printing
 credentials and creates empty-directory, Unicode-name, and reserved-character fixtures through the synthetic user's real WebDAV endpoint. The destination uses
@@ -58,4 +66,56 @@ The blocking Full Cycle workflow runs both modes with master-key SSE once per su
 records the exact app and pinned harness revisions, installs rclone 1.76.0 with a 64 MiB download cap after verifying the official SHA-256 checksum, sanitizes
 diagnostics, and always tears down the Compose project with `down -v`.
 
-Tear down local instances with `docker compose down -v` or `docker compose -p test-instance-nc35 -f docker-compose.nc35.yml down -v`.
+## Local Docker deployment
+
+The [local-docker/](local-docker/) directory contains exactly two self-contained Compose files. Download one file and deploy it; no other files from this
+directory are required.
+
+- NC 34: `local-docker/docker-compose.nc34.yml`, HTTP port 34080, HTTPS port 34443.
+- NC 35: `local-docker/docker-compose.nc35.yml`, HTTP port 35080, HTTPS port 35443.
+
+Both variants run one `nextcloud` container with a SQLite database and one volume. `APP_BRANCH` defaults to `main`, so a fresh start installs the latest app
+revision from the selected branch. Every container start resets the instance completely: configuration, data including the SQLite file, apps, certificate,
+users, and dummy files are recreated. Set `WDB_NO_RESET=1` only for troubleshooting without a reset.
+
+While the repository is private, set `GITHUB_TOKEN` to a fine-grained personal access token with Contents: Read permission. Once the repository is public, leave
+`GITHUB_TOKEN` empty; the deployment then clones the selected branch without authentication. Never commit a real token.
+
+Deploy NC 34 from the directory containing the downloaded file:
+
+```sh
+docker compose -p webdavbackup-nc34 -f docker-compose.nc34.yml up -d
+docker compose -p webdavbackup-nc34 -f docker-compose.nc34.yml logs -f
+```
+
+For NC 35, use project `webdavbackup-nc35` and file `docker-compose.nc35.yml`. The log shows `[wdb-reset]` and `[wdb-setup]` markers, ending with
+`Starting Apache now` after provisioning.
+
+- Web UI: `http://<docker-host>:34080` or `https://<docker-host>:34443` for NC 34; use ports 35080/35443 for NC 35 (admin / admin).
+- Backup endpoint: `https://<docker-host>:34443/remote.php/webdavbackup/` for NC 34; use port 35443 for NC 35. The handle is `backup` and the password is set by
+  `BACKUP_PASSWORD`.
+- Test users: `testuser1` .. `testuser3` (password `testuserN-pass`), each with `data/documents/readme.txt`.
+
+The self-signed certificate uses the fixed test name `example.com`, so a browser certificate warning is expected. Trusted domains are wildcarded for this local
+test. Use the instance only on a trusted local network and never expose its ports to the internet. A browser GET on the backup root collection answers 501/412
+by SabreDAV design; use PROPFIND or a WebDAV client instead.
+
+Tear down a local deployment and its volume with:
+
+```sh
+docker compose -p webdavbackup-nc34 -f docker-compose.nc34.yml down -v
+```
+
+### Read-only endpoint check
+
+`check-local-endpoint.sh` runs read-only PROPFIND/GET probes and prints a status table. It requires `curl` on the machine running the script and makes no
+changes:
+
+```sh
+./check-local-endpoint.sh https://localhost:34443
+TIMEOUT=60 ./check-local-endpoint.sh https://localhost:34443
+```
+
+`HANDLE`, `PASSWORD`, `TIMEOUT`, and `USER` override the synthetic defaults. Exit code 0 means every probe returned its expected status; timeouts and unexpected
+statuses count as deviations. The known manifest-generation performance issue is tracked separately in
+[#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68).
