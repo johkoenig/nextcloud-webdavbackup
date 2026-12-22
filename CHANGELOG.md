@@ -25,6 +25,9 @@ All notable changes to this project are documented in this file. Versions follow
   sequence ([#27](https://github.com/johkoenig/nextcloud-webdavbackup/issues/27))
 - Test pyramid and gate documentation with owning issues and verification commands, plus a threat model for the read-only backup endpoint
   ([#28](https://github.com/johkoenig/nextcloud-webdavbackup/issues/28))
+- Executable guideline checks in CI: branch names (EG-GIT-12/EG-GIT-13), pull request issue references (EG-GIT-16), AI commit attribution (EG-GIT-21), and issue
+  metadata (EG-GIT-17) via a new issue-metadata workflow; issue templates now set native types, and `.gitignore` excludes Python bytecode, tool caches, and
+  virtual environments ([#43](https://github.com/johkoenig/nextcloud-webdavbackup/issues/43))
 
 ### Changed
 

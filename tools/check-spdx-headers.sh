@@ -18,7 +18,7 @@ while IFS= read -r f; do
       ;;
   esac
   case "$f" in
-    *.md|*.yaml|*.yml|*.toml|*.xml|*.php|*.sh|*.bash|.gitignore|.editorconfig|.github/CODEOWNERS|.githooks/*)
+    *.md|*.yaml|*.yml|*.toml|*.xml|*.php|*.py|*.sh|*.bash|.gitignore|.editorconfig|.github/CODEOWNERS|.githooks/*)
       if ! head -n 10 "$f" | grep -q 'SPDX-License-Identifier:'; then
         echo "missing SPDX-License-Identifier: $f"
         status=1

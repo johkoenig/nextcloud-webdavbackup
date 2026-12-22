@@ -2,6 +2,7 @@
 name: Feature request
 description: Suggest a feature
 labels: [enhancement]
+type: Feature
 ---
 
 <!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
