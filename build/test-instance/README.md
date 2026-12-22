@@ -58,9 +58,10 @@ The initial pull includes all five manifests. A second unchanged pull excludes o
 transfers for user data. After modifying one source file through user WebDAV, a third full pull must transfer exactly that file plus the five refreshed
 manifests, and the regenerated complete inventory must match again.
 
-`NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` additionally uploads a bounded random synthetic file and verifies the full GET by SHA-256, HEAD
-metadata, an exact second-MiB Range, a 1024-byte suffix Range, and HTTP 416 for an unsatisfiable Range. The app emits bounded chunks up to `Content-Length`; the
-test does not assert or require whole-file buffering.
+`NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` additionally uploads a bounded random synthetic file and verifies the full GET by byte-level
+comparison (`cmp`), HEAD metadata, an exact second-MiB Range, a 1024-byte suffix Range, and HTTP 416 for an unsatisfiable Range. The app emits bounded chunks up
+to `Content-Length`; the test does not assert or require whole-file buffering. Every direct transfer identity check (fixtures, GET, Range, and post-pull
+modification) uses byte-level comparison via `cmp`; shell command substitution is never used to establish byte identity (EG-TST-08).
 
 The blocking Full Cycle workflow runs both modes with master-key SSE once per supported Nextcloud major on every pull request and every push to `main`. It
 records the exact app and pinned harness revisions, installs rclone 1.76.0 with a 64 MiB download cap after verifying the official SHA-256 checksum, sanitizes
