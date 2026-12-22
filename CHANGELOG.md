@@ -21,9 +21,10 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
   a single person in their spare time), and the manual recovery model, and it carries a prominent alpha-stage warning (not for production use; the first App
   Store release will take a while) with sparing emoji use ([#82](https://github.com/johkoenig/nextcloud-webdavbackup/issues/82))
 - The pipeline is split into two workflows following the Engineering Guidelines main snapshot (EG-CI-09): `CI` (`.github/workflows/ci.yml`) runs the classic
-  guideline and quality checks as small parallel jobs, and `Nextcloud` (`.github/workflows/nextcloud.yml`) builds and tests the NC 34/35 instances (phpunit
-  matrix, focused real-HTTP verification, rclone full cycle); each workflow is gated by one aggregate job `EG-CI-01: all checks are green before merge`,
-  Semgrep remains the blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks pinned separately in the ruleset
+  guideline and quality checks as small parallel jobs, and `Nextcloud` (`.github/workflows/nextcloud.yml`) builds and tests the NC instances (phpunit matrix on
+  NC 34/35, master-key encryption test on NC 35, performance probes without encryption on NC 35, rclone full cycle on NC 34/35; instance suite job names are
+  plain display labels per owner decision); each workflow is gated by one aggregate job `EG-CI-01: all checks are green before merge`, Semgrep remains the
+  blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks pinned separately in the ruleset
   ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
 
 ### Added

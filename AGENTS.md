@@ -111,9 +111,9 @@ authoritative Nextcloud location; this section only references it and states the
   and the CI status for the exact head SHA (EG-REV-01).
 - Every issue carries exactly one native type (`Bug`, `Feature`, `Task`) and at least one type label (`bug`, `enhancement`, `documentation`, `question`); area
   labels (`dependencies`, `ci`, `ui`, `security`, `testing`, `performance`) apply where applicable (EG-GIT-17). Project-specific extra labels in use:
-  `guidelines`, `php`, `github_actions`, `run-verification`, `accessibility`, `good first issue`, `help wanted`. The `issue.yaml` triage bot labels issues
-  that lack metadata with `needs-triage` and removes the label once both layers are set; pull request metadata is validated blocking in the CI workflow.
-  Existing issues are backfilled by a maintainer when touched, never guessed by automation.
+  `guidelines`, `php`, `github_actions`, `run-verification`, `accessibility`, `good first issue`, `help wanted`. The `issue.yaml` triage bot labels issues that
+  lack metadata with `needs-triage` and removes the label once both layers are set; pull request metadata is validated blocking in the CI workflow. Existing
+  issues are backfilled by a maintainer when touched, never guessed by automation.
 
 ## Architecture boundaries
 

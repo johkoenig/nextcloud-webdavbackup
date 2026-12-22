@@ -39,8 +39,8 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   pull requests and pushes to `main`.
 - Actions are pinned to full commit SHAs (EG-RPD-03).
 - `fail-fast: false` for the version matrix so one leg's failure does not cancel the others.
-- Fast quality gates (lint, Psalm, Semgrep, Composer audit, coverage floor) stay in the `php-quality` and `semgrep` jobs of the `CI` workflow, separate from
-  the slower instance suites in the `Nextcloud` workflow.
+- Fast quality gates (lint, Psalm, Semgrep, Composer audit, coverage floor) stay in the `php-quality` and `semgrep` jobs of the `CI` workflow, separate from the
+  slower instance suites in the `Nextcloud` workflow.
 - The job fails explicitly when neither `test:unit` nor `test:integration` scripts are defined in `composer.json`.
 - Sanitized Nextcloud logs are printed on failure (passwords, tokens, secrets, and keys are redacted).
 
@@ -51,11 +51,11 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 
 ### Guideline conformance (EG-TST-07 to EG-TST-10)
 
-- **EG-TST-07 (real protocol tests):** the `focused-verification` and `full-cycle` jobs in `.github/workflows/nextcloud.yml` execute the exact proposed app
-  revision with the pinned Compose harness
-  on every supported Nextcloud major (34 and 35) for every pull request and every push to `main`. Manual dispatches pin `app_sha` and `harness_sha`, and both
-  revisions are recorded in the job summary. Unit tests and static CI are never claimed as substitutes, and issue acceptance criteria name the CI evidence when
-  local execution is unavailable.
+- **EG-TST-07 (real protocol tests):** the `encryption-test`, `performance`, and `full-cycle` jobs in `.github/workflows/nextcloud.yml` execute the exact
+  proposed app revision with the pinned Compose harness for every pull request and every push to `main`: the encryption test runs master-key mode on the highest
+  supported major (35), the performance job is the only suite without encryption (also on 35), and the full cycle covers NC 34 and 35 with master keys. Per-user
+  encryption coverage is tracked in a follow-up issue. Both revisions are recorded in the job summary. Unit tests and static CI are never claimed as
+  substitutes, and issue acceptance criteria name the CI evidence when local execution is unavailable.
 - **EG-TST-08 (assertion rigor):** statuses are asserted exactly via `assert_status`, and `assert_no_server_error` rejects every 5xx response. Complete resource
   sets are compared (exact PROPFIND child sets and full source/destination inventories). Data transfers are verified by byte-level comparison (`cmp` in
   `assert_byte_identity`); shell command substitution is never used to establish byte identity. `run_negative_controls` proves that wrong statuses, extra
@@ -70,15 +70,13 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 ### Test-to-issue coverage map
 
 - [Issue #12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12): `tests/Unit/Dav/DavEndpointTest.php` covers authentication, read-only methods,
-  home listing, GET, and SSE refusal. The focused real-HTTP workflow covers the same spike contract on NC 34/35 without SSE and with master and per-user keys.
-  Private-infrastructure repetition remains tracked by #29 and is not claimed here.
+  home listing, GET, and SSE refusal. The real-HTTP suites (encryption test and full cycle) cover the same spike contract with master keys; per-user keys are
+  tracked in a follow-up issue. Private-infrastructure repetition remains tracked by #29 and is not claimed here.
 - [Issue #15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15): the `full-cycle` job in `.github/workflows/nextcloud.yml` runs the exact app
-  revision with the pinned Compose harness on NC 34/35. It installs the app, pulls with pinned rclone, verifies SHA-256 manifests and an unchanged second pull, records both revisions,
-  sanitizes diagnostics, and always tears down the instance.
-- [Issue #23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23): the `focused-verification` job in `.github/workflows/nextcloud.yml` verifies the
-  `remote.php` endpoint,
-  direct-entry refusal, and removed app routes on NC 34/35 in every supported encryption mode. Manual dispatches pin both the exact app head and harness
-  revision.
+  revision with the pinned Compose harness on NC 34/35. It installs the app, pulls with pinned rclone, verifies SHA-256 manifests and an unchanged second pull,
+  records both revisions, sanitizes diagnostics, and always tears down the instance.
+- [Issue #23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23): the `encryption-test` job in `.github/workflows/nextcloud.yml` verifies the
+  `remote.php` endpoint, direct-entry refusal, and removed app routes on NC 35 with master-key encryption; per-user mode is tracked in a follow-up issue.
 - [Issue #25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25): unit tests cover OPTIONS, HEAD, Range headers, Content-Length-limited emission,
   and encoded/decoded traversal. Real-HTTP tests cover authentication, every phase 1 write method, exact home sets, disabled/deleted users, trash/version
   exclusion, and exact Range bytes. Full Cycle additionally covers empty directories, Unicode and reserved-character names, extra-file/directory negative
@@ -112,22 +110,24 @@ Every gate and acceptance layer has an owning issue and a current verification c
 the repository root unless noted.
 
 - **PHP quality gates** (CI / `EG-CI-02: PHP quality gates pass`, `EG-SEC-04: Semgrep PHP SAST gate is green`): composer validate, lockfile install, PHP lint,
-  info.xml check, Psalm, unit tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues: [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3),
-  [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4), [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification:
-  `composer run lint`, `composer run psalm`, `composer run test:unit`, `composer run test:coverage:floor`, `composer audit`.
-- **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `EG-CI-02: tests pass on NC stable34`, `EG-CI-02: tests pass on NC stable35`). Owning issue:
+  info.xml check, Psalm, unit tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues:
+  [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
+  [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification: `composer run lint`, `composer run psalm`, `composer run test:unit`,
+  `composer run test:coverage:floor`, `composer audit`.
+- **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
 - **Repository contract** (CI / `EG-CI-04: required repository files are present`, `EG-LIC-04: SPDX headers are present`, `EG-MKD-01` markdown jobs,
   `EG-GIT-01: commit messages are conventional`): required files, SPDX headers, markdownlint, mdformat, commit messages. Owning issues:
   [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
   `tools/check-spdx-headers.sh`, `tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`, `mdformat --check`.
-- **Focused real-HTTP verification** of the exact app revision on NC 34/35 in every encryption mode (Nextcloud /
-  `EG-TST-07: real-HTTP verification passes on NC 34/35 encryption=none/master/per-user`). Owning issue: [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification:
-  `cd build/test-instance && ./regression-test.sh` (encryption modes per [build/test-instance/README.md](../build/test-instance/README.md)); manual workflow
-  dispatch pins `app_sha` and `harness_sha`.
-- **Full-cycle pull verification** on NC 34/35 with pinned rclone (Nextcloud / `EG-TST-07: rclone full cycle passes on NC 34`,
-  `EG-TST-07: rclone full cycle passes on NC 35`). Owning issues:
+- **Focused real-HTTP verification** of the exact app revision with master-key encryption on NC 35 (Nextcloud / `verify NC 35 encryption=master`). Owning issue:
+  [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification: `cd build/test-instance && ./regression-test.sh` (encryption modes per
+  [build/test-instance/README.md](../build/test-instance/README.md)).
+- **Performance probes** without encryption on NC 35 (Nextcloud / `performance NC 35 no encryption`). Owning issue:
+  [#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68). Verification: `./performance-test.sh <project> <compose-file> <port>` from
+  `build/test-instance/` (dataset and thresholds via the `NC_PERF_*` variables documented there).
+- **Full-cycle pull verification** on NC 34/35 with pinned rclone (Nextcloud / `full cycle NC 34`, `full cycle NC 35`). Owning issues:
   [#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25). Verification:
   `RUN_RCLONE=1 ./regression-test.sh ... master` and `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` from `build/test-instance/`.
 - **Private acceptance** on reproducible private infrastructure (planned, no public workflow yet). Owning issues:
