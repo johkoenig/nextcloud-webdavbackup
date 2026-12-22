@@ -11,6 +11,9 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
+- Backup account authentication now checks credentials against the app config account list (JSON list of handle + `IHasher` hash entries) instead of the
+  transitional spike keys `basic_auth_handle` / `basic_auth_password_hash`; the spike keys are removed when a password is set through the admin UI
+  ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
 - The DAV tree is now served below the `/dav/` prefix at `/remote.php/webdavbackup/dav/`; the service root `/remote.php/webdavbackup/` is reserved for future
   non-DAV endpoints and every unprefixed path returns 404 without exposing data ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
 - Manifest format bumped to version 2: per-user manifests now contain only O(1) metadata (`totalBytes`, `lastModified`) from the file cache instead of a
@@ -35,6 +38,11 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Added
 
+- Admin UI v1: Vue settings page (Nextcloud design system) for the M1 backup account password workflow — set/rotate the password of the single `backup` account
+  (min 16 characters, instance password policy honoured via `ValidatePasswordPolicyEvent`), generate 32-character passwords without `:` via
+  `OCP\Security\ISecureRandom`, one-time secret display, only `OCP\Security\IHasher` hashes stored; replaces the transitional spike config keys
+  `basic_auth_handle` / `basic_auth_password_hash` with the account list model from ADR-0003
+  ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
 - Configurable performance measurement: `build/test-instance/generate-large-dataset.sh` creates a synthetic dataset (default: 1000 files à 4 KiB per user) and
   `build/test-instance/performance-test.sh` measures PROPFIND/GET/HEAD response times against configurable thresholds; both run via
   `RUN_PERF=1 ./regression-test.sh` ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))

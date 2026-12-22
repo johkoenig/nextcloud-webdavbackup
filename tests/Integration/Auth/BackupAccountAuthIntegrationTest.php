@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Integration\Auth;
 
+use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\AppInfo\Application;
 use OCA\WebdavBackup\Auth\BasicAuthParser;
 use OCA\WebdavBackup\Auth\BasicCredentials;
@@ -23,87 +24,90 @@ use PHPUnit\Framework\TestCase;
  * Nextcloud server services (IAppConfig, IHasher). All data is synthetic.
  */
 final class BackupAccountAuthIntegrationTest extends TestCase {
-    private IAppConfig $config;
-    private IHasher $hasher;
-    private BackupAccountAuth $auth;
-    private BasicAuthParser $parser;
+	private IAppConfig $config;
+	private IHasher $hasher;
+	private BackupAccountList $accountList;
+	private BackupAccountAuth $auth;
+	private BasicAuthParser $parser;
 
-    protected function setUp(): void {
-        $this->config = Server::get(IAppConfig::class);
-        $this->hasher = Server::get(IHasher::class);
-        $this->auth = new BackupAccountAuth($this->config, $this->hasher);
-        $this->parser = new BasicAuthParser();
+	protected function setUp(): void {
+		$this->config = Server::get(IAppConfig::class);
+		$this->hasher = Server::get(IHasher::class);
+		$this->accountList = new BackupAccountList($this->config);
+		$this->auth = new BackupAccountAuth($this->accountList, $this->hasher);
+		$this->parser = new BasicAuthParser();
 
-        // Clean slate: remove any leftover config from previous runs.
-        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE);
-        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH);
-    }
+		// Clean slate: remove any leftover config from previous runs.
+		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
+		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
+		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
+	}
 
-    protected function tearDown(): void {
-        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE);
-        $this->config->deleteKey(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH);
-    }
+	protected function tearDown(): void {
+		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
+		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
+		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
+	}
 
-    public function testVerifyFailsWhenNoConfigIsSet(): void {
-        $credentials = new BasicCredentials('any-handle', 'any-password');
-        self::assertFalse($this->auth->verify($credentials));
-    }
+	public function testVerifyFailsWhenNoAccountIsConfigured(): void {
+		$credentials = new BasicCredentials('backup', 'any-password');
+		self::assertFalse($this->auth->verify($credentials));
+	}
 
-    public function testVerifySucceedsWithCorrectCredentials(): void {
-        $handle = 'integration-test-handle';
-        $password = 'integration-test-password';
-        $hash = $this->hasher->hash($password);
+	public function testVerifySucceedsWithCorrectCredentials(): void {
+		$password = 'integration-test-password';
+		$hash = $this->hasher->hash($password);
+		$this->accountList->setPassword($hash);
 
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+		$credentials = new BasicCredentials('backup', $password);
+		self::assertTrue($this->auth->verify($credentials));
+	}
 
-        $credentials = new BasicCredentials($handle, $password);
-        self::assertTrue($this->auth->verify($credentials));
-    }
+	public function testVerifyFailsWithWrongPassword(): void {
+		$password = 'integration-test-password';
+		$hash = $this->hasher->hash($password);
+		$this->accountList->setPassword($hash);
 
-    public function testVerifyFailsWithWrongPassword(): void {
-        $handle = 'integration-test-handle';
-        $password = 'integration-test-password';
-        $hash = $this->hasher->hash($password);
+		$credentials = new BasicCredentials('backup', 'wrong-password');
+		self::assertFalse($this->auth->verify($credentials));
+	}
 
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+	public function testVerifyFailsWithWrongHandle(): void {
+		$password = 'integration-test-password';
+		$hash = $this->hasher->hash($password);
+		$this->accountList->setPassword($hash);
 
-        $credentials = new BasicCredentials($handle, 'wrong-password');
-        self::assertFalse($this->auth->verify($credentials));
-    }
+		$credentials = new BasicCredentials('wrong-handle', $password);
+		self::assertFalse($this->auth->verify($credentials));
+	}
 
-    public function testVerifyFailsWithWrongHandle(): void {
-        $handle = 'integration-test-handle';
-        $password = 'integration-test-password';
-        $hash = $this->hasher->hash($password);
+	public function testPasswordRotationInvalidatesOldSecret(): void {
+		$oldPassword = 'old-integration-password';
+		$newPassword = 'new-integration-password';
+		$this->accountList->setPassword($this->hasher->hash($oldPassword));
+		self::assertTrue($this->auth->verify(new BasicCredentials('backup', $oldPassword)));
 
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+		$this->accountList->setPassword($this->hasher->hash($newPassword));
+		self::assertFalse($this->auth->verify(new BasicCredentials('backup', $oldPassword)));
+		self::assertTrue($this->auth->verify(new BasicCredentials('backup', $newPassword)));
+	}
 
-        $credentials = new BasicCredentials('wrong-handle', $password);
-        self::assertFalse($this->auth->verify($credentials));
-    }
+	public function testParserAndAuthWorkTogether(): void {
+		$password = 'integration-test-password';
+		$hash = $this->hasher->hash($password);
+		$this->accountList->setPassword($hash);
 
-    public function testParserAndAuthWorkTogether(): void {
-        $handle = 'integration-test-handle';
-        $password = 'integration-test-password';
-        $hash = $this->hasher->hash($password);
+		$header = 'Basic ' . base64_encode('backup:' . $password);
+		$credentials = $this->parser->parse($header);
 
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_HANDLE, $handle);
-        $this->config->setValueString(Application::APP_ID, BackupAccountAuth::CONFIG_KEY_PASSWORD_HASH, $hash);
+		self::assertNotNull($credentials);
+		self::assertTrue($this->auth->verify($credentials));
+	}
 
-        $header = 'Basic ' . base64_encode($handle . ':' . $password);
-        $credentials = $this->parser->parse($header);
-
-        self::assertNotNull($credentials);
-        self::assertTrue($this->auth->verify($credentials));
-    }
-
-    public function testParserReturnsNullForInvalidHeader(): void {
-        self::assertNull($this->parser->parse(''));
-        self::assertNull($this->parser->parse('Bearer token'));
-        self::assertNull($this->parser->parse('Basic ' . base64_encode('no-colon')));
-        self::assertNull($this->parser->parse('Basic ' . base64_encode(':password')));
-    }
+	public function testParserReturnsNullForInvalidHeader(): void {
+		self::assertNull($this->parser->parse(''));
+		self::assertNull($this->parser->parse('Bearer token'));
+		self::assertNull($this->parser->parse('Basic ' . base64_encode('no-colon')));
+		self::assertNull($this->parser->parse('Basic ' . base64_encode(':password')));
+	}
 }

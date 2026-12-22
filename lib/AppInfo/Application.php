@@ -29,7 +29,8 @@ class Application extends App implements IBootstrap {
 
     #[\Override]
     public function register(IRegistrationContext $context): void {
-        // Registrations (mount provider, sabre plugin, occ commands, settings) are added here as they are implemented.
+        // Admin section and settings are declared in appinfo/info.xml (<settings>).
+        // Registrations (mount provider, sabre plugin, occ commands) are added here as they are implemented.
     }
 
     #[\Override]

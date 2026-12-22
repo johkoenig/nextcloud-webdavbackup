@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\WebdavBackup\Account;
+
+/**
+ * One backup account entry: a token-like handle plus its password hash.
+ *
+ * Backup accounts are not Nextcloud users; they exist only as entries in the
+ * app config account list (ADR-0003). Only the IHasher hash is ever stored,
+ * never the plaintext password.
+ *
+ * @psalm-api Used by the account list, the auth verifier, and the settings controller.
+ */
+final class BackupAccount {
+    public function __construct(
+        public readonly string $handle,
+        public readonly string $passwordHash,
+    ) {
+    }
+
+	/**
+	 * @return array{handle: string, passwordHash: string}
+	 */
+	public function toArray(): array {
+		return [
+			'handle' => $this->handle,
+			'passwordHash' => $this->passwordHash,
+		];
+	}
+
+	/**
+	 * @param array<array-key, mixed> $data
+	 */
+	public static function fromArray(array $data): ?self {
+		$handle = $data['handle'] ?? null;
+		$passwordHash = $data['passwordHash'] ?? null;
+		if (!is_string($handle) || $handle === '' || !is_string($passwordHash) || $passwordHash === '') {
+			return null;
+		}
+		return new self($handle, $passwordHash);
+	}
+}

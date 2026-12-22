@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
+  <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+  <rect width="32" height="32" rx="6" fill="#0082c9"/>
+  <path d="M8 12h16v3H8zm0 6h16v3H8zm0-9h10v3H8z" fill="#fff"/>
+  <circle cx="24" cy="23" r="4" fill="#fff"/>
+  <path d="M22.5 23l1 1 2-2" stroke="#0082c9" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -49,6 +49,7 @@ jobs:
       - changelog
       - php-quality
       - semgrep
+      - frontend
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -333,3 +334,24 @@ jobs:
           python -m venv "$RUNNER_TEMP/semgrep-venv"
           "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
           "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --metrics=off --config .semgrep/rules.yml --error $(git ls-files '*.php')
+
+  frontend:
+    name: "EG-CI-02: frontend lint and build gates pass"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install dependencies exclusively from the lockfile (EG-RPD-01)
+        run: npm ci --no-audit --no-fund
+      - name: ESLint (EG-CI-02)
+        run: npm run lint
+      - name: Stylelint (EG-CI-02)
+        run: npm run stylelint
+      - name: Production build (EG-CI-02)
+        run: npm run build

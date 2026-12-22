@@ -12,13 +12,13 @@ set -euo pipefail
 status=0
 while IFS= read -r f; do
   case "$f" in
-    *.json|composer.lock|LICENSE|.guidelines-version)
+    *.json|composer.lock|package-lock.json|LICENSE|.guidelines-version)
       # exempt: no comment syntax or verbatim license text
       continue
       ;;
   esac
   case "$f" in
-    *.md|*.yaml|*.yml|*.toml|*.xml|*.php|*.py|*.sh|*.bash|.gitignore|.editorconfig|.github/CODEOWNERS|.githooks/*)
+    *.md|*.yaml|*.yml|*.toml|*.xml|*.php|*.py|*.sh|*.bash|*.js|*.vue|*.ts|*.css|*.scss|*.svg|.gitignore|.editorconfig|.eslintrc.js|.stylelintrc.js|.github/CODEOWNERS|.githooks/*)
       if ! head -n 10 "$f" | grep -q 'SPDX-License-Identifier:'; then
         echo "missing SPDX-License-Identifier: $f"
         status=1

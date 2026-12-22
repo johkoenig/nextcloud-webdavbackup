@@ -99,6 +99,14 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   prefixed base URI. Real-HTTP tests probe the DAV tree below `/dav/` and verify that every unprefixed service-root path returns 404 without data (with and
   without credentials, including writes and encoded traversal), that traversal against `/dav/../` returns 404, and that write methods on DAV paths keep
   returning 403. ADR-0010 records the namespace decision.
+- [Issue #91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91): `tests/Unit/Account/` covers the account list model (`BackupAccountListTest`,
+  `BackupAccountTest`), password policy (`PasswordPolicyTest`: minimum length 16, instance policy event honoured), and password generation
+  (`PasswordGeneratorTest`: 32 characters, no `:` in the alphabet). `tests/Unit/Auth/BackupAccountAuthTest.php` covers credential verification against the
+  account list (wrong handle, wrong password, empty list, invalid JSON all fail closed). `tests/Unit/Controller/SettingsControllerTest.php` covers the admin API
+  endpoints (status, set password with policy rejection, generate password). `tests/Unit/Settings/` covers the admin section and settings form.
+  `tests/Integration/Account/BackupAccountListIntegrationTest.php` and `tests/Integration/Auth/BackupAccountAuthIntegrationTest.php` exercise the real
+  `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. The admin-UI Playwright E2E suite is planned and not yet
+  implemented; no coverage is claimed for it.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature
@@ -114,6 +122,9 @@ the repository root unless noted.
   [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
   [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification: `composer run lint`, `composer run psalm`, `composer run test:unit`,
   `composer run test:coverage:floor`, `composer audit`.
+- **Frontend quality gates** (CI / `EG-CI-02: frontend lint and build gates pass`): npm lockfile install, ESLint, Stylelint, production webpack build for the
+  Vue admin settings page. Owning issue: [#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91). Verification: `npm run lint`,
+  `npm run stylelint`, `npm run build`.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
