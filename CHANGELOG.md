@@ -23,9 +23,9 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 - The pipeline is split into two workflows following the Engineering Guidelines main snapshot (EG-CI-09): `CI` (`.github/workflows/ci.yml`) runs the classic
   guideline and quality checks as small parallel jobs, and `Nextcloud` (`.github/workflows/nextcloud.yml`) builds and tests the NC instances (phpunit matrix on
   NC 34/35, master-key encryption test on NC 35, performance probes without encryption on NC 35, rclone full cycle on NC 34/35; instance suite job names are
-  plain display labels per owner decision); each workflow is gated by one aggregate job `EG-CI-01: all checks are green before merge`, Semgrep remains the
-  blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks pinned separately in the ruleset
-  ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+  plain display labels per owner decision); each workflow is gated by one stable aggregate job (EG-CI-01, distinct names per workflow because required check
+  contexts are job names without workflow prefix), Semgrep remains the blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks
+  pinned separately in the ruleset ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
 
 ### Added
 

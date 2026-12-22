@@ -40,9 +40,11 @@ jobs:
   # Single pinned gate (EG-CI-01, pattern per EG-CI-09): the ruleset requires
   # exactly this check context on pull requests. Do not rename without
   # updating the ruleset in the same change. Inner job renames only touch
-  # the needs: list below.
+  # the needs: list below. The name differs from the CI workflow's aggregate
+  # because required check contexts are job names without workflow prefix,
+  # so two identically named aggregates would collide in the ruleset.
   nextcloud:
-    name: "EG-CI-01: all checks are green before merge"
+    name: "EG-CI-01: all Nextcloud suites are green before merge"
     if: always()
     needs:
       - phpunit
