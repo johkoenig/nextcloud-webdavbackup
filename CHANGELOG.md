@@ -14,6 +14,10 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 - Manifest format bumped to version 2: per-user manifests now contain only O(1) metadata (`totalBytes`, `lastModified`) from the file cache instead of a
   recursive per-file inventory with SHA-256 hashes; app manifests drop `totalFiles`; generation no longer walks the tree or reads file content, so PROPFIND
   response times are independent of dataset size ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
+- Reworked the README start page to be human-facing: it now states the project goal (a simple backup of the data that matters most — files, contacts, calendars,
+  and later app content like Kanban boards — with any WebDAV client or rclone), the target audience (small instances of up to about ten users, typically run by
+  a single person in their spare time), and the manual recovery model, and it carries a prominent alpha-stage warning (not for production use; the first App
+  Store release will take a while) with sparing emoji use ([#82](https://github.com/johkoenig/nextcloud-webdavbackup/issues/82))
 
 ### Added
 
