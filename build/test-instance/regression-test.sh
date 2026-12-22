@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#61/#62/#63).
+# Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#61/#62/#63/#68).
 # Runs against a fresh local test instance with synthetic data only.
 #
 # Verifies:
@@ -13,7 +13,8 @@
 #   - OPTIONS -> read-only Allow/DAV headers; HEAD -> metadata without a body
 #   - valid PROPFIND -> 207 with exact root/app/user child sets below files/
 #   - old user-centric paths and encoded traversal -> 404 without content or 5xx
-#   - global/app/user JSON manifests -> exact schema and source inventory (SHA-256)
+#   - global/app/user JSON manifests (v2, O(1) metadata) -> exact schema and
+#     source totals (totalBytes); no per-file inventory (issue #68)
 #   - per-user encrypted app/user manifests -> 403; global app list remains readable
 #   - unencrypted/master-key GET -> 200 with byte-identical content (cmp)
 #   - per-user encrypted GET -> 403 with unsupported-encryption header
@@ -23,6 +24,7 @@
 #     empty dirs, Unicode/reserved names, zero-change user-data and single-file
 #     modification pulls plus on-demand manifest refreshes
 #   - NC_LARGE_FILE_BYTES: streamed full GET, HEAD, and exact Range responses
+#   - RUN_PERF=1: large-dataset performance probes (see performance-test.sh)
 #   - owner, SSE, deleted-home, and trash/version measurements
 #   - direct entry point call -> 401 with credentials (core intercepts) /
 #     404 without credentials (guard); fail closed, no 5xx
@@ -423,7 +425,7 @@ import sys
 from pathlib import Path
 path = Path(sys.argv[1])
 payload = json.loads(path.read_text(encoding="utf-8"))
-payload["files"][0]["sha256"] = "0" * 64
+payload["totalBytes"] = 999999999
 path.write_text(json.dumps(payload), encoding="utf-8")
 PY
   if (assert_rclone_manifest "$source_manifest" "$negative_dest" "negative control") >/dev/null 2>&1; then
@@ -592,7 +594,7 @@ def load(name):
         raise SystemExit(f"FAIL: manifest validation: cannot load {name}: {error}") from error
     require(isinstance(payload, dict), f"{name} is not a JSON object")
     require(set(payload) >= {"version", "generated"}, f"{name} lacks version/generated")
-    require(payload["version"] == 1, f"{name} has unsupported version")
+    require(payload["version"] == 2, f"{name} has unsupported version")
     try:
         datetime.datetime.strptime(payload["generated"], "%Y-%m-%dT%H:%M:%SZ")
     except (KeyError, TypeError, ValueError) as error:
@@ -607,43 +609,28 @@ require(global_payload["appCount"] == 1, "global manifest app count mismatch")
 
 app_payload = load("app")
 require(
-    set(app_payload) == {"version", "generated", "app", "users", "totalFiles", "totalBytes"},
+    set(app_payload) == {"version", "generated", "app", "users", "totalBytes"},
     "app manifest schema mismatch",
 )
 require(app_payload["app"] == "files", "app manifest app ID mismatch")
 require(app_payload["users"] == ["testuser1", "testuser2", "testuser3"], "app manifest user list mismatch")
 source_files = [row for row in source if row.get("type") == "file"]
-require(app_payload["totalFiles"] == len(source_files), "app manifest totalFiles mismatch")
 require(app_payload["totalBytes"] == sum(int(row["size"]) for row in source_files), "app manifest totalBytes mismatch")
 
 for index, uid in enumerate(("testuser1", "testuser2", "testuser3"), start=1):
     payload = load(f"user{index}")
-    require(set(payload) == {"version", "generated", "user", "files"}, f"{uid} manifest schema mismatch")
+    require(set(payload) == {"version", "generated", "user", "totalBytes", "lastModified"}, f"{uid} manifest schema mismatch")
     require(payload["user"] == uid, f"{uid} manifest user mismatch")
-    require(isinstance(payload["files"], list), f"{uid} files is not a list")
     prefix = f"files/{uid}/"
-    expected = {
-        row["path"][len(prefix):]: row
+    expected_bytes = sum(
+        int(row["size"])
         for row in source_files
         if row["path"].startswith(prefix)
-    }
-    actual = {}
-    for entry in payload["files"]:
-        require(isinstance(entry, dict), f"{uid} has a non-object file entry")
-        require(set(entry) == {"path", "id", "etag", "sha256", "size", "mtime"}, f"{uid} file entry schema mismatch")
-        path = entry["path"]
-        require(isinstance(path, str) and path not in actual, f"{uid} has duplicate/invalid path")
-        actual[path] = entry
-    require(set(actual) == set(expected), f"{uid} complete file set mismatch")
-    for path, entry in actual.items():
-        source_row = expected[path]
-        require(type(entry["id"]) is int and entry["id"] > 0, f"{uid} {path} has invalid stable ID")
-        require(isinstance(entry["etag"], str) and bool(entry["etag"]), f"{uid} {path} has invalid ETag")
-        require(entry["sha256"] == source_row["sha256"], f"{uid} {path} SHA-256 mismatch")
-        require(type(entry["size"]) is int and entry["size"] == source_row["size"], f"{uid} {path} size mismatch")
-        require(type(entry["mtime"]) is int and entry["mtime"] > 0, f"{uid} {path} has invalid mtime")
+    )
+    require(payload["totalBytes"] == expected_bytes, f"{uid} totalBytes mismatch")
+    require(type(payload["lastModified"]) is int and payload["lastModified"] > 0, f"{uid} has invalid lastModified")
 
-print(f"ok: global/app/user manifests match {len(source_files)} source files, sizes, and SHA-256 hashes")
+print(f"ok: global/app/user manifests (v2) match source: totalBytes across {len(source_files)} files")
 PY
 }
 
@@ -732,7 +719,7 @@ import json
 from pathlib import Path
 payload = json.loads(Path("/tmp/regression-manifest-global.json").read_text(encoding="utf-8"))
 assert set(payload) == {"version", "generated", "apps", "appCount"}
-assert payload["version"] == 1 and payload["apps"] == ["files"] and payload["appCount"] == 1
+assert payload["version"] == 2 and payload["apps"] == ["files"] and payload["appCount"] == 1
 print("ok: global manifest schema is valid in per-user mode")
 PY
   for path in \
@@ -746,7 +733,7 @@ PY
     assert_no_server_error "$code" "per-user manifest refusal $path"
     assert_status 403 "$code" "per-user manifest refusal $path"
     assert_header /tmp/regression-manifest-refused.headers X-WebDAV-Backup-Status 'unsupported-encryption' "per-user manifest refusal $path"
-    if grep -q 'totalFiles\|sha256' /tmp/regression-manifest-refused.bin; then
+    if grep -q 'totalBytes\|lastModified\|totalFiles\|sha256' /tmp/regression-manifest-refused.bin; then
       fail "per-user manifest refusal $path leaked inventory metadata"
     fi
   done
@@ -943,11 +930,11 @@ import json
 from pathlib import Path
 path = Path("/tmp/regression-manifest-user1.json")
 payload = json.loads(path.read_text(encoding="utf-8"))
-payload["files"][0]["sha256"] = "0" * 64
+payload["totalBytes"] = 999999999
 path.write_text(json.dumps(payload), encoding="utf-8")
 PY
   if (validate_endpoint_manifests "$manifest_source") >/dev/null 2>&1; then
-    fail "manifest negative control accepted an altered SHA-256"
+    fail "manifest negative control accepted an altered totalBytes"
   fi
   mv /tmp/regression-manifest-user1.backup /tmp/regression-manifest-user1.json
   cp /tmp/regression-manifest-global.json /tmp/regression-manifest-global.backup
@@ -1078,6 +1065,15 @@ fi
 if [[ -n "${NC_LARGE_FILE_BYTES:-}" ]]; then
   echo "=== Large-file streaming ==="
   run_large_file_checks
+fi
+
+if [[ "${RUN_PERF:-0}" == "1" ]]; then
+  echo "=== Performance measurement (issue #68) ==="
+  echo "--- Generating large synthetic dataset ---"
+  ./generate-large-dataset.sh "$project" "$file" "$port"
+  echo "--- Running performance probes ---"
+  NC_PERF_HANDLE="$handle" NC_PERF_PASSWORD="$password" \
+    ./performance-test.sh "$project" "$file" "$port"
 fi
 
 echo "=== Edge cases ==="

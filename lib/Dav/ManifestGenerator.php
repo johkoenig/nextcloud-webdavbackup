@@ -9,11 +9,18 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
-use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\IAppConfig;
 use Sabre\DAV\Exception\Forbidden;
 
+/**
+ * Generates O(1) backup manifests from Nextcloud file-cache metadata.
+ *
+ * Manifest version 2 contains only metadata that is available in O(1)
+ * from the file cache (folder size, folder mtime). No recursive tree
+ * walk and no file content reads are performed, so generation stays
+ * cheap even for very large user trees (issue #68).
+ */
 final class ManifestGenerator {
     private readonly string $generatedAt;
     private readonly int $lastModified;
@@ -36,7 +43,7 @@ final class ManifestGenerator {
     public function generateGlobal(array $appIds): string {
         sort($appIds);
         return $this->encode([
-            'version' => 1,
+            'version' => 2,
             'generated' => $this->generatedAt,
             'apps' => $appIds,
             'appCount' => count($appIds),
@@ -47,116 +54,45 @@ final class ManifestGenerator {
      * @param array<string, Folder> $userFolders
      */
     public function generateApp(string $appId, array $userFolders): string {
+        $this->assertReadableEncryption();
         $users = [];
-        $totalFiles = 0;
         $totalBytes = 0;
         foreach ($userFolders as $uid => $folder) {
             $users[] = (string)$uid;
-            $summary = $this->summarize($folder);
-            $totalFiles += $summary['files'];
-            $totalBytes += $summary['bytes'];
+            $totalBytes += (int)$folder->getSize();
         }
         sort($users);
         return $this->encode([
-            'version' => 1,
+            'version' => 2,
             'generated' => $this->generatedAt,
             'app' => $appId,
             'users' => $users,
-            'totalFiles' => $totalFiles,
             'totalBytes' => $totalBytes,
         ]);
     }
 
     public function generateUser(string $uid, Folder $folder): string {
+        $this->assertReadableEncryption();
         return $this->encode([
-            'version' => 1,
+            'version' => 2,
             'generated' => $this->generatedAt,
             'user' => $uid,
-            'files' => $this->inventory($folder),
+            'totalBytes' => (int)$folder->getSize(),
+            'lastModified' => $folder->getMTime(),
         ]);
     }
 
     /**
-     * @return array{files: int, bytes: int}
+     * Refuses manifest generation when server-side encryption is enabled
+     * with per-user keys: folder sizes then reflect ciphertext bytes and
+     * would misrepresent the backup data volume. When encryption is
+     * disabled entirely or uses a master key, metadata reads are safe.
      */
-    private function summarize(Folder $folder): array {
-        $files = 0;
-        $bytes = 0;
-        foreach ($folder->getDirectoryListing() as $node) {
-            if ($node instanceof Folder) {
-                $summary = $this->summarize($node);
-                $files += $summary['files'];
-                $bytes += $summary['bytes'];
-                continue;
-            }
-            if (!$node instanceof File) {
-                throw new Forbidden('Unsupported node type in manifest inventory');
-            }
-            if ($node->isEncrypted() && !$this->canDecrypt()) {
-                throw new UnsupportedEncryptedContent();
-            }
-            $files++;
-            $bytes += (int)$node->getSize();
-        }
-        return ['files' => $files, 'bytes' => $bytes];
-    }
-
-    private function canDecrypt(): bool {
-        return $this->config->getValueBool('core', 'encryption_enabled')
-            && $this->config->getValueBool('encryption', 'useMasterKey', false);
-    }
-
-    /**
-     * @return list<array{path: string, id: int, etag: string, sha256: string, size: int, mtime: int}>
-     */
-    private function inventory(Folder $folder): array {
-        $entries = [];
-        $this->collectInventory($folder, '', $entries);
-        usort($entries, static fn (array $left, array $right): int => strcmp($left['path'], $right['path']));
-        return $entries;
-    }
-
-    /**
-     * @param list<array{path: string, id: int, etag: string, sha256: string, size: int, mtime: int}> $entries
-     */
-    private function collectInventory(Folder $folder, string $prefix, array &$entries): void {
-        foreach ($folder->getDirectoryListing() as $node) {
-            $name = $node->getName();
-            $path = $prefix === '' ? $name : $prefix . '/' . $name;
-            if ($node instanceof Folder) {
-                $this->collectInventory($node, $path, $entries);
-                continue;
-            }
-            if (!$node instanceof File) {
-                throw new Forbidden('Unsupported node type in manifest inventory');
-            }
-
-            $file = new HomeFileNode($node, $this->config);
-            $stream = $file->get();
-            if (!is_resource($stream)) {
-                throw new Forbidden('Could not read file for manifest inventory');
-            }
-            $context = hash_init('sha256');
-            try {
-                $size = hash_update_stream($context, $stream);
-            } finally {
-                fclose($stream);
-            }
-            if ($size !== $file->getSize()) {
-                throw new Forbidden('File size changed during manifest inventory');
-            }
-            $etag = $file->getETag();
-            if ($etag === null || $etag === '') {
-                throw new Forbidden('File has no ETag for manifest inventory');
-            }
-            $entries[] = [
-                'path' => 'data/' . $path,
-                'id' => $node->getId(),
-                'etag' => $etag,
-                'sha256' => hash_final($context),
-                'size' => $size,
-                'mtime' => $file->getLastModified(),
-            ];
+    private function assertReadableEncryption(): void {
+        $encryptionEnabled = $this->config->getValueBool('core', 'encryption_enabled');
+        $masterKey = $this->config->getValueBool('encryption', 'useMasterKey', false);
+        if ($encryptionEnabled && !$masterKey) {
+            throw new UnsupportedEncryptedContent();
         }
     }
 
