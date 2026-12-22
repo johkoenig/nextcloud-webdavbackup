@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # ============================================================================
-# Nextcloud 34 + WebDAV Backup app - single-container test instance for the
-# Synology Container Manager (issue #32). Synthetic data only, trusted
-# internal network only; never expose these ports to the internet.
+# Nextcloud 35 + WebDAV Backup app - self-contained local Docker test
+# instance (issue #32). Synthetic data only, trusted internal network only;
+# never expose these ports to the internet.
 #
 # Database: SQLite (SQLITE_DATABASE). The SQLite file lives inside the data
 # directory, which the reset wrapper wipes on every start - so the reset
@@ -20,11 +20,11 @@
 # keep existing state (troubleshooting).
 #
 # Ports: NC 34 uses the 34xxx range, NC 35 the 35xxx range, so both
-# variants can run side by side. 34080 = HTTP, 34443 = HTTPS.
+# variants can run side by side. 35080 = HTTP, 35443 = HTTPS.
 #
 # Adjust before use (lines marked <==):
-#   1) GITHUB_TOKEN : personal access token with read access to the private
-#                     repo johkoenig/nextcloud-webdavbackup (Contents: Read)
+#   1) GITHUB_TOKEN : only while the repository is private: a fine-grained
+#                     PAT with Contents: Read. Leave empty once it is public.
 #   2) optional     : BACKUP_PASSWORD, APP_BRANCH, NC_ENCRYPTION_MODE
 #
 # The self-signed certificate uses the fixed test name example.com on
@@ -33,37 +33,35 @@
 # ============================================================================
 services:
   nextcloud:
-    image: nextcloud:34-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441
-    container_name: nc34-webdavbackup
+    image: nextcloud:35-apache@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+    container_name: nc35-webdavbackup
     restart: unless-stopped
     ports:
-      # 34080 = HTTP, 34443 = HTTPS. NC_PORT below must match the HTTPS host
+      # 35080 = HTTP, 35443 = HTTPS. NC_PORT below must match the HTTPS host
       # port (info display only).
-      - "34080:80"
-      - "34443:443"
+      - "35080:80"
+      - "35443:443"
     environment:
       - "SQLITE_DATABASE=nextcloud"
       - "NEXTCLOUD_UPDATE=1" # opens the image entrypoint init gate for custom commands
       - "NEXTCLOUD_ADMIN_USER=admin"
       - "NEXTCLOUD_ADMIN_PASSWORD=admin" # synthetic test credentials
       # --- main adjustments: ---
-      - "NC_PORT=34443" # info display only, must match the HTTPS host port above
-      - "GITHUB_TOKEN=INSERT_TOKEN_HERE" # <== PAT (Contents: Read) for the private repo
+      - "NC_PORT=35443" # info display only, must match the HTTPS host port above
+      - "GITHUB_TOKEN=" # <== only required while the repository is private (Contents: Read)
       - "APP_BRANCH=main" # <== optional: other branch or tag to test
       # --- fine tuning (defaults fit the test): ---
       - "WDB_NO_RESET=0" # 1 = keep state instead of reset (troubleshooting)
-      - "NC_TRUSTED_DOMAINS=*" # '*' = allow every domain; or your NAS hostname
+      - "NC_TRUSTED_DOMAINS=*" # '*' = allow every host for this local test
       - "NC_ENCRYPTION_MODE=master" # none | master | per-user
       - "BACKUP_HANDLE=backup" # credentials for the WebDAV backup endpoint
       - "BACKUP_PASSWORD=backup-test-password" # <== optional: change
       - "APP_SOURCE_PATH=" # optional: mounted folder with app sources instead of git clone
     volumes:
       - "nc-data:/var/www/html"
-      # Optional instead of GITHUB_TOKEN: download the app as ZIP from GitHub,
-      # extract it, upload it via File Station to
-      # /volume1/docker/webdavbackup-app-source and activate the line below
-      # plus APP_SOURCE_PATH=/app-source:
-      # - "/volume1/docker/webdavbackup-app-source:/app-source:ro"
+      # Optional instead of cloning: mount a local app source directory and set
+      # APP_SOURCE_PATH=/app-source:
+      # - "/path/to/webdavbackup-app-source:/app-source:ro"
     logging:
       options:
         max-size: "5m"
@@ -72,7 +70,7 @@ services:
       - /bin/bash
       - -c
       - |
-        # Reset wrapper for the Synology test instance (nextcloud service). Runs as
+        # Reset wrapper for the local Docker test instance (nextcloud service). Runs as
         # the container entrypoint BEFORE the original nextcloud entrypoint. Wipes
         # /var/www/html so that EVERY container start provisions a completely fresh
         # instance. The database is SQLite (SQLITE_DATABASE); its file lives inside
@@ -98,7 +96,7 @@ services:
 
         log "writing provisioning script to /tmp/wdb-provision.sh ..."
         cat > /tmp/wdb-provision.sh <<'WDB_PROVISION_EOF'
-        # Provisioning for the Synology test instance. Runs as root INSIDE the
+        # Provisioning for the local Docker test instance. Runs as root INSIDE the
         # nextcloud container, after the image entrypoint finished the installation
         # and before apache starts. The reset wrapper (entrypoint) wipes all state
         # before this runs, so every start provisions a completely fresh instance:
@@ -166,7 +164,7 @@ services:
             if [ -f /tmp/wdb-src/appinfo/info.xml ]; then
               src=/tmp/wdb-src
             else
-              err "clone failed - check GITHUB_TOKEN and APP_BRANCH (the repo is private)"
+              err "clone failed - check APP_BRANCH, repository visibility, and GITHUB_TOKEN if private"
             fi
           fi
           if [ -n "$$src" ]; then
@@ -264,8 +262,8 @@ services:
         done
 
         # --- 8. synthetic files through the OCP filesystem API ---
-        # No HTTP Basic Auth as the test users (that hung on this NAS); writes go
-        # through the storage stack, so server-side encryption is handled properly.
+        # Write through the storage stack so server-side encryption is handled
+        # properly without HTTP authentication during provisioning.
         log "creating synthetic files ..."
         if ! runuser -u www-data -- php -r '
           require "/var/www/html/lib/base.php";
@@ -289,8 +287,8 @@ services:
         cat <<EOF
         [wdb-setup] ============================================================
         [wdb-setup] Provisioning complete! Test credentials (passwords are in your compose file):
-        [wdb-setup]   Nextcloud UI : https://<YOUR-NAS>:$$NC_PORT
-        [wdb-setup]   WebDAV Backup: https://<YOUR-NAS>:$$NC_PORT/remote.php/webdavbackup/
+        [wdb-setup]   Nextcloud UI : https://<DOCKER-HOST>:$$NC_PORT
+        [wdb-setup]   WebDAV Backup: https://<DOCKER-HOST>:$$NC_PORT/remote.php/webdavbackup/
         [wdb-setup]                  Handle: $$BACKUP_HANDLE
         [wdb-setup]   Test users   : testuser1 .. testuser3
         [wdb-setup] Starting Apache now - the server answers within a few seconds.

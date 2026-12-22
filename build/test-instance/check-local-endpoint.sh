@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Read-only PROPFIND/GET probes against a deployed Synology test instance.
+# Read-only PROPFIND/GET probes against a deployed local Docker test instance.
 # Makes no changes; safe to run against a running instance. Requires curl on
 # the machine running this script (not inside the container).
 #
-# Usage: ./check-endpoint.sh [base-url]
+# Usage: ./check-local-endpoint.sh [base-url]
 # Env:   HANDLE    backup handle              (default: backup)
 #        PASSWORD  backup password            (default: backup-test-password)
 #        TIMEOUT   per-probe timeout in s     (default: 30)
@@ -68,7 +68,5 @@ if [ "$failures" -eq 0 ]; then
   echo "All probes returned their expected status."
 else
   echo "$failures probe(s) deviated (see WARN/FAIL above)."
-  echo "Note: a FAIL on data/documents/readme.txt means the dummy files are missing"
-  echo "(known until a redeploy with the OCP-based file creation, commit 07336c7+)."
   exit 1
 fi
