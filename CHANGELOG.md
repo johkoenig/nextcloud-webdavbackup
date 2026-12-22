@@ -9,6 +9,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.1] - 2026-12-22
+
 ### Added
 
 - Blocking CI quality gates per Engineering Guidelines v1.0.0 ([#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3))
@@ -45,6 +47,10 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 - Engineering Guidelines pin bumped from v1.0.0 to v1.3.0 in `.guidelines-version`; AGENTS.md, CONTRIBUTING.md, and the pull request template now reference the
   pin file instead of restating the version, `tools/check_guidelines_pin.py` enforces that single-source invariant in CI, and a weekly guidelines-watch workflow
   opens an issue when a newer stable release exists upstream ([#43](https://github.com/johkoenig/nextcloud-webdavbackup/issues/43))
+- Removed stale private-repository references now that the repository is public: README status, the AGENTS.md branching rule (now documenting the active ruleset
+  protection), the CI CodeQL comment, and the local Docker harness docs; the GITHUB_TOKEN mechanism is removed from the local Docker harness (the public
+  repository clones anonymously), and ADR-0007 records its execution status with the publication sequence referenced from #30
+  ([#30](https://github.com/johkoenig/nextcloud-webdavbackup/issues/30))
 
 ### Fixed
 
