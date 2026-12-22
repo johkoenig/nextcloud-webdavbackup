@@ -6,11 +6,24 @@
 
 Closes #<issue-number> (replace with the issue this pull request resolves, EG-GIT-16)
 
+## Verification evidence
+
+- Exact head SHA:
+- Required run links for that SHA (EG-CI-07):
+- Checks not run or skipped, with reason (EG-TST-10):
+- Failure classification and comparable base-branch evidence, if applicable (EG-TST-09):
+
 ## Checklist
 
-- [ ] CI is green
+- [ ] Repository-wide pre-push gates ran with pinned tooling (EG-CI-07)
+- [ ] CI is green for the exact head SHA
 - [ ] Tests added or updated where applicable
+- [ ] Final diff reviewed after iterative fixes, including discarded or replaced approaches (EG-REV-14)
+- [ ] Every confirmed review finding produced a durable preventive artifact (EG-REV-13)
 - [ ] Documentation updated
 - [ ] No secrets, tokens, or personal data included
-- [ ] Commit messages follow Conventional Commits with mandatory scope
-- [ ] All review gates listed in the applicable version of the Engineering Guidelines’ [Code review conventions](https://github.com/johkoenig/engineering-guidelines/blob/v1.0.0/code-review.md) (`EG-REV-*`) have been checked and are resolved or explicitly justified as not applicable.
+- [ ] Diagnostics use structured field selection and synthetic data; no raw logs, request data, cookies, or unredacted stack traces (EG-COD-08, EG-PRV-10)
+- [ ] Commit messages follow Conventional Commits with mandatory scope and EG-GIT-21 AI attribution
+- [ ] All review gates listed in the applicable version of the Engineering Guidelines’
+  [Code review conventions](https://github.com/johkoenig/engineering-guidelines/blob/v1.0.0/code-review.md) (`EG-REV-*`) have been checked and are resolved or
+  explicitly justified as not applicable.

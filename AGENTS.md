@@ -5,14 +5,19 @@
 # AGENTS.md — working rules for this repository
 
 > Language: English. Code, commits, issues, pull requests, and these rules are English-only. Shared conventions live in
-> [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines), currently work in progress: follow the documents, but do not
-> reference rule numbers, they may change. Pinned guidelines version: v1.0.0 (see `.guidelines-version`).
+> [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines): follow the documents; rule IDs are stable since v1.0.0 and are
+> referenced where they add precision. Pinned guidelines version: v1.0.0 (see `.guidelines-version`).
 
 ## Non-negotiables
 
-- CI is the gate: every push to `main` and every pull request must be green.
+- CI is the gate: every push to `main` and every pull request must be green. Before every push, run the applicable repository-wide CI gates with their pinned
+  tooling; after every push, verify that all required runs exist for the exact head SHA — missing or stale runs are missing evidence, never successful
+  verification (EG-CI-07). After merging, verify the `main` pipeline on the exact merge commit and record the merge commit and non-sensitive run links at the
+  authoritative issue (EG-CI-08).
 - Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples.
-- Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period.
+- Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period. AI-assisted commits carry
+  the EG-GIT-21 attribution: the Author is git metadata only, the other party is credited via `Co-Authored-By: <Name> <Email>` followed directly by an
+  `AI: <model>` line naming the specific model; CI checks the attribution.
 - SemVer versions; release tags `vX.Y.Z` on `main`; snapshots and pre-releases (`-dev`, `-alpha`, `-rc`) are marked as pre-releases on GitHub and never
   published to the App Store.
 
@@ -52,14 +57,18 @@
 ## Streaming and response emission
 
 - Stream file content in bounded chunks and never buffer an entire file. Honor `Content-Length`, `HEAD`, `OPTIONS`, and requested byte ranges exactly.
-- Test over-read, invalid ranges, and altered bytes with negative controls; verify large-file transfers with SHA-256.
+- Test over-read, invalid ranges, and altered bytes with negative controls; verify large-file transfers by byte-level comparison (`cmp`), never through shell
+  command substitution (EG-TST-08).
 
 ## Acceptance testing
 
 - Unit tests alone are insufficient for routing, authentication, encryption, or data-path changes. Verify the exact revision on every supported Nextcloud major
-  using the focused real-HTTP and rclone acceptance suites before merge and the `main` pipeline after merge.
+  using the focused real-HTTP and rclone acceptance suites before merge and the `main` pipeline after merge (EG-TST-07).
 - Keep version matrices fail-fast disabled and require every leg. Use synthetic complete manifests, empty directories, Unicode and reserved-character names, and
   verify unchanged and single-file modification pulls.
+- Classify every failure before changing product code, tests, or the verification method: product defect, test defect, harness or methodology defect, or
+  pre-existing/environmental failure. Never weaken a test merely to make a run green; a claimed pre-existing failure requires a comparable base-branch run with
+  the same pinned tooling (EG-TST-09). Report skipped or unexecuted checks as not run, with the affected check and reason (EG-TST-10).
 - Admin-UI Playwright tests are not a substitute for DAV API tests. Do not claim coverage for unimplemented behavior; update `docs/testing-strategy.md` with the
   tests and their issue mapping.
 
@@ -67,7 +76,24 @@
 
 - Reuse and extend `build/test-instance/print-sanitized-log.sh` instead of creating ad-hoc log printers. Use structured field selection, suppress sensitive
   logs, and test redaction with negative controls.
-- Verify Nextcloud exception classes and fields against the pinned source for every supported version before catching or printing them.
+- Verify Nextcloud exception classes and fields against the pinned source for every supported version before catching or printing them; catch narrowly at the
+  relevant trust boundary (EG-COD-08).
+- Project-facing artifacts (issues, pull requests, commits, shared verification reports) use structured field selection and synthetic data: raw logs, request
+  data, cookies, secrets, and unredacted stack traces are forbidden there; full stack traces belong only in access-controlled operational logs (EG-COD-08,
+  EG-PRV-10).
+
+## Review and issue metadata
+
+- Every confirmed review finding produces a durable preventive artifact before the review closes: a rule plus an enforcement mechanism such as CI, a linter, a
+  test, a template, or a named human-review gate (EG-REV-13). After iterative fixes, re-review the final diff, including discarded or replaced approaches;
+  evidence from an earlier revision is not evidence for the final head SHA (EG-REV-14).
+- This repository has a single maintainer: self-approval is permitted (EG-GIT-19), and when the platform blocks self-approval the owner's functional acceptance
+  may be documented as a visible pull request comment recording the checked issue acceptance criteria, each review gate judged not applicable with its reason,
+  and the CI status for the exact head SHA (EG-REV-01).
+- Every issue carries exactly one native type (`Bug`, `Feature`, `Task`) and at least one type label (`bug`, `enhancement`, `documentation`, `question`); area
+  labels (`dependencies`, `ci`, `ui`, `security`, `testing`, `performance`) apply where applicable (EG-GIT-17). Project-specific extra labels in use:
+  `guidelines`, `php`, `github_actions`, `run-verification`, `accessibility`, `good first issue`, `help wanted`. The issue-metadata workflow validates both
+  layers on change; existing issues are backfilled by a maintainer when touched, never guessed by automation.
 
 ## Architecture boundaries
 
@@ -78,4 +104,6 @@
 ## Project-specific branching rule
 
 While this repository is private and the app is on a 0.x version, direct pushes to `main` are allowed. After the first stable release (or when the repo goes
-public), every change goes through a pull request with passing CI and human review.
+public), every change goes through a pull request with passing CI and human review. This matches the private 0.x playground exception whose authoritative
+definition lives in the Engineering Guidelines README ("Repository status"); the exception ends automatically at the first stable release or when the repository
+becomes public, whichever happens first (EG-GIT-15).
