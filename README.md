@@ -4,18 +4,26 @@
 
 # WebDAV Backup
 
-Nextcloud app (`webdavbackup`) that exposes a whole Nextcloud instance as one read-only WebDAV tree, so an external backup target (NAS, rclone, ...) can pull
-full backups over WebDAV.
+> ⚠️ **Alpha stage — not for production use.** This project is in an early alpha phase; do not rely on it for productive data. The first release in the
+> Nextcloud App Store will still take a while.
 
-- User home directories are exposed as read-only mounts below `files/<user-id>/data/`; team folders are planned for M1
-  ([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
-- Global, per-app, and per-user JSON manifests describe the app list, user list, and complete file inventory with stable IDs, ETags, SHA-256 hashes, sizes, and
-  mtimes.
-- Calendars, tasks, and contacts will be exported as virtual `.ics` / `.vcf` files (planned for v2).
-- Read-only by design: every write method is rejected with 403.
-- Basic Auth is validated against the app config via `OCP\Security\IHasher`. The phase 1 spike uses a single handle plus password hash in the app config; the M1
-  account model with multiple token-like handles and authorization profiles ([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)) and optional
-  per-account IP pinning (IP, CIDR, DynDNS, fail closed, [#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)) are planned.
+A Nextcloud app (`webdavbackup`) with a simple goal: **back up the data that matters most** — your files, your contacts, your calendars, and later app content
+like Kanban boards — with **any WebDAV client** or **rclone**.
+
+## 💡 What this app is about
+
+Your Nextcloud holds data that matters to you: your files, your contacts, your appointments. This app exposes that data as one plain, read-only WebDAV tree, so
+you can pull a backup with the tools you already have. No special backup software required.
+
+- **Simple by design.** The backup is an ordinary WebDAV tree. If your client speaks WebDAV, it can back up your Nextcloud.
+- **Recovery is manual.** This is explicitly *not* a fully automatic backup-with-restore solution. Bringing your Nextcloud back after a data loss takes manual
+  steps — in exchange, the backup itself stays simple and transparent. Simplicity is consciously traded against automation, especially in the recovery case.
+- **Read-only.** The app can never change your data; every write attempt is rejected.
+
+## 👥 Who this is for
+
+This app targets **small Nextcloud instances** — up to about ten users, typically run by a single person in their spare time for family, friends, or a small
+group. It is deliberately **not** aimed at large commercial installations.
 
 ## Status
 
@@ -24,7 +32,10 @@ Pre-alpha proof of concept (0.x). Not in the Nextcloud App Store yet. The implem
 document. The [roadmap](docs/roadmap.md) links the four roadmap umbrellas, [docs/architecture.md](docs/architecture.md) separates implemented from planned
 behavior, and architecture decisions are recorded in [docs/adr/](docs/adr/).
 
-## Usage
+Calendars, tasks, and contacts are planned to be exported as virtual `.ics` / `.vcf` files (v2); team folders are planned for M1
+([#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34)).
+
+## 🚀 Usage
 
 Install into `apps/` of a supported Nextcloud instance and enable the app. The current support window is **Nextcloud 34 (minimum) through Nextcloud 35
 (maximum)**; the machine-readable bounds are declared in `appinfo/info.xml`. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/` is
@@ -36,8 +47,9 @@ answers every request with 401. Point your backup client at:
 https://<your-nextcloud>/remote.php/webdavbackup/
 ```
 
-The backup tree uses technical app IDs at the top level and separates native content from JSON metadata. Manifests are generated on demand without a
-cross-request cache:
+User home directories are exposed as read-only mounts below `files/<user-id>/data/`. Global, per-app, and per-user JSON manifests describe the app list, user
+list, and complete file inventory with stable IDs, ETags, SHA-256 hashes, sizes, and mtimes. The backup tree uses technical app IDs at the top level and
+separates native content from JSON metadata. Manifests are generated on demand without a cross-request cache:
 
 ```text
 /remote.php/webdavbackup/
@@ -57,23 +69,7 @@ Example pull with rclone (the destination contains the same tree, including all 
 rclone sync webdav: /backups/nextcloud --webdav-url https://<your-nextcloud>/remote.php/webdavbackup/ --webdav-username <account> --webdav-password <password> --webdav-vendor owncloud
 ```
 
-## Development
-
-See [AGENTS.md](AGENTS.md) and the [testing strategy](docs/testing-strategy.md) for the suite structure and test-to-issue coverage map. A reproducible local
-test instance with synthetic data only is provided under `build/test-instance/`. After starting the instance and running `setup.sh`, the focused real-HTTP
-regression test for the DAV endpoint (issue #23) runs with:
-
-```sh
-cd build/test-instance
-./regression-test.sh
-```
-
-The optional `RUN_RCLONE=1` mode also verifies complete file/directory/JSON-manifest inventories, unchanged user-data and single-file modification pulls, and
-special-character fixtures. On-demand manifests are excluded only from the unchanged user-data transfer measurement and are validated separately by semantic
-JSON comparison. `NC_LARGE_FILE_BYTES=33554432` adds streamed large-file and Range checks. The blocking Full Cycle workflow runs both modes on NC 34 and NC 35;
-see [the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
-
-### Spike endpoint (phase 1)
+## Spike endpoint (phase 1)
 
 The app currently exposes a spike-stage WebDAV endpoint at `/remote.php/webdavbackup/` ([#12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12)).
 It serves the configured user homes read-only below `files/<user-id>/data/` (all write methods return 403) and requires Basic Auth against the app config. The
@@ -105,7 +101,25 @@ occ config:app:set webdavbackup exposed_home_users --value='["<user-one>", "<use
 ```
 
 The password hash must be produced with the server's `OCP\Security\IHasher`; only the hash is stored, never the password. Deleted or disabled users are skipped
-(fail closed). This spike configuration is replaced by the M1 account model with token-like handles.
+(fail closed). This spike configuration is replaced by the M1 account model with multiple token-like handles and authorization profiles
+([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)); optional per-account IP pinning (IP, CIDR, DynDNS, fail closed) is tracked in
+[#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34).
+
+## Development
+
+See [AGENTS.md](AGENTS.md) and the [testing strategy](docs/testing-strategy.md) for the suite structure and test-to-issue coverage map. A reproducible local
+test instance with synthetic data only is provided under `build/test-instance/`. After starting the instance and running `setup.sh`, the focused real-HTTP
+regression test for the DAV endpoint (issue #23) runs with:
+
+```sh
+cd build/test-instance
+./regression-test.sh
+```
+
+The optional `RUN_RCLONE=1` mode also verifies complete file/directory/JSON-manifest inventories, unchanged user-data and single-file modification pulls, and
+special-character fixtures. On-demand manifests are excluded only from the unchanged user-data transfer measurement and are validated separately by semantic
+JSON comparison. `NC_LARGE_FILE_BYTES=33554432` adds streamed large-file and Range checks. The blocking Full Cycle workflow runs both modes on NC 34 and NC 35;
+see [the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
 
 ## Authors
 

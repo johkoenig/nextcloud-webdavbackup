@@ -9,6 +9,13 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ## [Unreleased]
 
+### Changed
+
+- Reworked the README start page to be human-facing: it now states the project goal (a simple backup of the data that matters most — files, contacts, calendars,
+  and later app content like Kanban boards — with any WebDAV client or rclone), the target audience (small instances of up to about ten users, typically run by
+  a single person in their spare time), and the manual recovery model, and it carries a prominent alpha-stage warning (not for production use; the first App
+  Store release will take a while) with sparing emoji use ([#82](https://github.com/johkoenig/nextcloud-webdavbackup/issues/82))
+
 ## [0.1.0-alpha.1] - 2026-12-22
 
 ### Added
