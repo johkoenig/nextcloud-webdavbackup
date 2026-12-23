@@ -38,8 +38,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Added
 
-- Admin UI v1: Vue settings page (Nextcloud design system) for the M1 backup account password workflow — set/rotate the password of the single `backup` account
-  (min 16 characters, instance password policy honoured via `ValidatePasswordPolicyEvent`), generate 32-character passwords without `:` via
+- Admin UI v1: admin settings page (vanilla JS, no build step) for the M1 backup account password workflow — set/rotate the password of the single `backup`
+  account (min 16 characters, instance password policy honoured via `ValidatePasswordPolicyEvent`), generate 32-character passwords without `:` via
   `OCP\Security\ISecureRandom`, one-time secret display, only `OCP\Security\IHasher` hashes stored; replaces the transitional spike config keys
   `basic_auth_handle` / `basic_auth_password_hash` with the account list model from ADR-0003
   ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))

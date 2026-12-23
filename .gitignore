@@ -8,7 +8,6 @@ Thumbs.db
 .idea/
 .vscode/
 /node_modules/
-/js/
 /build/coverage/
 /build/.phpunit.cache/
 

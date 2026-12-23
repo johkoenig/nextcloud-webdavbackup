@@ -15,8 +15,9 @@ use OCP\Settings\ISettings;
 use OCP\Util;
 
 /**
- * Admin settings page hosting the Vue app for the backup account password
- * workflow (issue #91).
+ * Admin settings page hosting the backup account password workflow
+ * (issue #91). The frontend is a vanilla JS file served from js/ (no build
+ * step); a Vue rebuild is tracked as a follow-up.
  *
  * @psalm-api Instantiated by the Nextcloud DI container.
  */

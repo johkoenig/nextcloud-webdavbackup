@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\WebdavBackup\Settings;
 
 use OCP\IL10N;
+use OCP\IURLGenerator;
 use OCP\Settings\IIconSection;
 
 /**
@@ -20,6 +21,7 @@ use OCP\Settings\IIconSection;
 final class AdminSection implements IIconSection {
 	public function __construct(
 		private readonly IL10N $l10n,
+		private readonly IURLGenerator $urlGenerator,
 	) {
 	}
 
@@ -40,6 +42,6 @@ final class AdminSection implements IIconSection {
 
 	#[\Override]
 	public function getIcon(): string {
-		return '/apps/webdavbackup/img/app.svg';
+		return $this->urlGenerator->imagePath('webdavbackup', 'app.svg');
 	}
 }

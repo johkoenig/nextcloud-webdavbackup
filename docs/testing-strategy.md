@@ -122,9 +122,6 @@ the repository root unless noted.
   [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
   [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification: `composer run lint`, `composer run psalm`, `composer run test:unit`,
   `composer run test:coverage:floor`, `composer audit`.
-- **Frontend quality gates** (CI / `EG-CI-02: frontend lint and build gates pass`): npm lockfile install, ESLint, Stylelint, production webpack build for the
-  Vue admin settings page. Owning issue: [#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91). Verification: `npm run lint`,
-  `npm run stylelint`, `npm run build`.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).

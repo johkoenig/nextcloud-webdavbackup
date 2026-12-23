@@ -11,34 +11,33 @@ namespace OCA\WebdavBackup\Tests\Unit\Settings;
 
 use OCA\WebdavBackup\Settings\AdminSection;
 use OCP\IL10N;
+use OCP\IURLGenerator;
 use PHPUnit\Framework\TestCase;
 
 final class AdminSectionTest extends TestCase {
-	public function testGetID(): void {
+	private function makeSection(): AdminSection {
 		$l10n = $this->createStub(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$section = new AdminSection($l10n);
-		self::assertSame('webdavbackup', $section->getID());
+		$urlGenerator = $this->createStub(IURLGenerator::class);
+		$urlGenerator->method('imagePath')->willReturn('/apps/webdavbackup/img/app.svg');
+		return new AdminSection($l10n, $urlGenerator);
+	}
+
+	public function testGetID(): void {
+		self::assertSame('webdavbackup', $this->makeSection()->getID());
 	}
 
 	public function testGetName(): void {
-		$l10n = $this->createStub(IL10N::class);
-		$l10n->method('t')->willReturnArgument(0);
-		$section = new AdminSection($l10n);
-		self::assertSame('WebDAV Backup', $section->getName());
+		self::assertSame('WebDAV Backup', $this->makeSection()->getName());
 	}
 
 	public function testGetPriority(): void {
-		$l10n = $this->createStub(IL10N::class);
-		$section = new AdminSection($l10n);
-		$priority = $section->getPriority();
+		$priority = $this->makeSection()->getPriority();
 		self::assertGreaterThanOrEqual(0, $priority);
 		self::assertLessThanOrEqual(99, $priority);
 	}
 
 	public function testGetIcon(): void {
-		$l10n = $this->createStub(IL10N::class);
-		$section = new AdminSection($l10n);
-		self::assertSame('/apps/webdavbackup/img/app.svg', $section->getIcon());
+		self::assertSame('/apps/webdavbackup/img/app.svg', $this->makeSection()->getIcon());
 	}
 }
