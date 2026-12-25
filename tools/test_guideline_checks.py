@@ -5,7 +5,11 @@
 Run from the repository root: python3 -m unittest discover -s tools -p 'test_*.py'
 """
 
+import io
+import json
+import os
 import unittest
+from contextlib import redirect_stdout
 from unittest import mock
 
 import check_ai_attribution
@@ -33,6 +37,29 @@ class BranchNameTests(unittest.TestCase):
     def test_description_without_issue_number_is_valid(self) -> None:
         """The issue number is optional for every prefix."""
         self.assertTrue(check_branch_name.is_valid_branch_name("vibe/update-dependencies"))
+
+    def test_dependabot_native_names_are_valid(self) -> None:
+        """Native Dependabot names allow underscores, dots, and extra slashes."""
+        valid_names = (
+            "dependabot/composer/minor-patch-f20631150e",
+            "dependabot/github_actions/minor-patch-30f8f9a2ab",
+            "dependabot/github_actions/actions/checkout-7.0.1",
+            "dependabot/npm_and_yarn/package-1.0.0",
+        )
+        for name in valid_names:
+            with self.subTest(name=name):
+                self.assertTrue(check_branch_name.is_valid_branch_name(name))
+
+    def test_dependabot_native_names_stay_lowercase_and_nonempty(self) -> None:
+        """Uppercase, empty, and incomplete native names remain invalid."""
+        invalid_names = (
+            "dependabot/github_actions/Actions/checkout-7.0.1",
+            "dependabot/",
+            "dependabot/github_actions/minor-patch-",
+        )
+        for name in invalid_names:
+            with self.subTest(name=name):
+                self.assertFalse(check_branch_name.is_valid_branch_name(name))
 
     def test_invalid_branch_names_fail(self) -> None:
         """Unknown prefixes, uppercase text, underscores, and missing slashes fail."""
@@ -113,6 +140,24 @@ class PrReferenceTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertFalse(check_pr_reference.has_issue_reference(body))
 
+    def run_main(self, body: str, actor: str) -> int:
+        """Run the entry point with a synthetic body and actor."""
+        with (
+            mock.patch.dict(os.environ, {"PR_BODY": body, "PR_ACTOR": actor}, clear=True),
+            redirect_stdout(io.StringIO()),
+        ):
+            return check_pr_reference.main()
+
+    def test_dependabot_actor_is_exempt(self) -> None:
+        """Only the Dependabot actor receives the issue-reference exemption."""
+        self.assertEqual(0, self.run_main("Bumps x from 1 to 2", "dependabot[bot]"))
+        self.assertEqual(1, self.run_main("Bumps x from 1 to 2", "somebot[bot]"))
+
+    def test_other_actors_still_need_a_reference(self) -> None:
+        """The existing reference requirement remains unchanged for humans."""
+        self.assertEqual(1, self.run_main("No issue here", "johkoenig"))
+        self.assertEqual(0, self.run_main("Closes #42", "johkoenig"))
+
 
 class IssueMetadataTests(unittest.TestCase):
     """Cover the EG-GIT-17 native type and type label layers."""
@@ -133,9 +178,28 @@ class IssueMetadataTests(unittest.TestCase):
         self.assertEqual(len(check_issue_metadata.validate_issue(issue)), 1)
 
     def test_pull_request_needs_only_type_label(self) -> None:
-        """Pull requests are validated against type labels only."""
-        self.assertEqual(check_issue_metadata.validate_labels({"labels": [{"name": "enhancement"}]}), [])
-        self.assertEqual(len(check_issue_metadata.validate_labels({"labels": []})), 1)
+        """Pull requests are validated against their allowed type labels."""
+        allowed = check_issue_metadata.PR_TYPE_LABELS
+        self.assertEqual(check_issue_metadata.validate_labels({"labels": [{"name": "enhancement"}]}, allowed), [])
+        self.assertEqual(len(check_issue_metadata.validate_labels({"labels": []}, allowed)), 1)
+        self.assertEqual(len(check_issue_metadata.validate_labels({"labels": [{"name": "php"}]}, allowed)), 1)
+
+    def test_dependencies_label_is_pr_only(self) -> None:
+        """Dependency updates pass for PRs but not as an issue type label."""
+        payload = {"labels": [{"name": "dependencies"}, {"name": "github_actions"}]}
+        self.assertEqual(check_issue_metadata.validate_labels(payload, check_issue_metadata.PR_TYPE_LABELS), [])
+        issue = {"type": {"name": "Task"}, "labels": [{"name": "dependencies"}]}
+        self.assertEqual(len(check_issue_metadata.validate_issue(issue)), 1)
+
+    def test_main_accepts_dependabot_pull_request_labels(self) -> None:
+        """The entry point applies the PR-specific label set."""
+        event = json.dumps({"pull_request": {"labels": [{"name": "dependencies"}, {"name": "php"}]}})
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_EVENT_PATH": "event.json"}, clear=True),
+            mock.patch("builtins.open", mock.mock_open(read_data=event)),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(0, check_issue_metadata.main())
 
 
 class GuidelinesPinTests(unittest.TestCase):
