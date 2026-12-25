@@ -3,13 +3,13 @@
 name: Nextcloud
 
 # Nextcloud instance suites: the app is built into real NC instances and
-# tested there (acceptance testing per docs/testing-strategy.md). Structure follows the Engineering Guidelines template
-# snapshot (eg.yml): exactly one aggregate job ("EG-DEV-50: all checks are
-# green before merge") needs all suites and is the only required check of this
-# workflow in the branch protection ruleset; inner job names are display
-# labels and are never pinned. Per owner decision (issue #8) the instance
-# suite job names carry no rule-ID prefix. The classic guideline checks live
-# in ci.yml (workflow "CI").
+# tested there (acceptance testing per docs/testing-strategy.md). Structure follows
+# the Engineering Guidelines template (eg.yml): exactly one aggregate job
+# ("DEV-50: all checks are green before merge") needs all suites and is the only
+# required check of this workflow in the branch protection ruleset; inner job names
+# are display labels and are never pinned. Per owner decision (issue #8) the instance
+# suite job names carry no rule-ID prefix. The generic guideline checks live in
+# eg.yml (workflow "EG"); product-specific PHP gates live in ci.yml (workflow "CI").
 #
 # Suite scope (owner decisions, issue #8):
 # - Encryption is tested with master keys only, on the highest supported NC
@@ -44,7 +44,7 @@ jobs:
   # because required check contexts are job names without workflow prefix,
   # so two identically named aggregates would collide in the ruleset.
   nextcloud:
-    name: "EG-DEV-50: all Nextcloud suites are green before merge"
+    name: "DEV-50: all Nextcloud suites are green before merge"
     if: always()
     needs:
       - phpunit

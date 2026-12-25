@@ -2,14 +2,9 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 name: CI
 
-# Classic engineering-guideline and quality checks (EG-DEV-50).
-# Structure follows the Engineering Guidelines template (eg.yml): many small,
-# fast, parallel jobs whose names state what they ensure as
-# "<rule-id>: <subject> <verb phrase>". Inner job names are display labels
-# and are never pinned as required checks; exactly one aggregate job per
-# workflow ("EG-DEV-50: all checks are green before merge") needs all other
-# jobs and is the single required check in the branch protection ruleset.
-# The Nextcloud instance suites live in nextcloud.yml (workflow "Nextcloud").
+# Product-specific PHP quality and SAST gates. The generic Engineering
+# Guidelines pipeline lives in eg.yml (workflow "EG") and is independent of
+# the production code. Nextcloud instance suites live in nextcloud.yml.
 on:
   pull_request:
   push:
@@ -23,31 +18,13 @@ permissions:
   contents: read
 
 jobs:
-  # Single pinned gate (EG-DEV-50, pattern per the EG template): the ruleset
+  # Single pinned gate for the product pipeline (EG-DEV-50). The ruleset
   # requires exactly this check context on pull requests. Do not rename
-  # without updating the ruleset in the same change. Inner job renames only
-  # touch the needs: list below.
+  # without updating the ruleset in the same change.
   ci:
-    name: "EG-DEV-50: all checks are green before merge"
+    name: "DEV-50: PHP quality gates are green before merge"
     if: always()
     needs:
-      - required-files
-      - spdx-headers
-      - markdownlint
-      - mdformat
-      - commit-messages
-      - ai-attribution
-      - branch-name
-      - pr-reference
-      - pr-metadata
-      - eg-config
-      - tool-tests
-      - workflow-job-names
-      - workflow-aggregate
-      - action-pins
-      - workflow-permissions
-      - workflow-deployments
-      - changelog
       - php-quality
       - semgrep
     runs-on: ubuntu-latest
@@ -62,242 +39,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: python3 .github/workflows/tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
 
-  required-files:
-    name: "repository contracts are met"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Existence checks: LICENSE (EG-LAW-10), CONTRIBUTING.md, AGENTS.md
-      # (EG-DOC-20), AUTHORS.md (EG-LAW-20), THIRD-PARTY-LICENSES.md
-      # (EG-LAW-21), SECURITY.md (EG-SEC-30), issue and pull request
-      # templates (EG-DEV-51), dependabot (EG-SEC-31), guidelines consumer
-      # config (ADR-0003).
-      - name: Check required files
-        run: |
-          set -eu
-          status=0
-          for f in LICENSE AUTHORS.md CONTRIBUTING.md AGENTS.md SECURITY.md THIRD-PARTY-LICENSES.md .eg.yaml eg.schema.json .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml .github/workflows/ci.yml .github/workflows/nextcloud.yml .github/workflows/issue.yaml .github/workflows/guidelines-watch.yml; do
-            [ -e "$f" ] || { echo "missing required file: $f"; status=1; }
-          done
-          exit "$status"
-
-  spdx-headers:
-    name: "EG-LAW-11: SPDX headers are present"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: SPDX headers on every comment-capable file (EG-LAW-11)
-        run: python3 .github/workflows/tools/check_spdx_headers.py
-
-  markdownlint:
-    name: "EG-DOC-30: markdown files are lint-clean"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Markdown lint (EG-DOC-30)
-        run: |
-          npm install --global markdownlint-cli2@0.25.0
-          markdownlint-cli2
-
-  mdformat:
-    name: "EG-DOC-31: markdown formatting and tables are canonical"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # GitHub templates carry YAML frontmatter and are exempt from mdformat,
-      # the same rationale as the ignores in .markdownlint-cli2.yaml.
-      - name: mdformat + compact tables (EG-DOC-30, EG-DOC-31), then fail on diff
-        run: |
-          python -m venv "$RUNNER_TEMP/mdformat-venv"
-          "$RUNNER_TEMP/mdformat-venv/bin/pip" install --quiet mdformat==1.0.0 mdformat-gfm==1.0.0
-          FILES=$(git ls-files '*.md' | grep -v '^\.github/')
-          "$RUNNER_TEMP/mdformat-venv/bin/mdformat" $FILES
-          python3 .github/workflows/tools/compact_tables.py $FILES
-          git diff --exit-code
-
-  commit-messages:
-    name: "EG-DEV-10: commit messages are conventional"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Full history for the commit-message lint range (EG-DEV-10).
-          fetch-depth: 0
-      - name: Commit messages (EG-DEV-10)
-        run: |
-          set -eu
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            range="origin/main..HEAD"
-          else
-            range="${{ github.event.before }}..${{ github.sha }}"
-          fi
-          .github/workflows/tools/lint-commit-messages.sh "$range"
-
-  ai-attribution:
-    name: "EG-DEV-40: AI contributions are attributed"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: AI attribution (EG-DEV-40)
-        run: |
-          set -eu
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/main"
-            head="HEAD"
-          else
-            base="${{ github.event.before }}"
-            head="${{ github.sha }}"
-          fi
-          python3 .github/workflows/tools/check_ai_attribution.py "$base" "$head"
-
-  branch-name:
-    name: "EG-DEV-21: branch names are valid"
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Branch name (EG-DEV-21)
-        run: python3 .github/workflows/tools/check_branch_name.py "${{ github.head_ref }}"
-
-  pr-reference:
-    name: "EG-DEV-30: pull requests reference an issue"
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pull request issue reference (EG-DEV-30)
-        run: python3 .github/workflows/tools/check_pr_issue_ref.py
-
-  pr-metadata:
-    name: "EG-DEV-31: pull request type label is set"
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pull request metadata (EG-DEV-31)
-        run: python3 .github/workflows/tools/check_issue_metadata.py
-
-  eg-config:
-    name: "EG-DOC-10: guidelines configuration is valid"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Pinned CI toolchain (EG-COD-21): jsonschema + pyyaml for the config check.
-      - name: Install pinned CI toolchain
-        run: python3 -m pip install -r requirements-ci.txt
-      # Consumer .eg.yaml against the JSON Schema and semantic rules (ADR-0003).
-      - name: Check EG config (ADR-0003)
-        run: python3 .github/workflows/tools/check_eg_config.py
-
-  tool-tests:
-    name: "EG-DEV-50: tool contract tests pass"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Guideline check tool tests
-        run: python3 -m unittest discover -s tests -p 'test_*.py'
-
-  workflow-job-names:
-    name: "EG-DEV-50: job names are explicit"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Every job sets an explicit name (EG-DEV-50)
-        run: python3 .github/workflows/tools/check_workflow_job_names.py
-
-  workflow-aggregate:
-    name: "EG-DEV-50: workflow aggregates cover all jobs"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Workflow aggregate contract (EG-DEV-50)
-        run: python3 .github/workflows/tools/check_workflow_aggregate.py
-
-  action-pins:
-    name: "EG-SEC-21: actions are pinned to commit SHAs"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Action pinning (EG-SEC-21)
-        run: python3 .github/workflows/tools/check_action_pins.py
-
-  workflow-permissions:
-    name: "EG-SEC-22: workflow permissions are least-privilege"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Workflow permission hygiene (EG-SEC-22)
-        run: python3 .github/workflows/tools/check_workflow_hygiene.py --check permissions
-
-  workflow-deployments:
-    name: "EG-DEV-11: deployments trigger only on release tags"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Deployment trigger hygiene (EG-DEV-11)
-        run: python3 .github/workflows/tools/check_workflow_deployments.py
-
-  changelog:
-    name: "EG-DOC-41: changelog follows Keep a Changelog"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Changelog structure (EG-DOC-41)
-        run: python3 .github/workflows/tools/check_changelog.py
-
   php-quality:
-    name: "EG-DEV-50: PHP quality gates pass"
+    name: "DEV-50: PHP quality gates pass"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -329,7 +72,7 @@ jobs:
         run: composer audit --no-interaction
 
   semgrep:
-    name: "EG-SEC-20: Semgrep PHP SAST gate is green"
+    name: "SEC-20: Semgrep PHP SAST gate is green"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
