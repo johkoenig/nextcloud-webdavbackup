@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # Creates synthetic test data on a local test instance. Synthetic data only.
 # Installs the instance when needed and uses bounded waits with sanitized
 # diagnostics. NC_ENCRYPTION_MODE selects none, master (default), or per-user keys.

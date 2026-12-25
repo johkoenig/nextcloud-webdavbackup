@@ -1,26 +1,27 @@
-<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
-
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
 
 # AGENTS.md — working rules for this repository
 
 > Language: English. Code, commits, issues, pull requests, and these rules are English-only. Shared conventions live in
-> [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines): follow the documents; rule IDs are stable since v1.0.0 and are
-> referenced where they add precision. The pinned guidelines version is recorded in `.guidelines-version`.
+> [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines): follow the documents; rule IDs follow the V2 catalog (five subjects)
+> and are referenced where they add precision. The pinned guidelines version is recorded as `guidelines_version` in `.eg.yaml` (ADR-0003); consumers re-check
+> rules whose `last-change` marker is semver-newer than the pin (ADR-0002).
 
 ## Non-negotiables
 
 - CI is the gate: every push to `main` and every pull request must be green. Before every push, run the applicable repository-wide CI gates with their pinned
   tooling; after every push, verify that all required runs exist for the exact head SHA — missing or stale runs are missing evidence, never successful
-  verification (EG-CI-07). After merging, verify the `main` pipeline on the exact merge commit and record the merge commit and non-sensitive run links at the
-  authoritative issue (EG-CI-08).
-- Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples.
-- Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period. AI-assisted commits carry
-  the EG-GIT-21 attribution in one of two variants: when the human developer is the Author (git metadata), an `Assisted-by: <model>` line names the specific
-  model; when the AI tool is the Author, the human operator is credited via `Co-Authored-By: <Name> <Email>` followed directly by an `AI: <model>` line naming
-  the specific model. CI checks the attribution.
+  verification (EG-DEV-50, EG-COD-21). After merging, verify the `main` pipeline on the exact merge commit and record the merge commit and non-sensitive run
+  links at the authoritative issue (EG-DEV-50).
+- Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples (EG-SEC-10, EG-SEC-11).
+- Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period (EG-DEV-10). AI-assisted
+  commits carry the EG-DEV-40 attribution: when the human developer is the Author (git metadata), crediting a known AI tool via `Co-Authored-By` is sufficient
+  (an `Assisted-by: <model>` or `AI: <model>` line is recommended); when the AI tool is the Author, the human operator must be credited via
+  `Co-Authored-By: <Name> <Email>`. CI checks the attribution.
 - SemVer versions; release tags `vX.Y.Z` on `main`; snapshots and pre-releases (`-dev`, `-alpha`, `-rc`) are marked as pre-releases on GitHub and never
-  published to the App Store.
+  published to the App Store (EG-DEV-11).
 
 ## AI-assisted contributions
 
@@ -28,12 +29,12 @@ This repository aligns its AI contribution rules with the [Nextcloud AI Contribu
 which applies when contributing to Nextcloud community repositories (for example `nextcloud/app-certificate-requests`). The policy text stays in its
 authoritative Nextcloud location; this section only references it and states the repository-specific rules.
 
-- **Attribution (EG-GIT-21).** AI-assisted commits use one of two variants. When the human developer is the Author (git metadata), an `Assisted-by: <model>`
-  line names the specific model — the AI tool name and email are omitted. When the AI tool is the Author, the human operator is credited via
-  `Co-Authored-By: <Name> <Email>` followed directly by an `AI: <model>` line. Without AI assistance no authorship trailers are added. CI checks the attribution
-  with `tools/check_ai_attribution.py`.
+- **Attribution (EG-DEV-40).** When the human developer is the Author (git metadata), crediting a known AI tool via `Co-Authored-By` is sufficient attribution;
+  an `Assisted-by: <model>` or `AI: <model>` line naming the specific model is recommended. When the AI tool is the Author, the human operator is credited via
+  `Co-Authored-By: <Name> <Email>`. Without AI assistance no authorship trailers are added. CI checks the attribution with
+  `.github/workflows/tools/check_ai_attribution.py`.
 - **Code comments.** Code comments document the code itself — behavior, signatures, and constraints the code cannot express. AI assistance is recorded in the
-  commit message or metadata per EG-GIT-21, never in code comments.
+  commit message or metadata per EG-DEV-40, never in code comments.
 - **DCO sign-offs.** `Signed-off-by` tags must come from a human, never from an AI agent. Only humans can legally certify the Developer Certificate of Origin.
 - **Human accountability.** Fully AI-authored commits are permitted, but a human must always appear in the commit (as Author or Co-Author) and in the pull
   request, and carries responsibility for everything submitted. AI agents must not act on their own.
@@ -42,16 +43,17 @@ authoritative Nextcloud location; this section only references it and states the
 
 ## Single source of truth
 
-- Keep each fact in one authoritative location and reference it from other documents instead of maintaining independent copies.
+- Keep each fact in one authoritative location and reference it from other documents instead of maintaining independent copies (EG-DOC-10).
 - Required human- and machine-readable projections, such as the supported version window in `README.md` and `appinfo/info.xml`, must be updated atomically with
   their authoritative source and tests.
-- Use `README.md` for the user-facing endpoint, authentication, and encryption contract; ADRs for architecture decisions; `build/test-instance/README.md` for
-  test execution; `docs/testing-strategy.md` for test structure and coverage mapping; and `CHANGELOG.md` for release history.
+- Use `README.md` for the user-facing endpoint, authentication, and encryption contract; ADRs for architecture decisions (EG-DOC-40);
+  `build/test-instance/README.md` for test execution; `docs/testing-strategy.md` for test structure and coverage mapping; and `CHANGELOG.md` for release history
+  (EG-DOC-41).
 
 ## Implementation principles
 
 - Prefer supported Nextcloud `OCP` interfaces and existing Sabre/DAV components over custom routines. Whenever a suitable Nextcloud API is available for every
-  supported server version, use it instead of implementing the behavior yourself.
+  supported server version, use it instead of implementing the behavior yourself (EG-COD-13).
 - Use `OCP\Security\IHasher` for password hashing instead of direct PHP hashing or a custom hasher.
 - Prefer public `OCP` interfaces over private `OC` internals. Custom code or private API use requires a documented reason in the issue and, for architectural
   impact, an ADR.
@@ -77,17 +79,18 @@ authoritative Nextcloud location; this section only references it and states the
 
 - Stream file content in bounded chunks and never buffer an entire file. Honor `Content-Length`, `HEAD`, `OPTIONS`, and requested byte ranges exactly.
 - Test over-read, invalid ranges, and altered bytes with negative controls; verify large-file transfers by byte-level comparison (`cmp`), never through shell
-  command substitution (EG-TST-08).
+  command substitution (EG-COD-52).
 
 ## Acceptance testing
 
 - Unit tests alone are insufficient for routing, authentication, encryption, or data-path changes. Verify the exact revision on every supported Nextcloud major
-  using the focused real-HTTP and rclone acceptance suites before merge and the `main` pipeline after merge (EG-TST-07).
+  using the focused real-HTTP and rclone acceptance suites before merge and the `main` pipeline after merge (repo convention, `docs/testing-strategy.md`).
 - Keep version matrices fail-fast disabled and require every leg. Use synthetic complete manifests, empty directories, Unicode and reserved-character names, and
   verify unchanged and single-file modification pulls.
 - Classify every failure before changing product code, tests, or the verification method: product defect, test defect, harness or methodology defect, or
   pre-existing/environmental failure. Never weaken a test merely to make a run green; a claimed pre-existing failure requires a comparable base-branch run with
-  the same pinned tooling (EG-TST-09). Report skipped or unexecuted checks as not run, with the affected check and reason (EG-TST-10).
+  the same pinned tooling. Report skipped or unexecuted checks as not run, with the affected check and reason (repo conventions, `docs/testing-strategy.md`;
+  nearest V2 rule EG-COD-52).
 - Admin-UI Playwright tests are not a substitute for DAV API tests. Do not claim coverage for unimplemented behavior; update `docs/testing-strategy.md` with the
   tests and their issue mapping.
 
@@ -96,34 +99,34 @@ authoritative Nextcloud location; this section only references it and states the
 - Reuse and extend `build/test-instance/print-sanitized-log.sh` instead of creating ad-hoc log printers. Use structured field selection, suppress sensitive
   logs, and test redaction with negative controls.
 - Verify Nextcloud exception classes and fields against the pinned source for every supported version before catching or printing them; catch narrowly at the
-  relevant trust boundary (EG-COD-08).
+  relevant trust boundary (EG-COD-40).
 - Project-facing artifacts (issues, pull requests, commits, shared verification reports) use structured field selection and synthetic data: raw logs, request
-  data, cookies, secrets, and unredacted stack traces are forbidden there; full stack traces belong only in access-controlled operational logs (EG-COD-08,
-  EG-PRV-10).
+  data, cookies, secrets, and unredacted stack traces are forbidden there; full stack traces belong only in access-controlled operational logs (EG-COD-40,
+  EG-SEC-11).
 
 ## Review and issue metadata
 
 - Every confirmed review finding produces a durable preventive artifact before the review closes: a rule plus an enforcement mechanism such as CI, a linter, a
-  test, a template, or a named human-review gate (EG-REV-13). After iterative fixes, re-review the final diff, including discarded or replaced approaches;
-  evidence from an earlier revision is not evidence for the final head SHA (EG-REV-14).
-- This repository has a single maintainer: self-approval is permitted (EG-GIT-19), and when the platform blocks self-approval the owner's functional acceptance
+  test, a template, or a named human-review gate; the artifact lives in its authoritative location (EG-DOC-10). After iterative fixes, re-review the final diff,
+  including discarded or replaced approaches; evidence from an earlier revision is not evidence for the final head SHA (EG-DEV-50, EG-DEV-23).
+- This repository has a single maintainer: self-approval is permitted (EG-DEV-20), and when the platform blocks self-approval the owner's functional acceptance
   may be documented as a visible pull request comment recording the checked issue acceptance criteria, each review gate judged not applicable with its reason,
-  and the CI status for the exact head SHA (EG-REV-01).
+  and the CI status for the exact head SHA.
 - Every issue carries exactly one native type (`Bug`, `Feature`, `Task`) and at least one type label (`bug`, `enhancement`, `documentation`, `question`); area
-  labels (`dependencies`, `ci`, `ui`, `security`, `testing`, `performance`) apply where applicable (EG-GIT-17). Project-specific extra labels in use:
+  labels (`dependencies`, `ci`, `ui`, `security`, `testing`, `performance`) apply where applicable (EG-DEV-31). Project-specific extra labels in use:
   `guidelines`, `php`, `github_actions`, `run-verification`, `accessibility`, `good first issue`, `help wanted`. The `issue.yaml` triage bot labels issues that
   lack metadata with `needs-triage` and removes the label once both layers are set; pull request metadata is validated blocking in the CI workflow. Existing
   issues are backfilled by a maintainer when touched, never guessed by automation.
 
 ## Architecture boundaries
 
-- Read the applicable ADRs before changing endpoint URLs, authentication, account models, or encryption.
+- Read the applicable ADRs before changing endpoint URLs, authentication, account models, or encryption (EG-DOC-40).
 - Do not expand transitional mechanisms when their replacement is already planned; implement the target architecture instead.
 - Architecture changes require an issue and an ADR. Private storage APIs or direct filesystem access require explicit architecture review.
 
 ## Branch protection
 
 `main` is protected by the repository ruleset: no direct pushes, no force pushes, and every change goes through a pull request with green required checks and an
-approving review (EG-GIT-09, EG-GIT-15). The private 0.x playground exception of the Engineering Guidelines expired when the repository went public; the
-authoritative status policy lives in the Engineering Guidelines README ("Repository status"). Work branch names are enforced by `tools/check_branch_name.py` in
-CI (EG-GIT-12, EG-GIT-13).
+approving review (EG-DEV-20). The private 0.x playground exception of the Engineering Guidelines expired when the repository went public; the authoritative
+status policy lives in the Engineering Guidelines README ("Repository status"). Work branch names are enforced by `.github/workflows/tools/check_branch_name.py`
+in CI (EG-DEV-21).

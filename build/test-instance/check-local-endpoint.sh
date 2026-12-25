@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # Read-only PROPFIND/GET probes against a deployed local Docker test instance.
 # Makes no changes; safe to run against a running instance. Requires curl on
 # the machine running this script (not inside the container).

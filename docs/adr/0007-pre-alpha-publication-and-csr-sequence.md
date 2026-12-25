@@ -1,6 +1,6 @@
-<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
-
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
 
 # ADR-0007: Pre-alpha publication and certificate CSR only after audit and owner confirmation
 

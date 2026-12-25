@@ -1,6 +1,6 @@
-<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
-
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
 
 # ADR-0001: DAV endpoint served through remote.php instead of an app route
 

@@ -1,6 +1,6 @@
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Local Semgrep ruleset for the blocking PHP SAST gate (EG-SEC-04, EG-SEC-05).
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# Local Semgrep ruleset for the blocking PHP SAST gate (EG-SEC-20).
 # Kept in the repository so the gate is reproducible without registry access
 # or secrets; the Semgrep CLI version is pinned in .github/workflows/ci.yml.
 rules:

@@ -1,6 +1,6 @@
-<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
-
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
 
 # Testing Strategy
 
@@ -21,7 +21,7 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 ### Unit tests
 
 - Bootstrap: `tests/bootstrap.php` provides minimal stand-ins for server-internal classes (`OC`, `OC\Hooks\Emitter`) that are not part of the public
-  `nextcloud/ocp` package. Faking stays at the I/O boundary (EG-TST-01); the class under test is never faked.
+  `nextcloud/ocp` package. Faking stays at the I/O boundary (EG-COD-50); the class under test is never faked.
 - No server checkout required. Runs fast on any machine with `composer install`.
 
 ### Integration tests
@@ -37,7 +37,7 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 
 - The `phpunit` job in `.github/workflows/nextcloud.yml` (workflow `Nextcloud`) runs unit and integration suites on NC 34 (stable34) and NC 35 (stable35) for
   pull requests and pushes to `main`.
-- Actions are pinned to full commit SHAs (EG-RPD-03).
+- Actions are pinned to full commit SHAs (EG-SEC-21).
 - `fail-fast: false` for the version matrix so one leg's failure does not cancel the others.
 - Fast quality gates (lint, Psalm, Semgrep, Composer audit, coverage floor) stay in the `php-quality` and `semgrep` jobs of the `CI` workflow, separate from the
   slower instance suites in the `Nextcloud` workflow.
@@ -46,26 +46,26 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 
 ### Coverage floor
 
-- The existing 80% coverage floor (EG-TST-05) remains enforced in the `php-quality` job of the `CI` workflow via `tools/check-coverage-floor.php` against the
-  unit test coverage report.
+- The existing 80% coverage floor (EG-COD-51) remains enforced in the `php-quality` job of the `CI` workflow via
+  `.github/workflows/tools/check-coverage-floor.php` against the unit test coverage report.
 
-### Guideline conformance (EG-TST-07 to EG-TST-10)
+### Guideline conformance (repo conventions; nearest V2 rules EG-COD-50 and EG-COD-52)
 
-- **EG-TST-07 (real protocol tests):** the `encryption-test`, `performance`, and `full-cycle` jobs in `.github/workflows/nextcloud.yml` execute the exact
+- **Real protocol tests (repo convention):** the `encryption-test`, `performance`, and `full-cycle` jobs in `.github/workflows/nextcloud.yml` execute the exact
   proposed app revision with the pinned Compose harness for every pull request and every push to `main`: the encryption test runs master-key mode on the highest
   supported major (35), the performance job is the only suite without encryption (also on 35), and the full cycle covers NC 34 and 35 with master keys. Per-user
   encryption coverage is tracked in a follow-up issue. Both revisions are recorded in the job summary. Unit tests and static CI are never claimed as
   substitutes, and issue acceptance criteria name the CI evidence when local execution is unavailable.
-- **EG-TST-08 (assertion rigor):** statuses are asserted exactly via `assert_status`, and `assert_no_server_error` rejects every 5xx response. Complete resource
+- **Assertion rigor (EG-COD-52):** statuses are asserted exactly via `assert_status`, and `assert_no_server_error` rejects every 5xx response. Complete resource
   sets are compared (exact PROPFIND child sets and full source/destination inventories). Data transfers are verified by byte-level comparison (`cmp` in
   `assert_byte_identity`); shell command substitution is never used to establish byte identity. `run_negative_controls` proves that wrong statuses, extra
   resources, and altered bytes fail.
-- **EG-TST-09 (failure classification):** before changing product code, tests, or the verification method, every failure is classified as a product defect (fix
-  the product code with a regression test), a test defect (fix the test or fixture), a harness or methodology defect (fix the pinned harness or verification
-  method), or a pre-existing/environmental failure (a comparable base-branch run with the same pinned tooling reproduces it). A test is never weakened merely to
-  make a run green.
-- **EG-TST-10 (not-run evidence):** skipped, unavailable, or unexecuted checks are reported as not run, naming the affected check and the reason. Unrelated
-  successful checks never replace missing evidence.
+- **Failure classification (repo convention):** before changing product code, tests, or the verification method, every failure is classified as a product defect
+  (fix the product code with a regression test), a test defect (fix the test or fixture), a harness or methodology defect (fix the pinned harness or
+  verification method), or a pre-existing/environmental failure (a comparable base-branch run with the same pinned tooling reproduces it). A test is never
+  weakened merely to make a run green.
+- **Not-run evidence (repo convention):** skipped, unavailable, or unexecuted checks are reported as not run, naming the affected check and the reason.
+  Unrelated successful checks never replace missing evidence.
 
 ### Test-to-issue coverage map
 
@@ -117,7 +117,7 @@ requires its adversarial automated test before its own merge.
 Every gate and acceptance layer has an owning issue and a current verification command. Workflow names refer to `.github/workflows/`; local commands run from
 the repository root unless noted.
 
-- **PHP quality gates** (CI / `EG-CI-02: PHP quality gates pass`, `EG-SEC-04: Semgrep PHP SAST gate is green`): composer validate, lockfile install, PHP lint,
+- **PHP quality gates** (CI / `EG-DEV-50: PHP quality gates pass`, `EG-SEC-20: Semgrep PHP SAST gate is green`): composer validate, lockfile install, PHP lint,
   info.xml check, Psalm, unit tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues:
   [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
   [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification: `composer run lint`, `composer run psalm`, `composer run test:unit`,
@@ -125,10 +125,11 @@ the repository root unless noted.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
-- **Repository contract** (CI / `EG-CI-04: required repository files are present`, `EG-LIC-04: SPDX headers are present`, `EG-MKD-01` markdown jobs,
-  `EG-GIT-01: commit messages are conventional`): required files, SPDX headers, markdownlint, mdformat, commit messages. Owning issues:
+- **Repository contract** (CI / `repository contracts are met`, `EG-LAW-11: SPDX headers are present`, `EG-DOC-30` and `EG-DOC-31` markdown jobs,
+  `EG-DEV-10: commit messages are conventional`): required files, SPDX headers, markdownlint, mdformat, commit messages. Owning issues:
   [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
-  `tools/check-spdx-headers.sh`, `tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`, `mdformat --check`.
+  `python3 .github/workflows/tools/check_spdx_headers.py`, `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`,
+  `mdformat --check`.
 - **Focused real-HTTP verification** of the exact app revision with master-key encryption on NC 35 (Nextcloud / `verify NC 35 encryption=master`). Owning issue:
   [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification: `cd build/test-instance && ./regression-test.sh` (encryption modes per
   [build/test-instance/README.md](../build/test-instance/README.md)).
@@ -177,5 +178,5 @@ the repository root unless noted.
 ### Single combined PHPUnit configuration
 
 - **Rejected**: A single `phpunit.xml` mixing unit and integration tests would either require a server checkout for all tests (slow feedback loop) or fake the
-  server boundary for integration tests (violates EG-TST-01). Separate configurations keep fast unit tests independent from the server-dependent integration
+  server boundary for integration tests (violates EG-COD-50). Separate configurations keep fast unit tests independent from the server-dependent integration
   tests.

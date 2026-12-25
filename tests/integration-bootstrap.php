@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
 
 /*
@@ -14,7 +14,7 @@ declare(strict_types=1);
  * workflow does), the server's own test bootstrap is available three levels
  * up. It provides the real OCP/server environment: database, user session,
  * app container and server container. Integration tests exercise real
- * OCP/server behavior rather than faked functionality (EG-TST-01).
+ * OCP/server behavior rather than faked functionality (EG-COD-50).
  *
  * Running integration tests locally without a server checkout is not
  * supported; use the Docker Compose test instance instead (see

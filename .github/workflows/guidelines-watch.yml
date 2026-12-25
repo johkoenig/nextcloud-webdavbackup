@@ -1,9 +1,9 @@
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 name: Guidelines watch
 
 # Weekly check whether a newer stable Engineering Guidelines release exists
-# than the pin in .guidelines-version. Opens an issue when behind so the bump
+# than the pin in .eg.yaml. Opens an issue when behind so the bump
 # becomes a normal pull request; never modifies the pin itself. Also runs on
 # manual dispatch.
 on:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   watch:
-    name: "EG-RPD-02: guidelines pin is compared with the latest release"
+    name: "EG-DEV-11: guidelines pin is compared with the latest release"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -27,4 +27,4 @@ jobs:
       - name: Compare latest guidelines release with the pin
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/guidelines_watch.py
+        run: python3 .github/workflows/tools/guidelines_watch.py

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
 
 namespace OCA\WebdavBackup\Tests\Unit\AppInfo;
@@ -20,7 +20,7 @@ use RuntimeException;
 /**
  * Unit tests for the application bootstrap class. All data is synthetic; the
  * Nextcloud server container is replaced by a minimal test double at the I/O
- * boundary, never the class under test (EG-TST-01).
+ * boundary, never the class under test (EG-COD-50).
  */
 final class ApplicationTest extends TestCase {
     private IAppContainer $appContainer;

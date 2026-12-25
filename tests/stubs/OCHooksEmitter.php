@@ -1,8 +1,8 @@
 <?php
 
 /**
- * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
 
 namespace OC\Hooks;

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
 
 namespace OC\Hooks {
@@ -13,7 +13,7 @@ namespace OC\Hooks {
      * OCP\Files\IRootFolder extends. The real interface lives in the private
      * server code and is not part of the nextcloud/ocp package, so unit tests
      * provide this synthetic boundary themselves (faking stays at the I/O
-     * boundary, EG-TST-01). Synthetic data only; nothing here touches a real
+     * boundary, EG-COD-50). Synthetic data only; nothing here touches a real
      * Nextcloud instance.
      */
     if (!interface_exists(Emitter::class)) {
@@ -30,7 +30,7 @@ namespace {
      * (OCP\Server, OCP\AppFramework\App) references as `\OC::$server`. The real
      * class lives in the private server code and is not part of the nextcloud/ocp
      * package, so unit tests provide this synthetic container boundary themselves
-     * (faking stays at the I/O boundary, EG-TST-01). Synthetic data only; nothing
+     * (faking stays at the I/O boundary, EG-COD-50). Synthetic data only; nothing
      * here touches a real Nextcloud instance.
      */
     if (!class_exists('OC')) {

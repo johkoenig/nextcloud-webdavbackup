@@ -1,22 +1,47 @@
-<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
-
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
 
 # Third-party licenses
 
-External sources this repository draws on, listed with their licenses (EG-LIC-06).
+External sources this repository draws on, listed with their licenses (EG-LAW-21).
 
 ## Engineering Guidelines tools (MIT)
 
-The following files are copies from [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines) (main snapshot `550255d`), licensed
-under the MIT license; their SPDX headers name the original copyright holder:
+The following files are copies from [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines) (tag `v2.0.0`), licensed under the
+MIT license; their SPDX headers name the original copyright holder.
 
-- `tools/check_action_pins.py` and `tools/test_check_action_pins.py` (EG-SEC-14), verbatim
-- `tools/check_changelog.py` and `tools/test_check_changelog.py` (EG-DOC-08), adapted: the version heading pattern accepts SemVer pre-release suffixes such as
-  `0.1.0-alpha.1`
-- `tools/check_workflow_hygiene.py` and `tools/test_check_workflow_hygiene.py` (EG-CI-03, EG-CI-06), verbatim
-- `tools/check_workflow_job_names.py` and `tools/test_check_workflow_job_names.py` (EG-CI-09), verbatim
-- `tools/issue_triage_bot.py` and `tools/test_issue_triage_bot.py` (EG-GIT-17), verbatim
+Pipeline tools in `.github/workflows/tools/`, verbatim from the template unless noted:
+
+- `check_action_pins.py` (EG-SEC-21)
+- `check_ai_attribution.py` (EG-DEV-40)
+- `check_branch_name.py` (EG-DEV-21)
+- `check_changelog.py` (EG-DOC-41), adapted: the version heading pattern accepts SemVer pre-release suffixes such as `0.1.0-alpha.1`
+- `check_eg_config.py` and `eg_config.py` (ADR-0003)
+- `check_issue_metadata.py` (EG-DEV-31)
+- `check_pr_issue_ref.py` (EG-DEV-30)
+- `check_spdx_headers.py` (EG-LAW-11), adapted: the file classification is extended for this PHP/Nextcloud repository and unclassified tracked files are
+  reported instead of silently ignored; the header validation is unchanged
+- `check_workflow_hygiene.py` (EG-SEC-22)
+- `compact_tables.py` (EG-DOC-31)
+- `issue_triage_bot.py` (EG-DEV-31)
+
+Repository-specific tools derived from the same repository, with rule references remapped to the V2 catalog:
+
+- `aggregate_eval.py`, `check_workflow_aggregate.py`, `check_workflow_job_names.py` (EG-DEV-50)
+
+Root configuration, verbatim unless noted:
+
+- `.eg.yaml` (ADR-0003), adapted: consumer comments name this repository
+- `eg.schema.json` (ADR-0003)
+- `requirements-ci.txt` (EG-COD-21)
+
+Test suite in `tests/`, from the same repository's `tests/` directory:
+
+- `support.py`, `test_check_action_pins.py`, `test_check_ai_attribution.py`, `test_check_branch_name.py`, `test_check_changelog.py`, `test_check_eg_config.py`,
+  `test_eg_config.py`, `test_check_issue_metadata.py`, `test_check_pr_issue_ref.py`, `test_check_workflow_hygiene.py`, `test_compact_tables.py`,
+  `test_issue_triage_bot.py`, verbatim
+- `test_check_spdx_headers.py` (EG-LAW-11), adapted to the extended file classification of `check_spdx_headers.py`
 
 `.github/workflows/issue.yaml` is adapted from the same repository (`.github/workflows/issue.yaml`, MIT license); the adaptation uses this repository's pinned
 action SHA and the runner's preinstalled python3 instead of a setup-python step.

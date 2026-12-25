@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # Measures PROPFIND/GET/HEAD response times against the backup endpoint
 # with a large synthetic dataset (issue #68). Run generate-large-dataset.sh
 # first to populate the instance.
