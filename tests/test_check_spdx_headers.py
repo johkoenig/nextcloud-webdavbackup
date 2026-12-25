@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: MIT
-# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 """Tests for .github/workflows/tools/check_spdx_headers.py (EG-LAW-11, both spacings accepted)."""
 
 import io
@@ -11,8 +11,8 @@ from unittest import mock
 import support  # noqa: F401  # puts .github/workflows/tools on sys.path for tool imports
 import check_spdx_headers as spdx
 
-LICENSE = "SPDX-License-Identifier: MIT"
-COPYRIGHT = "SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors"
+LICENSE = "SPDX-License-Identifier: AGPL-3.0-or-later"
+COPYRIGHT = "SPDX-FileCopyrightText: 2026 WebDAV Backup contributors"
 
 
 class HeaderErrorTests(unittest.TestCase):

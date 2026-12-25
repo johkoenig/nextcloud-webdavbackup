@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: MIT
-# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 
 """Changelog structure and entry check (EG-DOC-41, Keep a Changelog).
 

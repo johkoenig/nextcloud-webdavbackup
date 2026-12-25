@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: MIT
-# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 """Verify SPDX headers in comment-capable files (EG-LAW-11).
 
 Adapted from the EG template's check_spdx_headers.py (MIT): the file

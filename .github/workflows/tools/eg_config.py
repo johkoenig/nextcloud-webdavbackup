@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: MIT
-# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 """Shared .eg.yaml configuration helpers (ADR-0003).
 
 Loads the consumer-local .eg.yaml file, validates it against the JSON Schema
