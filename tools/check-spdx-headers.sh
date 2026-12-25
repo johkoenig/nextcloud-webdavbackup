@@ -12,8 +12,8 @@ set -euo pipefail
 status=0
 while IFS= read -r f; do
   case "$f" in
-    *.json|composer.lock|package-lock.json|LICENSE|.guidelines-version)
-      # exempt: no comment syntax or verbatim license text
+    *.json|composer.lock|package-lock.json|LICENSE|.guidelines-version|js/*)
+      # exempt: no comment syntax, verbatim license text, or generated build output
       continue
       ;;
   esac
