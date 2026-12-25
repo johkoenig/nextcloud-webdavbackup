@@ -193,6 +193,7 @@ jobs:
       - name: Pull request issue reference (EG-GIT-16)
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_ACTOR: ${{ github.event.pull_request.user.login }}
         run: python3 tools/check_pr_reference.py
 
   pr-metadata:
