@@ -14,6 +14,17 @@ See [AGENTS.md](AGENTS.md) for the working rules of this repository. Shared conv
 - Rule conflicts are escalated in an issue instead of being resolved silently; the owner decides when the instruction hierarchy does not resolve them.
 - Enable the pre-commit SPDX header check locally: `git config core.hooksPath .githooks`.
 
+## Testing requirements
+
+- **Tests are built together with the code, not retrofitted.** Every code change ships with the tests that verify its behavior. A commit without
+  accompanying tests is considered incomplete.
+- **Unit tests** cover business logic in isolation (PHP classes, helper functions).
+- **Integration tests** exercise real Nextcloud services (`IAppConfig`, `IHasher`, etc.) against a server checkout.
+- **E2E tests (Playwright)** are mandatory for graphical user interfaces (admin panels, settings pages, frontend components). They cover the full
+  flow: browser → frontend JavaScript → API → backend. Unit tests alone are never sufficient for UI changes.
+- **Functionality must be verified before the PR is created.** All relevant test suites (unit, integration, E2E where applicable) must pass locally
+  or in CI before opening a pull request. Do not open a PR with failing or missing tests.
+
 ## AI-assisted contributions
 
 AI-assisted coding is welcome, but the guidelines apply without exception. This repository aligns with the
