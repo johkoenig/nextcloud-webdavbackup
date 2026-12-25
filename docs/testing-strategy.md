@@ -67,6 +67,16 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 - **EG-TST-10 (not-run evidence):** skipped, unavailable, or unexecuted checks are reported as not run, naming the affected check and the reason. Unrelated
   successful checks never replace missing evidence.
 
+### E2E tests (Playwright) for graphical user interfaces
+
+- **Mandatory for UI changes:** Any change to graphical user interfaces (admin panels, settings pages, frontend components) requires Playwright E2E tests. Unit
+  and integration tests alone are never sufficient for UI changes.
+- **Full flow coverage:** E2E tests exercise the complete flow: browser → frontend JavaScript → API → backend. This catches integration bugs that unit tests
+  miss (e.g. incorrect API URL generation in frontend code).
+- **Test structure:** E2E tests live in `tests/E2E/` and use Playwright. They run against a real Nextcloud instance (Docker Compose test instance or
+  CI-provisioned instance).
+- **Synthetic data only:** All E2E tests use synthetic credentials and data. No real secrets or personal data.
+
 ### Test-to-issue coverage map
 
 - [Issue #12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12): `tests/Unit/Dav/DavEndpointTest.php` covers authentication, read-only methods,
