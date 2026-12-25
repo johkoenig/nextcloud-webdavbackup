@@ -13,11 +13,19 @@ use OCA\WebdavBackup\Routing\ServiceRouter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies raw-path routing and reserved endpoint boundaries. */
 final class ServiceRouterTest extends TestCase {
+    /**
+     * Service base URI shared by the route fixtures.
+     *
+     * @var string
+     */
     private const BASE_URI = '/remote.php/webdavbackup/';
 
     /**
-     * @return array<string, array{string, string, array{kind: 'dav', path: string, baseUri: string}|array{kind: 'not-found'}}>
+     * Provides raw paths, base URIs, and expected routing decisions.
+     *
+     * @return array<string, array{string, string, array{kind: 'dav', path: string, baseUri: string}|array{kind: 'not-found'}}> Named route fixtures
      */
     public static function routes(): array {
         return [
@@ -115,7 +123,11 @@ final class ServiceRouterTest extends TestCase {
     }
 
     /**
-     * @param array{kind: 'dav', path: string, baseUri: string}|array{kind: 'not-found'} $expected
+     * Asserts one raw-path routing decision.
+     *
+     * @param string $rawPath Undecoded request path supplied to the router
+     * @param string $baseUri Service base URI used for prefix matching
+     * @param array{kind: 'dav', path: string, baseUri: string}|array{kind: 'not-found'} $expected Expected route result
      */
     #[DataProvider('routes')]
     public function testRoute(string $rawPath, string $baseUri, array $expected): void {

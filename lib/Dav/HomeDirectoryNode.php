@@ -25,6 +25,13 @@ use Sabre\DAV;
  * @psalm-api Instantiated by the DAV tree, not by the DI container.
  */
 final class HomeDirectoryNode extends DAV\Collection {
+    /**
+     * Creates a read-only directory adapter for one Nextcloud folder.
+     *
+     * @param Folder $folder Nextcloud folder supplying children and metadata
+     * @param string $displayName DAV collection name shown to backup clients
+     * @param IAppConfig $config Nextcloud configuration passed to child file nodes
+     */
     public function __construct(
         private readonly Folder $folder,
         private readonly string $displayName,
@@ -32,11 +39,21 @@ final class HomeDirectoryNode extends DAV\Collection {
     ) {
     }
 
+    /**
+     * Returns the configured DAV display name.
+     *
+     * @return string Collection name shown to backup clients
+     */
     #[\Override]
     public function getName(): string {
         return $this->displayName;
     }
 
+    /**
+     * Wraps every Nextcloud child node in its read-only DAV adapter.
+     *
+     * @return list<DAV\INode> DAV nodes for all files and folders below this collection
+     */
     #[\Override]
     public function getChildren(): array {
         $children = [];
@@ -46,11 +63,23 @@ final class HomeDirectoryNode extends DAV\Collection {
         return $children;
     }
 
+    /**
+     * Returns the folder modification time from the Nextcloud file cache.
+     *
+     * @return int Unix timestamp of the last folder modification
+     */
     #[\Override]
     public function getLastModified(): int {
         return $this->folder->getMTime();
     }
 
+    /**
+     * Converts one Nextcloud node into the matching read-only DAV node.
+     *
+     * @param Node $node Nextcloud file or folder to adapt
+     * @return DAV\INode Read-only DAV file or collection adapter
+     * @throws DAV\Exception\Forbidden When the Nextcloud node type is unsupported
+     */
     private function wrapNode(Node $node): DAV\INode {
         $name = $node->getName();
         if ($node instanceof Folder) {

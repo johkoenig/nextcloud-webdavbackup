@@ -8,4 +8,49 @@
 guidelines_version: 2.0.0
 guidelines_repository: https://github.com/johkoenig/engineering-guidelines
 schema_version: 1
-deviations: []
+deviations:
+  - rule: EG-COD-10
+    status: standing
+    paths:
+      - ".github/workflows/tools/**.py"
+      - "tests/**.py"
+    reason: "Flat Python pipeline assistants have no production layer architecture; PHP lib and appinfo layering is enforced instead."
+    owner: "@johkoenig"
+    approved_at: "2026-12-25"
+    review_by: "2027-12-25"
+    issue: "#95"
+  - rule: EG-COD-11
+    status: standing
+    paths:
+      - "lib/**"
+      - "appinfo/**"
+      - ".github/workflows/tools/**"
+      - "tests/**"
+      - "requirements-ci.txt"
+    reason: "The Nextcloud app uses product domain layers and the Python assistants use a flat requirements-ci layout; the repository-specific layout contract remains blocking."
+    owner: "@johkoenig"
+    approved_at: "2026-12-25"
+    review_by: "2027-12-25"
+    issue: "#95"
+  - rule: EG-COD-31
+    status: standing
+    paths:
+      - "lib/Dav/HomeFileNode.php"
+      - "lib/Dav/ManifestNode.php"
+    reason: "Sabre get() returns a stream resource, for which PHP has no native return type; a precise @return resource PHPDoc type is accepted at these two overrides."
+    owner: "@johkoenig"
+    approved_at: "2026-12-25"
+    review_by: "2027-12-25"
+    issue: "#95"
+  - rule: EG-COD-60
+    status: standing
+    paths:
+      - "lib/**"
+      - "appinfo/**"
+      - ".github/workflows/tools/**.php"
+      - "tests/**.php"
+    reason: "PHP promoted properties are documented by constructor @param tags and the package level by the namespace contract in ADR-0011 instead of duplicate artificial docblocks."
+    owner: "@johkoenig"
+    approved_at: "2026-12-25"
+    review_by: "2027-12-25"
+    issue: "#95"

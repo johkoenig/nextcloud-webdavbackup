@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
+use OCA\WebdavBackup\Dav\FileContentUnavailable;
 use OCA\WebdavBackup\Dav\HomeFileNode;
 use OCA\WebdavBackup\Dav\UnsupportedEncryptedContent;
 use OCP\Files\File;
@@ -16,7 +17,16 @@ use OCP\IAppConfig;
 use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 
+/** Verifies streamed home-file reads and write refusal. */
 final class HomeFileNodeTest extends TestCase {
+    /**
+     * Builds a file node with configurable synthetic encryption states.
+     *
+     * @param bool $encrypted Whether the synthetic file is encrypted
+     * @param bool $encryptionEnabled Whether server encryption is enabled
+     * @param bool|null $masterKeyEnabled Optional master-key mode override
+     * @return HomeFileNode File node backed by file and config stubs
+     */
     private function makeNode(bool $encrypted = false, bool $encryptionEnabled = false, ?bool $masterKeyEnabled = null): HomeFileNode {
         $file = $this->createStub(File::class);
         $file->method('getName')->willReturn('notes.txt');
@@ -53,6 +63,14 @@ final class HomeFileNodeTest extends TestCase {
     public function testGetReturnsReadableStream(): void {
         $body = $this->makeNode()->get();
         self::assertIsResource($body);
+    }
+
+    public function testGetFailsClosedWhenStreamCannotBeOpened(): void {
+        $file = $this->createStub(File::class);
+        $file->method('fopen')->willReturn(false);
+        $node = new HomeFileNode($file, $this->createStub(IAppConfig::class));
+        $this->expectException(FileContentUnavailable::class);
+        $node->get();
     }
 
     public function testMasterKeyEncryptedContentRemainsReadable(): void {

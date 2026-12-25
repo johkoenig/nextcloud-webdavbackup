@@ -56,10 +56,11 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   supported major (35), the performance job is the only suite without encryption (also on 35), and the full cycle covers NC 34 and 35 with master keys. Per-user
   encryption coverage is tracked in a follow-up issue. Both revisions are recorded in the job summary. Unit tests and static CI are never claimed as
   substitutes, and issue acceptance criteria name the CI evidence when local execution is unavailable.
-- **Assertion rigor (EG-COD-52):** statuses are asserted exactly via `assert_status`, and `assert_no_server_error` rejects every 5xx response. Complete resource
-  sets are compared (exact PROPFIND child sets and full source/destination inventories). Data transfers are verified by byte-level comparison (`cmp` in
-  `assert_byte_identity`); shell command substitution is never used to establish byte identity. `run_negative_controls` proves that wrong statuses, extra
-  resources, and altered bytes fail.
+- **Assertion rigor (EG-COD-52):** statuses are asserted exactly via `assert_status`, and `assert_no_server_error` rejects every unexpected 5xx response. The
+  single intentional exception is the invalid-`exposed_home_users` negative control, which requires HTTP 500, a sanitized DAV error, no backup entries, and no
+  parser details (ADR-0011). Complete resource sets are compared (exact PROPFIND child sets and full source/destination inventories). Data transfers are
+  verified by byte-level comparison (`cmp` in `assert_byte_identity`); shell command substitution is never used to establish byte identity.
+  `run_negative_controls` proves that wrong statuses, extra resources, and altered bytes fail.
 - **Failure classification (repo convention):** before changing product code, tests, or the verification method, every failure is classified as a product defect
   (fix the product code with a regression test), a test defect (fix the test or fixture), a harness or methodology defect (fix the pinned harness or
   verification method), or a pre-existing/environmental failure (a comparable base-branch run with the same pinned tooling reproduces it). A test is never
@@ -99,6 +100,11 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   prefixed base URI. Real-HTTP tests probe the DAV tree below `/dav/` and verify that every unprefixed service-root path returns 404 without data (with and
   without credentials, including writes and encoded traversal), that traversal against `/dav/../` returns 404, and that write methods on DAV paths keep
   returning 403. ADR-0010 records the namespace decision.
+- [Issue #95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95): Block A adds parser-based PHP gates for layers (COD-10), layout (COD-11), return
+  and thrown-exception types (COD-31), exception handling (COD-40), and complete documentation (COD-60). `tests/Unit/Tools/PhpContractTest.php` covers positive
+  and negative synthetic fixtures and CLI exit codes 0/1/2. Python file layout, return types, exception handling, and documentation use the adopted EG gates;
+  DOC-32, LAW-20, SEC-10, and SEC-12 use their repository gates, with redaction tests for authorship failures. ADR-0011 records the layer contract, approved
+  deviations, and fail-closed configuration behavior; unit and real-HTTP tests cover the strict configuration contract.
 - [Issue #91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91): `tests/Unit/Account/` covers the account list model (`BackupAccountListTest`,
   `BackupAccountTest`), password policy (`PasswordPolicyTest`: minimum length 16, instance policy event honoured), and password generation
   (`PasswordGeneratorTest`: 32 characters, no `:` in the alphabet). `tests/Unit/Auth/BackupAccountAuthTest.php` covers credential verification against the
@@ -116,11 +122,10 @@ requires its adversarial automated test before its own merge.
 
 Every repository-defined check has exactly one owning pipeline and every pipeline has one aggregate required check:
 
-| Workflow | Owned checks | Aggregate required check |
-|---|---|---|
-| `eg.yml` (`EG`) | Every check enforcing an EG 2.0 rule, including production-code scans (Psalm, coverage, Composer audit, Semgrep) | `DEV-50: all checks are green before merge` |
-| `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax/manifest validation and pipeline-tool tests | `product: coding checks are green before merge` |
-| `nextcloud.yml` (`Nextcloud`) | Product acceptance suites on real Nextcloud instances | `product: Nextcloud suites are green before merge` |
+| Workflow | Owned checks | Aggregate required check | |---|---|---| | `eg.yml` (`EG`) | Every check enforcing an EG 2.0 rule, including production-code scans
+(Psalm, coverage, Composer audit, Semgrep) | `DEV-50: all checks are green before merge` | | `ci.yml` (`Product`) | Coding-direct checks without a direct EG
+rule: PHP syntax/manifest validation and pipeline-tool tests | `product: coding checks are green before merge` | | `nextcloud.yml` (`Nextcloud`) | Product
+acceptance suites on real Nextcloud instances | `product: Nextcloud suites are green before merge` |
 
 Event-driven utilities are not merge gates and carry no rule-coded check names: `issue.yaml` performs non-blocking issue triage while blocking pull-request
 metadata enforcement stays in `eg.yml`; `guidelines-watch.yml` compares the EG pin with upstream releases under ADR-0002/0003, not the application release gate.
@@ -141,18 +146,26 @@ Temporary owner-approved deviation (2026-12-25): CodeQL default setup remains pl
 Every gate and acceptance layer has an owning issue and a current verification command. Workflow names refer to `.github/workflows/`; local commands run from
 the repository root unless noted.
 
-- **PHP quality gates** (EG / `DEV-50: PHP quality gates pass`, `SEC-20: Semgrep PHP SAST gate is green`): composer validate, lockfile install, Psalm, unit
-  tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues: [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3),
-  [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4), [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification:
-  `composer run lint`, `composer run psalm`, `composer run test:unit`, `composer run test:coverage:floor`, `composer audit`.
+- **PHP quality gates** (EG / `DEV-50: PHP quality gates pass`, `SEC-20: Semgrep PHP SAST gate is green`): composer validate, lockfile install, the COD-10,
+  COD-11, COD-31, COD-40, and COD-60 parser-based contracts, Psalm, unit tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues:
+  [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
+  [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
+  `composer run lint`, `composer run psalm`, `composer run test:unit`, `composer run test:coverage:floor`, `composer audit`, and
+  `php .github/workflows/tools/check_php_contracts.php <rule>`.
+- **Python contract gates** (EG / `DEV-50: Python contracts pass (COD-11, COD-31, COD-40, COD-60)`): file layout, distinct return types, exception handling, and
+  complete documentation for the pipeline assistants and their root tests. Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95).
+  Verification: `python3 -m unittest discover -s tests -p 'test_python_layout.py'`, `check_return_types.py`, `check_exception_handling.py`, and
+  `check_docstrings.py` under `.github/workflows/tools/`.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
 - **Repository contract and generic quality gates** (EG / `DEV-50: quality gates pass`, `DEV-50: repository contracts are met`,
-  `DEV-31: PR type and label are set`): required files, SPDX headers, markdownlint, mdformat, commit messages and PR metadata. Owning issues:
-  [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
-  `python3 .github/workflows/tools/check_spdx_headers.py`, `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`,
-  `mdformat --check`.
+  `DEV-31: PR type and label are set`): required files, SPDX headers, markdownlint, mdformat, commit messages, PR metadata, documentation links (DOC-32),
+  contributor completeness (LAW-20), secret scanning (SEC-10), and authorship placement (SEC-12). Owning issues:
+  [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7),
+  [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification: `python3 .github/workflows/tools/check_spdx_headers.py`,
+  `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`, `mdformat --check`, `check_doc_links.py`, `check_authors.py`,
+  `check_secrets.py`, and `check_authorship.py`.
 - **Coding-direct checks** (Product / `product: PHP syntax and manifest are valid`, `product: pipeline tool tests pass`): PHP lint, info.xml validation, and
   pipeline-tool contract tests. Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
   [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification: `composer run lint`, `python3 -m unittest discover -s tests -p 'test_*.py'`.

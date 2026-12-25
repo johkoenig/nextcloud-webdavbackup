@@ -12,6 +12,7 @@ namespace OCA\WebdavBackup\Tests\Unit\Account;
 use OCA\WebdavBackup\Account\BackupAccount;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies the immutable backup-account value object contract. */
 final class BackupAccountTest extends TestCase {
 	public function testToArrayRoundTrip(): void {
 		$account = new BackupAccount('backup', '$2y$somehash');

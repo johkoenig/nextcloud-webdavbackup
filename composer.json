@@ -9,8 +9,10 @@
   },
   "require-dev": {
     "nextcloud/ocp": "dev-stable34#1f19d0ab1fc186b2755ccbbb2fe49eb5afdc1d61",
+    "nikic/php-parser": "5.10.0",
     "phpunit/phpunit": "12.5.50",
     "sabre/dav": "4.7.1",
+    "symfony/yaml": "7.4.27",
     "vimeo/psalm": "7.47.0"
   },
   "autoload": {

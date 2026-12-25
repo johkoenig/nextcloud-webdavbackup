@@ -1,17 +1,21 @@
-# SPDX-License-Identifier: MIT
-# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 """Shared .eg.yaml configuration helpers (ADR-0003).
 
 Loads the consumer-local .eg.yaml file, validates it against the JSON Schema
 eg.schema.json, and applies the semantic checks: deviation rule IDs must exist
-in the rule catalog, open deviations keep CI or review blocked, and temporary
-or standing deviations must not be expired or overdue for review. The pinned
-version in guidelines_version is authoritative and needs no external match.
+in the pinned rule catalog, open deviations keep CI or review blocked, and
+temporary or standing deviations must not be expired or overdue for review. The
+pinned version in guidelines_version is authoritative and needs no external
+match. Consumer repositories without a local rules/ directory use the committed
+eg-rules.json projection; its version must match the .eg.yaml pin. The helper
+deviation_applies lets language gates enforce only the approved rule/path scope.
 """
 
 import json
 import re
 from datetime import date
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, cast
 
@@ -20,6 +24,7 @@ import yaml
 
 CONFIG_FILE = ".eg.yaml"
 SCHEMA_FILE = "eg.schema.json"
+RULE_CATALOG_FILE = "eg-rules.json"
 ID_FIELD = re.compile(r"^id:\s*(EG-[A-Z]+-\d+)\s*$", re.M)
 
 
@@ -84,14 +89,14 @@ def schema_errors(config: dict[str, Any], schema: dict[str, Any]) -> list[str]:
     return errors
 
 
-def known_rule_ids(root: Path) -> set[str]:
-    """Collect the rule IDs declared in the frontmatter of rules/EG-*.md.
+def local_rule_ids(root: Path) -> set[str]:
+    """Collect rule IDs from a local rules/EG-*.md catalog when present.
 
     Args:
-        root (Path): Repository root directory containing rules/.
+        root (Path): Repository root directory possibly containing rules/.
 
     Returns:
-        set[str]: Rule IDs found in the rule catalog.
+        set[str]: Rule IDs found in the local rule catalog, empty when absent.
     """
     ids = set()
     for path in sorted((root / "rules").glob("EG-*.md")):
@@ -99,6 +104,52 @@ def known_rule_ids(root: Path) -> set[str]:
         if match:
             ids.add(match.group(1))
     return ids
+
+
+def load_rule_catalog(root: Path) -> tuple[set[str], str | None]:
+    """Load rule IDs locally or from the committed consumer projection.
+
+    Args:
+        root (Path): Repository root containing rules/ or eg-rules.json.
+
+    Returns:
+        tuple[set[str], str | None]: Rule IDs and the projection version; the
+        version is None for a local rules/ catalog.
+
+    Raises:
+        ConfigError: When eg-rules.json is missing required fields or invalid.
+    """
+    local_ids = local_rule_ids(root)
+    if local_ids:
+        return local_ids, None
+    catalog_path = root / RULE_CATALOG_FILE
+    if not catalog_path.is_file():
+        return set(), None
+    try:
+        data = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ConfigError(f"cannot load {RULE_CATALOG_FILE}: {error}") from error
+    if not isinstance(data, dict):
+        raise ConfigError(f"{RULE_CATALOG_FILE} root must be an object")
+    version = data.get("guidelines_version")
+    rules = data.get("rules")
+    if not isinstance(version, str) or not version:
+        raise ConfigError(f"{RULE_CATALOG_FILE} needs a guidelines_version string")
+    if not isinstance(rules, list) or any(not isinstance(rule, str) for rule in rules):
+        raise ConfigError(f"{RULE_CATALOG_FILE} needs a rules string array")
+    return set(rules), version
+
+
+def known_rule_ids(root: Path) -> set[str]:
+    """Collect valid rule IDs from the local or committed pinned catalog.
+
+    Args:
+        root (Path): Repository root directory containing the catalog.
+
+    Returns:
+        set[str]: Rule IDs available for ADR-0003 deviation validation.
+    """
+    return load_rule_catalog(root)[0]
 
 
 def _parse_date(value: Any) -> date | None:
@@ -160,11 +211,48 @@ def semantic_errors(config: dict[str, Any], known_rules: set[str], today: date) 
     return errors
 
 
+def deviation_applies(config: dict[str, Any], rule: str, path: str, today: date) -> bool:
+    """Return whether an active deviation covers one rule and repository path.
+
+    Args:
+        config (dict[str, Any]): Parsed .eg.yaml configuration.
+        rule (str): Fully qualified rule ID such as EG-COD-31.
+        path (str): Repository-relative path using either slash direction.
+        today (date): Current date used for expiry and review checks.
+
+    Returns:
+        bool: True when a temporary or standing deviation is active and its
+        optional path globs cover the normalized repository-relative path.
+    """
+    normalized_path = path.replace("\\", "/").lstrip("/")
+    while normalized_path.startswith("./"):
+        normalized_path = normalized_path[2:]
+    deviations = config.get("deviations")
+    if not isinstance(deviations, list):
+        return False
+    for deviation in deviations:
+        if not isinstance(deviation, dict) or deviation.get("rule") != rule:
+            continue
+        if deviation.get("status") not in {"temporary", "standing"}:
+            continue
+        review = _parse_date(deviation.get("review_by"))
+        if review is None or review < today:
+            continue
+        patterns = deviation.get("paths")
+        if not isinstance(patterns, list) or not patterns:
+            return True
+        if any(isinstance(pattern, str) and fnmatchcase(normalized_path, pattern) for pattern in patterns):
+            return True
+    return False
+
+
 def config_errors(root: Path, today: date) -> list[str]:
     """Validate the repository's .eg.yaml and return all errors.
 
     A missing .eg.yaml is not an error: repositories without deviations are not
-    forced to adopt the file.
+    forced to adopt the file. A committed eg-rules.json projection must carry
+    the same guidelines_version as .eg.yaml and is required when deviations are
+    present without a local rules/ catalog.
 
     Args:
         root (Path): Repository root directory.
@@ -178,5 +266,16 @@ def config_errors(root: Path, today: date) -> list[str]:
         return []
     config = parse_config(config_path.read_text(encoding="utf-8"))
     errors = schema_errors(config, load_schema(root))
-    errors.extend(semantic_errors(config, known_rule_ids(root), today))
+    known_rules, catalog_version = load_rule_catalog(root)
+    configured_version = config.get("guidelines_version")
+    if catalog_version is not None and isinstance(configured_version, str):
+        if catalog_version.removeprefix("v") != configured_version.removeprefix("v"):
+            errors.append(
+                f"{RULE_CATALOG_FILE}: guidelines_version {catalog_version!r} does not match "
+                f"{CONFIG_FILE} pin {configured_version!r}"
+            )
+    deviations = config.get("deviations")
+    if not known_rules and isinstance(deviations, list) and deviations:
+        errors.append(f"{RULE_CATALOG_FILE}: pinned rule catalog is required to validate deviations")
+    errors.extend(semantic_errors(config, known_rules, today))
     return errors

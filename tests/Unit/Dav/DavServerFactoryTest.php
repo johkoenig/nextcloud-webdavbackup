@@ -22,21 +22,39 @@ use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Server as SabreServer;
 use Sabre\HTTP\Response as SabreResponse;
 
+/** Verifies Sabre server construction and request execution. */
 final class DavServerFactoryTest extends TestCase {
+    /**
+     * DAV base URI used by synthetic requests.
+     *
+     * @var string
+     */
     private const BASE_URI = '/remote.php/webdavbackup/dav/';
 
+    /**
+     * Original server superglobal preserved for test isolation.
+     *
+     * @var array<string, mixed>
+     */
     private array $serverBackup;
 
+    /** Sets deterministic request server variables before each test. */
     protected function setUp(): void {
         $this->serverBackup = $_SERVER;
         $_SERVER['REQUEST_METHOD'] = 'GET';
         $_SERVER['REQUEST_URI'] = '/';
     }
 
+    /** Restores the original server superglobal after each test. */
     protected function tearDown(): void {
         $_SERVER = $this->serverBackup;
     }
 
+    /**
+     * Builds a factory backed by one synthetic user and file.
+     *
+     * @return DavServerFactory Factory with deterministic DAV fixtures
+     */
     private function makeFactory(): DavServerFactory {
         $stream = fopen('php://memory', 'r+');
         self::assertIsResource($stream);

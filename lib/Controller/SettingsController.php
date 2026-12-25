@@ -30,6 +30,16 @@ use OCP\Security\IHasher;
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class SettingsController extends Controller {
+	/**
+	 * Creates the admin API with its account, policy, generator, and hash collaborators.
+	 *
+	 * @param string $appName Nextcloud application ID passed to the framework controller
+	 * @param IRequest $request Current admin request used for parameters and CSRF checks
+	 * @param BackupAccountList $accountList Account repository used for status and password storage
+	 * @param PasswordPolicy $passwordPolicy Validator for administrator-supplied passwords
+	 * @param PasswordGenerator $passwordGenerator Secure generator for one-time passwords
+	 * @param IHasher $hasher Nextcloud hash boundary used before persistence
+	 */
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -45,6 +55,7 @@ final class SettingsController extends Controller {
 	 * Returns whether the M1 backup account currently has a password set.
 	 *
 	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, hasPassword: bool}, array{}>
+	 *          Current handle and whether a password hash is configured.
 	 */
 	public function status(): JSONResponse {
 		return new JSONResponse([
@@ -58,6 +69,8 @@ final class SettingsController extends Controller {
 	 * The new secret is returned exactly once; only its hash is stored.
 	 *
 	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, password: string}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *          One-time secret response or a bad-request validation error.
+	 * @throws \JsonException When the replacement account list cannot be encoded.
 	 */
 	public function setPassword(): JSONResponse {
 		$password = $this->request->getParam('password');
@@ -89,6 +102,8 @@ final class SettingsController extends Controller {
 	 * once.
 	 *
 	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, password: string}, array{}>
+	 *          One-time generated secret and its backup handle.
+	 * @throws \JsonException When the replacement account list cannot be encoded.
 	 */
 	public function generatePassword(): JSONResponse {
 		$password = $this->passwordGenerator->generate();

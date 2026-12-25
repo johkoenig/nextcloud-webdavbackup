@@ -28,10 +28,28 @@ use PHPUnit\Framework\TestCase;
  * with stubs would miss.
  */
 final class SettingsControllerIntegrationTest extends TestCase {
+    /**
+     * Real Nextcloud configuration service cleared around each test.
+     *
+     * @var IAppConfig
+     */
 	private IAppConfig $config;
+
+	/**
+	 * Real Nextcloud password hasher used by the controller.
+	 *
+	 * @var IHasher
+	 */
 	private IHasher $hasher;
+
+	/**
+	 * Controller under test wired to real Nextcloud services.
+	 *
+	 * @var SettingsController
+	 */
 	private SettingsController $controller;
 
+	/** Resolves real services and removes synthetic configuration leftovers. */
 	protected function setUp(): void {
 		$this->config = Server::get(IAppConfig::class);
 		$this->hasher = Server::get(IHasher::class);
@@ -52,6 +70,7 @@ final class SettingsControllerIntegrationTest extends TestCase {
 		);
 	}
 
+	/** Removes all synthetic account configuration after each test. */
 	protected function tearDown(): void {
 		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
 		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
@@ -68,7 +87,7 @@ final class SettingsControllerIntegrationTest extends TestCase {
 
 	public function testStatusReportsPasswordAfterSetPassword(): void {
 		// First set a password via the controller.
-		$password = 'integration-test-password-16';
+		$password = 'integration-test-password-16'; // secrets-scan: allow (synthetic fixture)
 		$request = $this->createConfiguredMock(IRequest::class, [
 			'getParam' => $password,
 		]);
@@ -90,7 +109,7 @@ final class SettingsControllerIntegrationTest extends TestCase {
 	}
 
 	public function testSetPasswordStoresHashNotPlaintext(): void {
-		$password = 'integration-test-password-16';
+		$password = 'integration-test-password-16'; // secrets-scan: allow (synthetic fixture)
 		$request = $this->createConfiguredMock(IRequest::class, [
 			'getParam' => $password,
 		]);

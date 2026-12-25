@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
 use OCA\WebdavBackup\Dav\FilesAppCollection;
+use OCA\WebdavBackup\Dav\InvalidExposedHomeUsersConfiguration;
 use OCA\WebdavBackup\Dav\ManifestNode;
 use OCA\WebdavBackup\Dav\UserHomeCollection;
 use OCP\Files\Folder;
@@ -19,7 +20,16 @@ use OCP\IUser;
 use OCP\IUserManager;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Verifies exposed-home filtering and fail-closed configuration handling.
+ */
 final class FilesAppCollectionTest extends TestCase {
+    /**
+     * Creates a collection with synthetic configuration and user boundaries.
+     *
+     * @param string $usersJson Raw exposed_home_users configuration value
+     * @return FilesAppCollection Collection wired to synthetic Nextcloud stubs
+     */
     private function makeCollection(string $usersJson): FilesAppCollection {
         $config = $this->createStub(IAppConfig::class);
         $config->method('getValueString')->willReturnMap([
@@ -62,23 +72,19 @@ final class FilesAppCollectionTest extends TestCase {
         self::assertInstanceOf(ManifestNode::class, $children[0]);
     }
 
-    public function testInvalidJsonExposesOnlyAppManifest(): void {
-        $children = $this->makeCollection('{invalid')->getChildren();
-        self::assertCount(1, $children);
-        self::assertInstanceOf(ManifestNode::class, $children[0]);
+    public function testInvalidJsonFailsClosed(): void {
+        $this->expectException(InvalidExposedHomeUsersConfiguration::class);
+        $this->makeCollection('{invalid')->getChildren();
     }
 
-    public function testNonArrayJsonExposesOnlyAppManifest(): void {
-        $children = $this->makeCollection('"alice"')->getChildren();
-        self::assertCount(1, $children);
-        self::assertInstanceOf(ManifestNode::class, $children[0]);
+    public function testNonArrayJsonFailsClosed(): void {
+        $this->expectException(InvalidExposedHomeUsersConfiguration::class);
+        $this->makeCollection('"alice"')->getChildren();
     }
 
-    public function testNonStringEntriesAreIgnored(): void {
-        $children = $this->makeCollection('["alice", 42, null, ""]')->getChildren();
-        self::assertCount(2, $children);
-        self::assertInstanceOf(ManifestNode::class, $children[0]);
-        self::assertSame('alice', $children[1]->getName());
+    public function testNonStringEntriesFailClosed(): void {
+        $this->expectException(InvalidExposedHomeUsersConfiguration::class);
+        $this->makeCollection('["alice", 42, null, ""]')->getChildren();
     }
 
     public function testAppManifestIsAvailableByName(): void {

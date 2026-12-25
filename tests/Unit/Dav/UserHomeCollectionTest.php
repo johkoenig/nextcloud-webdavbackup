@@ -17,7 +17,13 @@ use OCP\IAppConfig;
 use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 
+/** Verifies per-user home collection entries and write refusal. */
 final class UserHomeCollectionTest extends TestCase {
+    /**
+     * Builds an empty per-user home collection.
+     *
+     * @return UserHomeCollection Home collection backed by an empty folder stub
+     */
     private function makeNode(): UserHomeCollection {
         $folder = $this->createStub(Folder::class);
         $folder->method('getMTime')->willReturn(1700000000);

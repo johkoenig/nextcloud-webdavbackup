@@ -13,7 +13,14 @@ import check_workflow_aggregate
 
 
 def make_workflow(jobs_yaml: str) -> str:
-    """Wrap job definitions in a minimal workflow document."""
+    """Wrap job definitions in a minimal workflow document.
+
+    Args:
+        jobs_yaml (str): YAML lines defining the content of the jobs section.
+
+    Returns:
+        str: A complete workflow document with name, on, and jobs keys.
+    """
     return "name: Test\non: push\njobs:\n" + jobs_yaml
 
 

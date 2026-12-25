@@ -23,12 +23,24 @@ use OCP\Security\IHasher;
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class BackupAccountAuth {
+	/**
+	 * Creates the verifier with its account repository and hash boundary.
+	 *
+	 * @param BackupAccountList $accountList Repository containing handle and hash entries
+	 * @param IHasher $hasher Nextcloud hash verifier for presented passwords
+	 */
 	public function __construct(
 		private readonly BackupAccountList $accountList,
 		private readonly IHasher $hasher,
 	) {
 	}
 
+	/**
+	 * Verifies a handle and password against every configured account.
+	 *
+	 * @param BasicCredentials $credentials Parsed credentials supplied by the authentication boundary
+	 * @return bool True only when a handle matches and its hash verifies the password
+	 */
 	public function verify(BasicCredentials $credentials): bool {
 		foreach ($this->accountList->list() as $account) {
 			if (!hash_equals($account->handle, $credentials->handle)) {

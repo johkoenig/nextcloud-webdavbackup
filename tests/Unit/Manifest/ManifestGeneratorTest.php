@@ -7,14 +7,17 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
 
-namespace OCA\WebdavBackup\Tests\Unit\Dav;
+namespace OCA\WebdavBackup\Tests\Unit\Manifest;
 
-use OCA\WebdavBackup\Dav\ManifestGenerator;
-use OCA\WebdavBackup\Dav\UnsupportedEncryptedContent;
+use OCA\WebdavBackup\Manifest\ManifestGenerator;
+use OCA\WebdavBackup\Manifest\UnsupportedEncryption;
 use OCP\Files\Folder;
 use OCP\IAppConfig;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Verifies O(1) manifest payloads and domain-level encryption refusal.
+ */
 final class ManifestGeneratorTest extends TestCase {
     public function testGenerateUserReturnsO1Metadata(): void {
         $folder = $this->makeFolder(size: 4567, mtime: 1700000000);
@@ -42,14 +45,14 @@ final class ManifestGeneratorTest extends TestCase {
 
     public function testGenerateAppFailsClosedForPerUserEncryptedContent(): void {
         $folder = $this->makeFolder(size: 100, mtime: 1700000000);
-        $this->expectException(UnsupportedEncryptedContent::class);
+        $this->expectException(UnsupportedEncryption::class);
         $this->makeGenerator(encryptionEnabled: true, masterKeyEnabled: false)
             ->generateApp('files', ['alice' => $folder]);
     }
 
     public function testGenerateUserFailsClosedForPerUserEncryptedContent(): void {
         $folder = $this->makeFolder(size: 100, mtime: 1700000000);
-        $this->expectException(UnsupportedEncryptedContent::class);
+        $this->expectException(UnsupportedEncryption::class);
         $this->makeGenerator(encryptionEnabled: true, masterKeyEnabled: false)
             ->generateUser('alice', $folder);
     }
@@ -90,6 +93,13 @@ final class ManifestGeneratorTest extends TestCase {
         self::assertSame(0, $payload['totalBytes']);
     }
 
+    /**
+     * Creates a generator with deterministic time and encryption configuration.
+     *
+     * @param bool $encryptionEnabled Whether server-side encryption is enabled
+     * @param bool $masterKeyEnabled Whether master-key encryption is enabled
+     * @return ManifestGenerator Generator with a fixed timestamp
+     */
     private function makeGenerator(bool $encryptionEnabled = false, bool $masterKeyEnabled = false): ManifestGenerator {
         $config = $this->createStub(IAppConfig::class);
         $config->method('getValueBool')->willReturnCallback(
@@ -102,6 +112,14 @@ final class ManifestGeneratorTest extends TestCase {
         return new ManifestGenerator($config, 1700000000);
     }
 
+    /**
+     * Creates a folder stub with deterministic O(1) metadata.
+     *
+     * @param int $size Folder size returned by the file cache stub
+     * @param int $mtime Folder modification time returned by the stub
+     * @param string $name Folder display name returned by the stub
+     * @return Folder Configured Nextcloud folder stub
+     */
     private function makeFolder(int $size, int $mtime, string $name = 'folder'): Folder {
         $folder = $this->createStub(Folder::class);
         $folder->method('getName')->willReturn($name);
@@ -111,7 +129,11 @@ final class ManifestGeneratorTest extends TestCase {
     }
 
     /**
-     * @return array<string, mixed>
+     * Decodes a manifest JSON payload for field-level assertions.
+     *
+     * @param string $json Encoded manifest payload
+     * @return array<string, mixed> Decoded manifest fields
+     * @throws \JsonException When the test payload is not valid JSON
      */
     private function decode(string $json): array {
         $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);

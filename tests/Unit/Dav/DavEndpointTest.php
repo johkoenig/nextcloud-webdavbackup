@@ -26,21 +26,42 @@ use OCP\Security\IHasher;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies the complete HTTP DAV endpoint contract with synthetic fixtures. */
 final class DavEndpointTest extends TestCase {
+    /**
+     * DAV base URI used by synthetic requests.
+     *
+     * @var string
+     */
     private const BASE_URI = '/remote.php/webdavbackup/dav/';
 
+    /**
+     * Original server superglobal preserved for test isolation.
+     *
+     * @var array<string, mixed>
+     */
     private array $serverBackup;
 
+    /** Sets deterministic request server variables before each test. */
     protected function setUp(): void {
         $this->serverBackup = $_SERVER;
         $_SERVER['REQUEST_METHOD'] = 'GET';
         $_SERVER['REQUEST_URI'] = '/';
     }
 
+    /** Restores the original server superglobal after each test. */
     protected function tearDown(): void {
         $_SERVER = $this->serverBackup;
     }
 
+    /**
+     * Builds an endpoint with synthetic authentication and encryption states.
+     *
+     * @param bool $encrypted Whether the synthetic file is encrypted
+     * @param bool $encryptionEnabled Whether server encryption is enabled
+     * @param bool $masterKeyEnabled Whether master-key encryption is enabled
+     * @return DavEndpoint Endpoint wired to deterministic DAV fixtures
+     */
     private function makeEndpoint(bool $encrypted = false, bool $encryptionEnabled = false, bool $masterKeyEnabled = false): DavEndpoint {
         $config = $this->createStub(IAppConfig::class);
         $config->method('getValueString')->willReturnMap([
@@ -97,7 +118,13 @@ final class DavEndpointTest extends TestCase {
     }
 
     /**
-     * @return array<string, mixed>
+     * Requests and decodes a manifest through the complete endpoint.
+     *
+     * @param string $path Raw request path passed to the endpoint
+     * @param bool $encrypted Whether the synthetic file is encrypted
+     * @param bool $encryptionEnabled Whether server encryption is enabled
+     * @param bool $masterKeyEnabled Whether master-key encryption is enabled
+     * @return array<string, mixed> Decoded JSON manifest payload
      */
     private function getManifest(
         string $path,
@@ -284,7 +311,9 @@ final class DavEndpointTest extends TestCase {
     }
 
     /**
-     * @return array<string, array{string}>
+     * Provides raw traversal paths that must never serve file content.
+     *
+     * @return array<string, array{string}> Named path fixtures
      */
     public static function traversalPaths(): array {
         return [
@@ -312,7 +341,9 @@ final class DavEndpointTest extends TestCase {
     }
 
     /**
-     * @return array<string, array{string}>
+     * Provides write methods that the read-only endpoint must reject.
+     *
+     * @return array<string, array{string}> Named HTTP method fixtures
      */
     public static function writeMethods(): array {
         return [
@@ -381,7 +412,9 @@ final class DavEndpointTest extends TestCase {
     }
 
     /**
-     * @return array<string, array{string}>
+     * Provides unsupported methods that must receive a DAV error response.
+     *
+     * @return array<string, array{string}> Named HTTP method fixtures
      */
     public static function unknownMethods(): array {
         return [

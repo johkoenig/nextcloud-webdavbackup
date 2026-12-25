@@ -13,9 +13,16 @@ use OCA\WebdavBackup\Dav\DavResponseEmitter;
 use PHPUnit\Framework\TestCase;
 use Sabre\HTTP\Response as SabreResponse;
 
+/** Verifies streamed DAV response emission and header handling. */
 final class DavResponseEmitterTest extends TestCase {
+    /**
+     * Response emitter under test.
+     *
+     * @var DavResponseEmitter
+     */
     private DavResponseEmitter $emitter;
 
+    /** Creates a fresh response emitter before each test. */
     protected function setUp(): void {
         $this->emitter = new DavResponseEmitter();
     }

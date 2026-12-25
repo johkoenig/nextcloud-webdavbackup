@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
-use OCA\WebdavBackup\AppInfo\Application;
+use OCA\WebdavBackup\AppId;
 use OCA\WebdavBackup\Auth\BasicAuthParser;
 use OCA\WebdavBackup\Auth\BackupAccountAuth;
 use Sabre\HTTP\Response as SabreResponse;
@@ -31,8 +31,17 @@ final class DavEndpoint {
      * Request headers forwarded to the Sabre request.
      */
     private const FORWARDED_HEADERS = ['Content-Type', 'Depth', 'Brief', 'Range', 'If-Match', 'If-None-Match', 'Lock-Token', 'Timeout'];
+    /** Read methods forwarded to Sabre; every other method is refused with 403. */
     private const READ_METHODS = ['GET', 'HEAD', 'PROPFIND'];
 
+    /**
+     * Creates the endpoint with its authentication and Sabre collaborators.
+     *
+     * @param BasicAuthParser $parser Parser for the raw Basic Authorization header
+     * @param BackupAccountAuth $auth Credential verifier for configured backup accounts
+     * @param DavServerFactory $factory Factory for the request-specific Sabre server
+     * @param DavInvoker $invoker Trust boundary that converts DAV outcomes into responses
+     */
     public function __construct(
         private readonly BasicAuthParser $parser,
         private readonly BackupAccountAuth $auth,
@@ -42,8 +51,15 @@ final class DavEndpoint {
     }
 
     /**
-     * @param array<string, string> $headers incoming request headers
-     * @param resource|string|null $body raw request body
+     * Authenticates one request, enforces read-only methods, and invokes Sabre.
+     *
+     * @param string $authorizationHeader Raw Authorization header supplied by the HTTP boundary
+     * @param string $method HTTP method used for the read-only allowlist
+     * @param string $path Raw request path forwarded without reserved-delimiter reconstruction
+     * @param array<string, string> $headers Incoming request headers keyed by field name
+     * @param resource|string|null $body Raw request body stream, string, or null for no body
+     * @param string $baseUri Base URI assigned by Nextcloud's remote.php entry point
+     * @return SabreResponse Authentication, method, routing, or DAV response for this request
      */
     public function handle(
         string $authorizationHeader,
@@ -56,7 +72,7 @@ final class DavEndpoint {
         $credentials = $this->parser->parse($authorizationHeader);
         if ($credentials === null || !$this->auth->verify($credentials)) {
             $response = new SabreResponse(401);
-            $response->setHeader('WWW-Authenticate', 'Basic realm="' . Application::APP_ID . '", charset="UTF-8"');
+            $response->setHeader('WWW-Authenticate', 'Basic realm="' . AppId::VALUE . '", charset="UTF-8"');
             return $response;
         }
 
@@ -92,8 +108,10 @@ final class DavEndpoint {
     }
 
     /**
-     * @param array<string, string> $headers
-     * @return array<string, string>
+     * Selects supported non-empty headers using case-insensitive field names.
+     *
+     * @param array<string, string> $headers Incoming headers keyed by their original field names
+     * @return array<string, string> Allowlisted headers keyed by their canonical Sabre names
      */
     private function forwardedHeaders(array $headers): array {
         $forwarded = [];

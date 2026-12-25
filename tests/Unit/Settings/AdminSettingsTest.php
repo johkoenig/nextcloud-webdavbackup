@@ -12,6 +12,7 @@ namespace OCA\WebdavBackup\Tests\Unit\Settings;
 use OCA\WebdavBackup\Settings\AdminSettings;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies admin-settings section identity and navigation priority. */
 final class AdminSettingsTest extends TestCase {
 	public function testGetSection(): void {
 		$settings = new AdminSettings();

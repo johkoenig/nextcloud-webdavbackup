@@ -22,7 +22,18 @@ use OCP\Security\ISecureRandom;
 use OCP\EventDispatcher\IEventDispatcher;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies settings-controller authorization and password workflows. */
 final class SettingsControllerTest extends TestCase {
+    /**
+     * Builds a controller with injectable collaborator stubs.
+     *
+     * @param IAppConfig|null $config Optional configuration stub
+     * @param IRequest|null $request Optional request stub
+     * @param IHasher|null $hasher Optional password hasher stub
+     * @param IEventDispatcher|null $dispatcher Optional event dispatcher stub
+     * @param ISecureRandom|null $random Optional secure-random stub
+     * @return SettingsController Controller wired with the supplied collaborators
+     */
 	private function makeController(
 		?IAppConfig $config = null,
 		?IRequest $request = null,

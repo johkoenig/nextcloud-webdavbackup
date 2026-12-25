@@ -31,6 +31,11 @@ final class AuthorizationHeaderReader {
         'REDIRECT_HTTP_AUTHORIZATION',
     ];
 
+    /**
+     * Returns the first available Authorization value or a PHP Auth Basic fallback.
+     *
+     * @return string Raw Authorization header, or an empty string when no credentials exist
+     */
     public function read(): string {
         foreach (self::HEADER_KEYS as $key) {
             $value = $_SERVER[$key] ?? null;

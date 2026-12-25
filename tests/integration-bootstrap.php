@@ -7,7 +7,7 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
 
-/*
+/**
  * Integration test bootstrap.
  *
  * When this app is checked out under <server>/apps/webdavbackup (as the CI

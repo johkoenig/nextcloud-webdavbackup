@@ -13,6 +13,7 @@ use OCA\WebdavBackup\Account\PasswordGenerator;
 use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies password generation against the configured policy. */
 final class PasswordGeneratorTest extends TestCase {
 	public function testGeneratesPasswordOfConfiguredLength(): void {
 		$random = $this->createStub(ISecureRandom::class);
@@ -71,7 +72,14 @@ final class PasswordGeneratorTest extends TestCase {
 
 	public function testGeneratedPasswordNeverContainsColon(): void {
 		// Use a real-ish random that picks from the given alphabet.
-		$random = new class implements ISecureRandom {
+		$random = new /** Selects random characters from the supplied alphabet. */ class implements ISecureRandom {
+			/**
+			 * Generates a string by selecting random characters from the alphabet.
+			 *
+			 * @param int $length Number of characters to generate
+			 * @param string $characters Alphabet from which characters are selected
+			 * @return string Generated random character sequence
+			 */
 			public function generate(int $length, string $characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'): string {
 				$result = '';
 				for ($i = 0; $i < $length; $i++) {

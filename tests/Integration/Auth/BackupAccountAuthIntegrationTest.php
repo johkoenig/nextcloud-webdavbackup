@@ -24,12 +24,42 @@ use PHPUnit\Framework\TestCase;
  * Nextcloud server services (IAppConfig, IHasher). All data is synthetic.
  */
 final class BackupAccountAuthIntegrationTest extends TestCase {
+    /**
+     * Real Nextcloud configuration service cleared around each test.
+     *
+     * @var IAppConfig
+     */
 	private IAppConfig $config;
+
+	/**
+	 * Real Nextcloud password hasher used for synthetic credentials.
+	 *
+	 * @var IHasher
+	 */
 	private IHasher $hasher;
+
+	/**
+	 * Account list backed by the real configuration service.
+	 *
+	 * @var BackupAccountList
+	 */
 	private BackupAccountList $accountList;
+
+	/**
+	 * Authentication service under test.
+	 *
+	 * @var BackupAccountAuth
+	 */
 	private BackupAccountAuth $auth;
+
+	/**
+	 * Parser used to construct synthetic Basic credentials.
+	 *
+	 * @var BasicAuthParser
+	 */
 	private BasicAuthParser $parser;
 
+	/** Resolves real services and removes synthetic configuration leftovers. */
 	protected function setUp(): void {
 		$this->config = Server::get(IAppConfig::class);
 		$this->hasher = Server::get(IHasher::class);
@@ -43,6 +73,7 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
 		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
 	}
 
+	/** Removes all synthetic account configuration after each test. */
 	protected function tearDown(): void {
 		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
 		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
@@ -55,7 +86,7 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
 	}
 
 	public function testVerifySucceedsWithCorrectCredentials(): void {
-		$password = 'integration-test-password';
+		$password = 'integration-test-password'; // secrets-scan: allow (synthetic fixture)
 		$hash = $this->hasher->hash($password);
 		$this->accountList->setPassword($hash);
 
@@ -64,7 +95,7 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
 	}
 
 	public function testVerifyFailsWithWrongPassword(): void {
-		$password = 'integration-test-password';
+		$password = 'integration-test-password'; // secrets-scan: allow (synthetic fixture)
 		$hash = $this->hasher->hash($password);
 		$this->accountList->setPassword($hash);
 
@@ -73,7 +104,7 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
 	}
 
 	public function testVerifyFailsWithWrongHandle(): void {
-		$password = 'integration-test-password';
+		$password = 'integration-test-password'; // secrets-scan: allow (synthetic fixture)
 		$hash = $this->hasher->hash($password);
 		$this->accountList->setPassword($hash);
 
@@ -93,7 +124,7 @@ final class BackupAccountAuthIntegrationTest extends TestCase {
 	}
 
 	public function testParserAndAuthWorkTogether(): void {
-		$password = 'integration-test-password';
+		$password = 'integration-test-password'; // secrets-scan: allow (synthetic fixture)
 		$hash = $this->hasher->hash($password);
 		$this->accountList->setPassword($hash);
 

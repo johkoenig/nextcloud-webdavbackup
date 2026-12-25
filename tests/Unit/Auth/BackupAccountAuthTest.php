@@ -17,7 +17,14 @@ use OCP\IAppConfig;
 use OCP\Security\IHasher;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies backup-account authentication and fail-closed credential checks. */
 final class BackupAccountAuthTest extends TestCase {
+    /**
+     * Builds configuration containing one synthetic account-list payload.
+     *
+     * @param string $accountsJson JSON account list returned by the config stub
+     * @return IAppConfig Config stub exposing the supplied account list
+     */
 	private function makeConfig(string $accountsJson): IAppConfig {
 		$config = $this->createStub(IAppConfig::class);
 		$config->method('getValueString')->willReturnMap([

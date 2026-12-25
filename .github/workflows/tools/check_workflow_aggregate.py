@@ -41,7 +41,12 @@ JOB_NAME_PATTERN = re.compile(r"^    name:\s*\S")
 def parse_jobs(content: str) -> list[dict]:
     """Parse job IDs, their needs lists, and if-conditions from a workflow.
 
-    Returns a list of dicts with keys: id, needs (list), if_always (bool).
+    Args:
+        content (str): Workflow document content.
+
+    Returns:
+        list[dict]: One dict per job with keys id, needs (list), and
+            if_always (bool).
     """
     jobs: list[dict] = []
     in_jobs = False
@@ -98,6 +103,13 @@ def aggregate_errors(content: str, filename: str = "") -> list[str]:
     A workflow with zero or one job needs no aggregate. A workflow with
     two or more jobs must have exactly one aggregate job (if: always())
     whose needs list covers every other job.
+
+    Args:
+        content (str): Workflow document content.
+        filename (str): Workflow file basename used in error messages.
+
+    Returns:
+        list[str]: One message per aggregate contract violation.
     """
     errors: list[str] = []
     jobs = parse_jobs(content)
@@ -148,7 +160,12 @@ def aggregate_errors(content: str, filename: str = "") -> list[str]:
 
 
 def workflow_files() -> list[str]:
-    """Return the workflow file paths of this repository."""
+    """Return the workflow file paths of this repository.
+
+    Returns:
+        list[str]: Sorted paths of all .yml/.yaml files in
+            .github/workflows, empty when the directory does not exist.
+    """
     if not os.path.isdir(WORKFLOWS_DIR):
         return []
     return [
@@ -159,6 +176,12 @@ def workflow_files() -> list[str]:
 
 
 def main() -> int:
+    """Run the aggregate contract check over all workflow files.
+
+    Returns:
+        int: 0 when every workflow satisfies the contract or the workflows
+            directory is missing, 1 on contract violations.
+    """
     if not os.path.isdir(WORKFLOWS_DIR):
         print(f"SKIP: {WORKFLOWS_DIR} not found.")
         return 0

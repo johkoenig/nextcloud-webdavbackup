@@ -26,7 +26,13 @@ import sys
 def evaluate(needs: dict, event: str) -> tuple[bool, list[str]]:
     """Evaluate needs results against the event context.
 
-    Returns (ok, failures) where failures is a list of "job=result" strings.
+    Args:
+        needs (dict): Needs context mapping each job ID to its result info.
+        event (str): GitHub event name, for example "pull_request" or "push".
+
+    Returns:
+        tuple[bool, list[str]]: (ok, failures) where failures lists one
+            "job=result" string per unacceptable suite result.
     """
     if event == "pull_request":
         allowed = {"success"}
@@ -41,6 +47,12 @@ def evaluate(needs: dict, event: str) -> tuple[bool, list[str]]:
 
 
 def main() -> int:
+    """Evaluate the needs JSON from the command line and report the verdict.
+
+    Returns:
+        int: 0 when all suites are green, 1 on red suites, 2 on usage or
+            JSON input errors.
+    """
     if len(sys.argv) != 3:
         print("Usage: aggregate_eval.py <needs_json> <event_name>")
         return 2

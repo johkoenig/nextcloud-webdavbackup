@@ -24,6 +24,12 @@ use Sabre\HTTP\Response as SabreResponse;
  * @psalm-api Instantiated by the DAV entry point and its tests.
  */
 final class DavResponseEmitter {
+    /**
+     * Emits status, headers, and body through PHP's output boundary.
+     *
+     * @param SabreResponse $response Sabre response supplying status, headers, and body
+     * @throws ResponseEmissionException When the PHP output stream cannot be opened
+     */
     public function emit(SabreResponse $response): void {
         http_response_code($response->getStatus());
         foreach ($this->headerLines($response) as $line) {
@@ -38,7 +44,7 @@ final class DavResponseEmitter {
             }
             $output = fopen('php://output', 'wb');
             if ($output === false) {
-                throw new \RuntimeException('Could not open the PHP output stream');
+                throw new ResponseEmissionException('Could not open the PHP output stream');
             }
             $remaining = (int)$contentLength;
             while ($remaining > 0) {
@@ -58,7 +64,8 @@ final class DavResponseEmitter {
     /**
      * Builds the raw header lines ("Name: value") from the Sabre response.
      *
-     * @return list<string>
+     * @param SabreResponse $response Response whose single and multi-value headers are flattened
+     * @return list<string> Raw HTTP header lines in their original iteration order
      */
     public function headerLines(SabreResponse $response): array {
         $lines = [];

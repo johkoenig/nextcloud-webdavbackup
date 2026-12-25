@@ -21,7 +21,7 @@ file="${2:-docker-compose.yml}"
 port="${3:-8080}"
 perf_user="${NC_PERF_USER:-testuser1}"
 handle="${NC_PERF_HANDLE:-regression-handle}"
-password="${NC_PERF_PASSWORD:-regression-test-password}"
+password="${NC_PERF_PASSWORD:-regression-test-password}" # secrets-scan: allow (synthetic fixture)
 max_propfind_s="${NC_PERF_MAX_PROPFIND_S:-5}"
 max_manifest_s="${NC_PERF_MAX_MANIFEST_S:-10}"
 

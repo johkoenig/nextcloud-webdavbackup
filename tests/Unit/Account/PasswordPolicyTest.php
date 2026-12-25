@@ -16,6 +16,7 @@ use OCP\HintException;
 use OCP\Security\Events\ValidatePasswordPolicyEvent;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies password-policy validation and boundary handling. */
 final class PasswordPolicyTest extends TestCase {
 	public function testAcceptsPasswordOfMinimumLength(): void {
 		$dispatcher = $this->createStub(IEventDispatcher::class);

@@ -14,7 +14,13 @@ use OCP\IL10N;
 use OCP\IURLGenerator;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies admin-section identity, localization, priority, and icon URL. */
 final class AdminSectionTest extends TestCase {
+	/**
+	 * Builds a section with deterministic localization and URL stubs.
+	 *
+	 * @return AdminSection Section ready for metadata assertions
+	 */
 	private function makeSection(): AdminSection {
 		$l10n = $this->createStub(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);

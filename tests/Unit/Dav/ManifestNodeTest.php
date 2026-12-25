@@ -13,6 +13,7 @@ use OCA\WebdavBackup\Dav\ManifestNode;
 use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 
+/** Verifies manifest-node metadata, content generation, and errors. */
 final class ManifestNodeTest extends TestCase {
     public function testReadPropertiesAndPayloadAreConsistent(): void {
         $calls = 0;
@@ -79,6 +80,11 @@ final class ManifestNodeTest extends TestCase {
         $this->makeNode()->setName('renamed.json');
     }
 
+    /**
+     * Builds a manifest node with an empty JSON payload.
+     *
+     * @return ManifestNode Node used by write-refusal tests
+     */
     private function makeNode(): ManifestNode {
         return new ManifestNode(static fn (): string => "{}\n", 1700000000);
     }

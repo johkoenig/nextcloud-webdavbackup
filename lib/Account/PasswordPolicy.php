@@ -25,28 +25,35 @@ use OCP\Security\Events\ValidatePasswordPolicyEvent;
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class PasswordPolicy {
-	public const MIN_LENGTH = 16;
+    /** Minimum number of characters enforced independently of optional apps. */
+    public const MIN_LENGTH = 16;
 
-	public function __construct(
-		private readonly IEventDispatcher $dispatcher,
-	) {
-	}
+    /**
+     * Creates the validator with Nextcloud's event-dispatch boundary.
+     *
+     * @param IEventDispatcher $dispatcher Dispatcher for the optional instance password policy
+     */
+    public function __construct(
+        private readonly IEventDispatcher $dispatcher,
+    ) {
+    }
 
-	/**
-	 * @throws \OCA\WebdavBackup\Account\PasswordPolicyViolationException when the
-	 *         password does not satisfy the app minimum length or the instance
-	 *         password policy.
-	 */
-	public function validate(string $password): void {
-		if (strlen($password) < self::MIN_LENGTH) {
-			throw new PasswordPolicyViolationException(
-				'Password must be at least ' . self::MIN_LENGTH . ' characters long.',
-			);
-		}
-		try {
-			$this->dispatcher->dispatchTyped(new ValidatePasswordPolicyEvent($password));
-		} catch (HintException $e) {
-			throw new PasswordPolicyViolationException($e->getHint(), 0, $e);
-		}
-	}
+    /**
+     * Validates length first and then honours an installed instance policy.
+     *
+     * @param string $password Plaintext candidate used only for validation and never persisted
+     * @throws PasswordPolicyViolationException When the app minimum or instance policy rejects the password
+     */
+    public function validate(string $password): void {
+        if (strlen($password) < self::MIN_LENGTH) {
+            throw new PasswordPolicyViolationException(
+                'Password must be at least ' . self::MIN_LENGTH . ' characters long.',
+            );
+        }
+        try {
+            $this->dispatcher->dispatchTyped(new ValidatePasswordPolicyEvent($password));
+        } catch (HintException $e) {
+            throw new PasswordPolicyViolationException($e->getHint(), 0, $e);
+        }
+    }
 }

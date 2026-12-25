@@ -12,9 +12,16 @@ namespace OCA\WebdavBackup\Tests\Unit\Auth;
 use OCA\WebdavBackup\Auth\BasicAuthParser;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies Basic authentication decoding and credential validation. */
 final class BasicAuthParserTest extends TestCase {
+    /**
+     * Parser under test shared by all cases.
+     *
+     * @var BasicAuthParser
+     */
     private BasicAuthParser $parser;
 
+    /** Creates a fresh parser before each test. */
     protected function setUp(): void {
         $this->parser = new BasicAuthParser();
     }

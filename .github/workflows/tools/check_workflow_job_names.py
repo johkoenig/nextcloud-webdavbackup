@@ -34,7 +34,15 @@ RULE_CODE_PATTERN = re.compile(r"\b(?:EG-)?(?:DEV|DOC|COD|LAW|SEC)-\d+\b")
 
 
 def jobs_without_name(content: str) -> list[str]:
-    """Return the IDs of all jobs in a workflow document that lack a `name:`."""
+    """Return the IDs of all jobs in a workflow document that lack a `name:`.
+
+    Args:
+        content (str): Workflow document content.
+
+    Returns:
+        list[str]: Job IDs without a job-level `name:` line, in document
+            order.
+    """
     without_name: list[str] = []
     in_jobs = False
     current_job: str | None = None
@@ -68,7 +76,14 @@ def jobs_without_name(content: str) -> list[str]:
 
 
 def rule_codes_in_names(content: str) -> list[str]:
-    """Return EG rule codes used in job or step display names."""
+    """Return EG rule codes used in job or step display names.
+
+    Args:
+        content (str): Workflow document content.
+
+    Returns:
+        list[str]: All rule codes found in `name:` lines, in document order.
+    """
     codes: list[str] = []
     for line in content.splitlines():
         match = NAME_LINE_PATTERN.match(line)
@@ -78,6 +93,13 @@ def rule_codes_in_names(content: str) -> list[str]:
 
 
 def main() -> int:
+    """Run the job-name and rule-code placement check over all workflows.
+
+    Returns:
+        int: 0 when every job has an explicit name and rule-coded checks
+            stay in eg.yml or the workflows directory is missing, 1 on
+            violations.
+    """
     if not os.path.isdir(WORKFLOWS_DIR):
         print(f"SKIP: {WORKFLOWS_DIR} not found.")
         return 0

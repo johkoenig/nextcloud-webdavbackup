@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
 use OCA\WebdavBackup\Dav\DavInvoker;
+use OCA\WebdavBackup\Dav\FileContentUnavailable;
 use OCA\WebdavBackup\Dav\UnsupportedEncryptedContent;
 use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
@@ -17,7 +18,14 @@ use Sabre\DAV\Exception\NotFound;
 use Sabre\DAV\Server as SabreServer;
 use Sabre\HTTP\Request as SabreRequest;
 
+/** Verifies DAV invocation and exception-to-response translation. */
 final class DavInvokerTest extends TestCase {
+    /**
+     * Builds a Sabre server stub that throws the supplied exception.
+     *
+     * @param \Throwable $e Exception raised by the stubbed DAV method
+     * @return SabreServer Server stub configured to throw
+     */
     private function makeServerThrowing(\Throwable $e): SabreServer {
         $server = $this->createStub(SabreServer::class);
         $server->httpRequest = new SabreRequest('GET', '/', [], null);
@@ -65,5 +73,18 @@ final class DavInvokerTest extends TestCase {
         self::assertStringNotContainsString('/internal/path', $body);
         self::assertStringNotContainsString('secret.txt', $body);
         self::assertStringContainsString('Not found', $body);
+    }
+
+    public function testFileStreamFailureReturnsSanitizedHttp500(): void {
+        $invoker = new DavInvoker();
+        $server = $this->makeServerThrowing(new FileContentUnavailable());
+
+        $response = $invoker->invoke($server);
+
+        self::assertSame(500, $response->getStatus());
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertStringContainsString('Internal server error', $body);
+        self::assertStringNotContainsString('Could not open file content', $body);
     }
 }

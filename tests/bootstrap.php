@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 
 namespace OC\Hooks {
-    /*
+    /**
      * Minimal stand-in for the server-internal hook emitter interface, which
      * OCP\Files\IRootFolder extends. The real interface lives in the private
      * server code and is not part of the nextcloud/ocp package, so unit tests
@@ -17,6 +17,9 @@ namespace OC\Hooks {
      * Nextcloud instance.
      */
     if (!interface_exists(Emitter::class)) {
+        /**
+         * Synthetic hook emitter boundary used when the server interface is absent.
+         */
         interface Emitter {
         }
     }
@@ -25,7 +28,7 @@ namespace OC\Hooks {
 namespace {
     require dirname(__DIR__) . '/vendor/autoload.php';
 
-    /*
+    /**
      * Minimal stand-in for the Nextcloud server class `OC`, which the public API
      * (OCP\Server, OCP\AppFramework\App) references as `\OC::$server`. The real
      * class lives in the private server code and is not part of the nextcloud/ocp
@@ -34,8 +37,15 @@ namespace {
      * here touches a real Nextcloud instance.
      */
     if (!class_exists('OC')) {
+        /**
+         * Synthetic server container boundary used by the public OCP API.
+         */
         class OC {
-            /** @var object|null Synthetic server container, set by the tests. */
+            /**
+             * Synthetic server container, set by the tests.
+             *
+             * @var object|null
+             */
             public static $server = null;
         }
     }

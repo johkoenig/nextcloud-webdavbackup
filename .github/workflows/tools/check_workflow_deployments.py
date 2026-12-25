@@ -45,7 +45,12 @@ def deployment_errors(filename: str, content: str) -> list[str]:
 
 
 def workflow_files() -> list[str]:
-    """Return the workflow file paths of this repository."""
+    """Return the workflow file paths of this repository.
+
+    Returns:
+        list[str]: Sorted paths of all .yml/.yaml files in
+            .github/workflows, empty when the directory does not exist.
+    """
     if not os.path.isdir(WORKFLOWS_DIR):
         return []
     return [

@@ -32,6 +32,7 @@ jobs:
     if: always()
     needs:
       - quality
+      - python-contracts
       - repo-contract
       - pr-metadata
       - php-quality
@@ -104,6 +105,26 @@ jobs:
       - name: Deployment trigger hygiene (DEV-11)
         run: python3 .github/workflows/tools/check_workflow_deployments.py
 
+  # Python pipeline assistants use file-level contracts, not PHP layer rules.
+  python-contracts:
+    name: "DEV-50: Python contracts pass (COD-11, COD-31, COD-40, COD-60)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned CI toolchain (COD-21)
+        run: python3 -m pip install -r requirements-ci.txt
+      - name: Check Python file layout (COD-11)
+        run: python3 -m unittest discover -s tests -p 'test_python_layout.py' -v
+      - name: Check Python return types (COD-31)
+        run: python3 .github/workflows/tools/check_return_types.py
+      - name: Check Python exception handling (COD-40)
+        run: python3 .github/workflows/tools/check_exception_handling.py
+      - name: Check Python code documentation (COD-60)
+        run: python3 .github/workflows/tools/check_docstrings.py
+
   # Repository contract: file existence, dependabot configuration, project
   # structure and SPDX headers. Blocking, same rules as the quality job.
   repo-contract:
@@ -127,7 +148,7 @@ jobs:
         run: |
           set -eu
           status=0
-          for f in LICENSE CONTRIBUTING.md AGENTS.md AUTHORS.md THIRD-PARTY-LICENSES.md SECURITY.md .eg.yaml eg.schema.json .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml .github/workflows/eg.yml .github/workflows/ci.yml .github/workflows/nextcloud.yml .github/workflows/issue.yaml .github/workflows/guidelines-watch.yml; do
+          for f in LICENSE CONTRIBUTING.md AGENTS.md AUTHORS.md THIRD-PARTY-LICENSES.md SECURITY.md .eg.yaml eg-rules.json eg.schema.json .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml .github/workflows/eg.yml .github/workflows/ci.yml .github/workflows/nextcloud.yml .github/workflows/issue.yaml .github/workflows/guidelines-watch.yml; do
             if [ ! -e "$f" ]; then
               echo "missing required file: $f"
               status=1
@@ -150,6 +171,14 @@ jobs:
       # Consumer .eg.yaml against the JSON Schema and semantic rules (ADR-0003).
       - name: Install pinned CI toolchain (COD-21)
         run: python3 -m pip install -r requirements-ci.txt
+      - name: Check documentation links (DOC-32)
+        run: python3 .github/workflows/tools/check_doc_links.py
+      - name: Check contributor list (LAW-20)
+        run: python3 .github/workflows/tools/check_authors.py
+      - name: Check for committed secrets (SEC-10)
+        run: python3 .github/workflows/tools/check_secrets.py
+      - name: Check authorship placement (SEC-12)
+        run: python3 .github/workflows/tools/check_authorship.py
       - name: Check EG config (ADR-0003)
         run: python3 .github/workflows/tools/check_eg_config.py
 
@@ -173,6 +202,16 @@ jobs:
         run: composer validate --no-check-publish
       - name: Install dependencies exclusively from the lockfile (COD-21)
         run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Check PHP layer architecture (COD-10)
+        run: php .github/workflows/tools/check_php_contracts.php COD-10
+      - name: Check PHP repository layout (COD-11)
+        run: php .github/workflows/tools/check_php_contracts.php COD-11
+      - name: Check PHP return and exception types (COD-31)
+        run: php .github/workflows/tools/check_php_contracts.php COD-31
+      - name: Check PHP exception handling (COD-40)
+        run: php .github/workflows/tools/check_php_contracts.php COD-40
+      - name: Check PHP code documentation (COD-60)
+        run: php .github/workflows/tools/check_php_contracts.php COD-60
       - name: Psalm type check (COD-20)
         run: vendor/bin/psalm --no-cache --threads=2
       - name: PHPUnit unit tests with 80 percent coverage floor (COD-51)

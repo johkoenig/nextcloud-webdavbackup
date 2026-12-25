@@ -21,9 +21,21 @@ use PHPUnit\Framework\TestCase;
  * server services (IAppConfig). All data is synthetic.
  */
 final class BackupAccountListIntegrationTest extends TestCase {
+    /**
+     * Real Nextcloud configuration service cleared around each test.
+     *
+     * @var IAppConfig
+     */
 	private IAppConfig $config;
+
+	/**
+	 * Account list under test backed by the real configuration service.
+	 *
+	 * @var BackupAccountList
+	 */
 	private BackupAccountList $list;
 
+	/** Resolves real services and removes synthetic configuration leftovers. */
 	protected function setUp(): void {
 		$this->config = Server::get(IAppConfig::class);
 		$this->list = new BackupAccountList($this->config);
@@ -32,6 +44,7 @@ final class BackupAccountListIntegrationTest extends TestCase {
 		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
 	}
 
+	/** Removes all synthetic account configuration after each test. */
 	protected function tearDown(): void {
 		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
 		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');

@@ -22,17 +22,28 @@ use OCP\Security\ISecureRandom;
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class PasswordGenerator {
-	public const LENGTH = 32;
+    /** Required number of characters in every generated password. */
+    public const LENGTH = 32;
 
-	/** Upper/lowercase letters and digits; no `:` (Basic Auth separator). */
-	private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    /** Upper/lowercase letters and digits; no `:` (Basic Auth separator). */
+    private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-	public function __construct(
-		private readonly ISecureRandom $random,
-	) {
-	}
+    /**
+     * Creates the generator with Nextcloud's cryptographic random source.
+     *
+     * @param ISecureRandom $random Cryptographically secure random generator
+     */
+    public function __construct(
+        private readonly ISecureRandom $random,
+    ) {
+    }
 
-	public function generate(): string {
-		return $this->random->generate(self::LENGTH, self::ALPHABET);
-	}
+    /**
+     * Generates one password from the Basic-Auth-safe alphabet.
+     *
+     * @return string Random 32-character password without a colon separator
+     */
+    public function generate(): string {
+        return $this->random->generate(self::LENGTH, self::ALPHABET);
+    }
 }
