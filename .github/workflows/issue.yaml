@@ -18,6 +18,10 @@ on:
   issues:
     types: [opened, edited, labeled, unlabeled, typed, untyped]
 
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   issues: write
@@ -34,4 +38,5 @@ jobs:
       - name: Triage issue metadata (EG-GIT-17)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIAGE_DELAY_SECONDS: "30"
         run: python3 tools/issue_triage_bot.py
