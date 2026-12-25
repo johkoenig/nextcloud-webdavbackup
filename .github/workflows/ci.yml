@@ -62,6 +62,17 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: python3 tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
 
+  # NEGATIVE CONTROL (disposable branch, issue #105 AC): this job is
+  # deliberately NOT in the aggregate needs list. The workflow-aggregate
+  # contract check must fail. Never merge this to main.
+  negative-control-untracked:
+    name: "NEGATIVE CONTROL: untracked suite must fail contract check"
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Deliberately fail
+        run: exit 1
+
   required-files:
     name: "EG-CI-04: required repository files are present"
     runs-on: ubuntu-latest
