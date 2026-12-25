@@ -2,14 +2,13 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 name: Nextcloud
 
-# Nextcloud instance suites: the app is built into real NC instances and
-# tested there (acceptance testing per docs/testing-strategy.md). Structure follows the Engineering Guidelines template
-# snapshot (eg.yml): exactly one aggregate job ("EG-DEV-50: all checks are
-# green before merge") needs all suites and is the only required check of this
-# workflow in the branch protection ruleset; inner job names are display
-# labels and are never pinned. Per owner decision (issue #8) the instance
-# suite job names carry no rule-ID prefix. The classic guideline checks live
-# in ci.yml (workflow "CI").
+# Product acceptance suites: the app is built into real NC instances and tested
+# there (acceptance testing per docs/testing-strategy.md). These suites are
+# coding- and issue-driven, not EG-rule gates. Every EG-rule check lives in
+# eg.yml (workflow "EG"); coding-direct checks live in ci.yml (workflow
+# "Product"). This workflow has one aggregate required check; inner job names
+# are display labels and are never pinned. Per owner decision (issue #8) the
+# instance suite job names carry no rule-ID prefix.
 #
 # Suite scope (owner decisions, issue #8):
 # - Encryption is tested with master keys only, on the highest supported NC
@@ -37,14 +36,11 @@ env:
   NC_LARGE_FILE_BYTES: '33554432'
 
 jobs:
-  # Single pinned gate (EG-DEV-50, pattern per the EG template): the ruleset requires
-  # exactly this check context on pull requests. Do not rename without
-  # updating the ruleset in the same change. Inner job renames only touch
-  # the needs: list below. The name differs from the CI workflow's aggregate
-  # because required check contexts are job names without workflow prefix,
-  # so two identically named aggregates would collide in the ruleset.
+  # Single pinned gate for product acceptance: the ruleset requires exactly
+  # this check context on pull requests. Do not rename without updating the
+  # ruleset in the same change. Inner job renames only touch the needs: list.
   nextcloud:
-    name: "EG-DEV-50: all Nextcloud suites are green before merge"
+    name: "product: Nextcloud suites are green before merge"
     if: always()
     needs:
       - phpunit

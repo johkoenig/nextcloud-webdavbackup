@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+name: EG
+
+# Engineering Guidelines 2.0 pipeline, adapted from the EG template's eg.yml
+# (MIT). Every repository-defined check that enforces an EG rule lives here,
+# including checks that scan production code (Psalm, coverage, Composer audit,
+# and Semgrep). Coding-direct checks live in ci.yml; product acceptance suites
+# live in nextcloud.yml.
+#
+# Job names follow the EG template, including its short rule-ID display form.
+# Issue triage lives in the separate issue.yaml workflow (EG-DEV-31).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+concurrency:
+  group: eg-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  all-checks:
+    name: "DEV-50: all checks are green before merge"
+    if: always()
+    needs:
+      - quality
+      - repo-contract
+      - pr-metadata
+      - php-quality
+      - semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify all gates green
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: python3 .github/workflows/tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
+
+  quality:
+    name: "DEV-50: quality gates pass"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Pin every action to a full commit SHA (version in comment, EG-SEC-21).
+      # Full history is required for the commit-message and attribution ranges.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Markdown lint (DOC-30)
+        run: |
+          npm install --global markdownlint-cli2@0.25.0
+          markdownlint-cli2
+      # GitHub templates carry YAML frontmatter and are exempt from mdformat,
+      # the same rationale as the ignores in .markdownlint-cli2.yaml.
+      - name: mdformat + compact tables (DOC-30, DOC-31), then fail on diff
+        run: |
+          python -m venv "$RUNNER_TEMP/mdformat-venv"
+          "$RUNNER_TEMP/mdformat-venv/bin/pip" install --quiet mdformat==1.0.0 mdformat-gfm==1.0.0
+          FILES=$(git ls-files '*.md' | grep -v '^\.github/')
+          "$RUNNER_TEMP/mdformat-venv/bin/mdformat" $FILES
+          python3 .github/workflows/tools/compact_tables.py $FILES
+          git diff --exit-code
+      - name: Commit messages (DEV-10)
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="origin/main..HEAD"
+          else
+            range="${{ github.event.before }}..${{ github.sha }}"
+          fi
+          .github/workflows/tools/lint-commit-messages.sh "$range"
+      - name: Check AI attribution (DEV-40)
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/main"
+            head="HEAD"
+          else
+            base="${{ github.event.before }}"
+            head="${{ github.sha }}"
+          fi
+          python3 .github/workflows/tools/check_ai_attribution.py "$base" "$head"
+      - name: Every job sets an explicit name (DEV-50)
+        run: python3 .github/workflows/tools/check_workflow_job_names.py
+      - name: Workflow aggregate contract (DEV-50)
+        run: python3 .github/workflows/tools/check_workflow_aggregate.py
+      - name: Check action pins (SEC-21)
+        run: python3 .github/workflows/tools/check_action_pins.py
+      - name: Check workflow permissions (SEC-22)
+        run: python3 .github/workflows/tools/check_workflow_hygiene.py --check permissions
+      - name: Deployment trigger hygiene (DEV-11)
+        run: python3 .github/workflows/tools/check_workflow_deployments.py
+
+  # Repository contract: file existence, dependabot configuration, project
+  # structure and SPDX headers. Blocking, same rules as the quality job.
+  repo-contract:
+    name: repository contracts are met
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check branch name
+        if: github.event_name == 'pull_request'
+        run: python3 .github/workflows/tools/check_branch_name.py "${{ github.head_ref }}"
+      # Existence checks: LICENSE (EG-LAW-10), CONTRIBUTING.md, AGENTS.md
+      # (EG-DOC-20), AUTHORS.md (EG-LAW-20), THIRD-PARTY-LICENSES.md
+      # (EG-LAW-21), SECURITY.md (EG-SEC-30), issue and pull request
+      # templates (EG-DEV-51), dependabot (EG-SEC-31), and the consumer
+      # configuration (ADR-0003).
+      - name: Check required files
+        run: |
+          set -eu
+          status=0
+          for f in LICENSE CONTRIBUTING.md AGENTS.md AUTHORS.md THIRD-PARTY-LICENSES.md SECURITY.md .eg.yaml eg.schema.json .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE .github/dependabot.yml .github/workflows/eg.yml .github/workflows/ci.yml .github/workflows/nextcloud.yml .github/workflows/issue.yaml .github/workflows/guidelines-watch.yml; do
+            if [ ! -e "$f" ]; then
+              echo "missing required file: $f"
+              status=1
+            fi
+          done
+          exit "$status"
+      # Weekly update schedule and update grouping (EG-SEC-31). The interval
+      # may be quoted or unquoted in YAML.
+      - name: Check dependabot configuration
+        run: |
+          grep -Eq "interval:[[:space:]]*['\"]?weekly['\"]?" .github/dependabot.yml
+          grep -q 'groups:' .github/dependabot.yml
+      # SPDX headers in every comment-capable file (EG-LAW-11). Both spacings
+      # are accepted: contiguous lines or one blank line in between.
+      - name: Check SPDX headers
+        run: python3 .github/workflows/tools/check_spdx_headers.py
+      # Changelog structure and ticket references (EG-DOC-41).
+      - name: Check changelog (DOC-41)
+        run: python3 .github/workflows/tools/check_changelog.py
+      # Consumer .eg.yaml against the JSON Schema and semantic rules (ADR-0003).
+      - name: Install pinned CI toolchain (COD-21)
+        run: python3 -m pip install -r requirements-ci.txt
+      - name: Check EG config (ADR-0003)
+        run: python3 .github/workflows/tools/check_eg_config.py
+
+  # EG rule gates that scan production code. PHPUnit runs here because the
+  # blocking coverage floor (EG-COD-51) needs its coverage report.
+  php-quality:
+    name: "DEV-50: PHP quality gates pass"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions pinned to full commit SHA (version in comment), EG-SEC-21.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.3'
+          coverage: pcov
+          tools: composer
+      - name: Composer manifest valid and lockfile in sync (COD-21)
+        run: composer validate --no-check-publish
+      - name: Install dependencies exclusively from the lockfile (COD-21)
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Psalm type check (COD-20)
+        run: vendor/bin/psalm --no-cache --threads=2
+      - name: PHPUnit unit tests with 80 percent coverage floor (COD-51)
+        run: |
+          php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
+          php .github/workflows/tools/check-coverage-floor.php build/coverage/clover.xml 80
+      - name: Composer audit (SEC-32)
+        run: composer audit --no-interaction
+
+  semgrep:
+    name: "SEC-20: Semgrep PHP SAST gate is green"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Blocking PHP SAST gate (EG-SEC-20), CLI pinned to an explicit version.
+      - name: Semgrep PHP SAST gate
+        run: |
+          python -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --metrics=off --config .semgrep/rules.yml --error $(git ls-files '*.php')
+
+  # Pull request metadata: at least one type label (EG-DEV-31).
+  pr-metadata:
+    name: "DEV-31: PR type and label are set"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check pull request metadata
+        run: python3 .github/workflows/tools/check_issue_metadata.py
+      - name: Check pull request issue reference (DEV-30)
+        run: python3 .github/workflows/tools/check_pr_issue_ref.py

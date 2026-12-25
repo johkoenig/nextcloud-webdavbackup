@@ -21,6 +21,10 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
+- SPDX provenance differentiated: verbatim EG copies keep MIT/EG attribution; own and adapted files use AGPL/WebDAV Backup contributors
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
+- All EG-rule checks consolidated in `eg.yml`; coding-direct checks moved to `Product` and acceptance suites remain in `Nextcloud`
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - CI aggregate gate hardening: structural aggregate-contract check and shared tested needs-result evaluator
   ([#105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105))
 - Backup account authentication checks credentials against the app config account list instead of transitional spike keys

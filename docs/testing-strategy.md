@@ -39,14 +39,14 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   pull requests and pushes to `main`.
 - Actions are pinned to full commit SHAs (EG-SEC-21).
 - `fail-fast: false` for the version matrix so one leg's failure does not cancel the others.
-- Fast quality gates (lint, Psalm, Semgrep, Composer audit, coverage floor) stay in the `php-quality` and `semgrep` jobs of the `CI` workflow, separate from the
-  slower instance suites in the `Nextcloud` workflow.
+- EG quality gates (Psalm, Semgrep, Composer audit, coverage floor) stay in the `php-quality` and `semgrep` jobs of the `EG` workflow; coding-direct lint,
+  manifest, and tool checks stay in `Product`, separate from the slower instance suites in `Nextcloud`.
 - The job fails explicitly when neither `test:unit` nor `test:integration` scripts are defined in `composer.json`.
 - Sanitized Nextcloud logs are printed on failure (passwords, tokens, secrets, and keys are redacted).
 
 ### Coverage floor
 
-- The existing 80% coverage floor (EG-COD-51) remains enforced in the `php-quality` job of the `CI` workflow via
+- The existing 80% coverage floor (EG-COD-51) remains enforced in the `php-quality` job of the `EG` workflow via
   `.github/workflows/tools/check-coverage-floor.php` against the unit test coverage report.
 
 ### Guideline conformance (repo conventions; nearest V2 rules EG-COD-50 and EG-COD-52)
@@ -112,24 +112,39 @@ Every matrix uses `fail-fast: false`; the exact app and harness revisions and sa
 permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature
 requires its adversarial automated test before its own merge.
 
+## Pipeline ownership
+
+Every repository-defined check has exactly one owning pipeline and every pipeline has one aggregate required check:
+
+| Workflow | Owned checks | Aggregate required check |
+|---|---|---|
+| `eg.yml` (`EG`) | Every check enforcing an EG 2.0 rule, including production-code scans (Psalm, coverage, Composer audit, Semgrep) | `DEV-50: all checks are green before merge` |
+| `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax/manifest validation and pipeline-tool tests | `product: coding checks are green before merge` |
+| `nextcloud.yml` (`Nextcloud`) | Product acceptance suites on real Nextcloud instances | `product: Nextcloud suites are green before merge` |
+
+Event-driven utilities are not merge gates: `issue.yaml` performs non-blocking issue triage and `guidelines-watch.yml` compares the EG pin with upstream
+releases. CodeQL default setup is platform-level automation from issue #8, not a repository-defined workflow check.
+
 ## Test pyramid and gate ownership
 
 Every gate and acceptance layer has an owning issue and a current verification command. Workflow names refer to `.github/workflows/`; local commands run from
 the repository root unless noted.
 
-- **PHP quality gates** (CI / `EG-DEV-50: PHP quality gates pass`, `EG-SEC-20: Semgrep PHP SAST gate is green`): composer validate, lockfile install, PHP lint,
-  info.xml check, Psalm, unit tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues:
-  [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
-  [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification: `composer run lint`, `composer run psalm`, `composer run test:unit`,
-  `composer run test:coverage:floor`, `composer audit`.
+- **PHP quality gates** (EG / `DEV-50: PHP quality gates pass`, `SEC-20: Semgrep PHP SAST gate is green`): composer validate, lockfile install, Psalm, unit
+  tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues: [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3),
+  [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4), [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6). Verification:
+  `composer run lint`, `composer run psalm`, `composer run test:unit`, `composer run test:coverage:floor`, `composer audit`.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
-- **Repository contract** (CI / `repository contracts are met`, `EG-LAW-11: SPDX headers are present`, `EG-DOC-30` and `EG-DOC-31` markdown jobs,
-  `EG-DEV-10: commit messages are conventional`): required files, SPDX headers, markdownlint, mdformat, commit messages. Owning issues:
+- **Repository contract and generic quality gates** (EG / `DEV-50: quality gates pass`, `repository contracts are met`, `DEV-31: PR type and label are set`):
+  required files, SPDX headers, markdownlint, mdformat, commit messages and PR metadata. Owning issues:
   [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
   `python3 .github/workflows/tools/check_spdx_headers.py`, `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`,
   `mdformat --check`.
+- **Coding-direct checks** (Product / `product: PHP syntax and manifest are valid`, `product: pipeline tool tests pass`): PHP lint, info.xml validation, and
+  pipeline-tool contract tests. Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
+  [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification: `composer run lint`, `python3 -m unittest discover -s tests -p 'test_*.py'`.
 - **Focused real-HTTP verification** of the exact app revision with master-key encryption on NC 35 (Nextcloud / `verify NC 35 encryption=master`). Owning issue:
   [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification: `cd build/test-instance && ./regression-test.sh` (encryption modes per
   [build/test-instance/README.md](../build/test-instance/README.md)).
