@@ -43,6 +43,8 @@ final class SettingsController extends Controller {
 
 	/**
 	 * Returns whether the M1 backup account currently has a password set.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, hasPassword: bool}, array{}>
 	 */
 	public function status(): JSONResponse {
 		return new JSONResponse([
@@ -54,6 +56,8 @@ final class SettingsController extends Controller {
 	/**
 	 * Sets or rotates the password of the M1 backup account (handle `backup`).
 	 * The new secret is returned exactly once; only its hash is stored.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, password: string}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 */
 	public function setPassword(): JSONResponse {
 		$password = $this->request->getParam('password');
@@ -83,6 +87,8 @@ final class SettingsController extends Controller {
 	 * Generates a new 32-character password (no `:`) and stores its hash as
 	 * the M1 backup account password. The generated secret is returned exactly
 	 * once.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, password: string}, array{}>
 	 */
 	public function generatePassword(): JSONResponse {
 		$password = $this->passwordGenerator->generate();
