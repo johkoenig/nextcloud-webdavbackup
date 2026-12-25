@@ -82,6 +82,55 @@ class JobNameTests(unittest.TestCase):
         )
         self.assertEqual([], check_workflow_job_names.jobs_without_name(content))
 
+    def test_rule_codes_in_job_and_step_names_are_detected(self) -> None:
+        """Both fully qualified and short rule codes are found in display names."""
+        content = (
+            "jobs:\n"
+            "  triage:\n"
+            "    name: EG-DEV-31: untriaged issues are labeled\n"
+            "    steps:\n"
+            "      - name: Semgrep gate (SEC-20)\n"
+            "        run: echo scan\n"
+        )
+        self.assertEqual(
+            ["EG-DEV-31", "SEC-20"],
+            check_workflow_job_names.rule_codes_in_names(content),
+        )
+
+    def test_main_rejects_rule_coded_names_outside_eg(self) -> None:
+        """A rule-coded check name in a utility workflow is rejected."""
+        output = io.StringIO()
+        content = "jobs:\n  triage:\n    name: EG-DEV-31: triage\n    runs-on: linux\n"
+        with (
+            patch.object(check_workflow_job_names.os.path, "isdir", return_value=True),
+            patch.object(check_workflow_job_names.os, "listdir", return_value=["issue.yaml"]),
+            patch("builtins.open", mock_open(read_data=content)),
+            redirect_stdout(output),
+        ):
+            status = check_workflow_job_names.main()
+        self.assertEqual(1, status)
+        self.assertIn("outside eg.yml", output.getvalue())
+
+    def test_main_allows_rule_coded_names_in_eg(self) -> None:
+        """The EG pipeline may anchor its job and step names with rule codes."""
+        output = io.StringIO()
+        content = (
+            "jobs:\n"
+            "  quality:\n"
+            "    name: DEV-50: quality gates pass\n"
+            "    steps:\n"
+            "      - name: Semgrep gate (SEC-20)\n"
+            "        run: echo scan\n"
+        )
+        with (
+            patch.object(check_workflow_job_names.os.path, "isdir", return_value=True),
+            patch.object(check_workflow_job_names.os, "listdir", return_value=["eg.yml"]),
+            patch("builtins.open", mock_open(read_data=content)),
+            redirect_stdout(output),
+        ):
+            status = check_workflow_job_names.main()
+        self.assertEqual(0, status, output.getvalue())
+
     def test_repository_workflows_pass(self) -> None:
         """The repository's own workflows satisfy the convention."""
         output = io.StringIO()

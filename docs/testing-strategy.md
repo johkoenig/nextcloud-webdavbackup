@@ -122,8 +122,11 @@ Every repository-defined check has exactly one owning pipeline and every pipelin
 | `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax/manifest validation and pipeline-tool tests | `product: coding checks are green before merge` |
 | `nextcloud.yml` (`Nextcloud`) | Product acceptance suites on real Nextcloud instances | `product: Nextcloud suites are green before merge` |
 
-Event-driven utilities are not merge gates: `issue.yaml` performs non-blocking issue triage and `guidelines-watch.yml` compares the EG pin with upstream
-releases. CodeQL default setup is platform-level automation from issue #8, not a repository-defined workflow check.
+Event-driven utilities are not merge gates and carry no rule-coded check names: `issue.yaml` performs non-blocking issue triage while blocking pull-request
+metadata enforcement stays in `eg.yml`; `guidelines-watch.yml` compares the EG pin with upstream releases under ADR-0002/0003, not the application release gate.
+
+Temporary owner-approved deviation (2026-12-25): CodeQL default setup remains platform-level outside `eg.yml`. Semgrep is the blocking `SEC-20` gate in
+`eg.yml`; revisit the deviation when Python Semgrep and blocking CodeQL alert evaluation are implemented.
 
 ## Test pyramid and gate ownership
 
@@ -137,8 +140,8 @@ the repository root unless noted.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
-- **Repository contract and generic quality gates** (EG / `DEV-50: quality gates pass`, `repository contracts are met`, `DEV-31: PR type and label are set`):
-  required files, SPDX headers, markdownlint, mdformat, commit messages and PR metadata. Owning issues:
+- **Repository contract and generic quality gates** (EG / `DEV-50: quality gates pass`, `DEV-50: repository contracts are met`,
+  `DEV-31: PR type and label are set`): required files, SPDX headers, markdownlint, mdformat, commit messages and PR metadata. Owning issues:
   [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
   `python3 .github/workflows/tools/check_spdx_headers.py`, `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`,
   `mdformat --check`.

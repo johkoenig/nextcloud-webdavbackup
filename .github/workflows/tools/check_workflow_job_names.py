@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 
-"""Check that every workflow job sets an explicit `name:` attribute (EG-DEV-50).
+"""Check workflow job names and EG rule-code placement (EG-DEV-50).
 
 Job names are the display labels shown on pull requests. A job without a
 `name:` attribute shows its technical job ID instead, which is cryptic for
 reviewers. This check parses .github/workflows/*.yml with a minimal
 indentation-based scan (no YAML dependency) and fails if any job lacks a
 job-level `name:` line.
+
+Rule-coded job or step names are accepted only in eg.yml. Other workflows are
+coding-direct pipelines or non-blocking utilities and must not present
+EG-rule checks under this repository's pipeline-ownership contract.
 
 Usage:
     python3 .github/workflows/tools/check_workflow_job_names.py
@@ -23,6 +27,10 @@ WORKFLOWS_DIR = ".github/workflows"
 JOB_ID_PATTERN = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
 # A job-level `name:` line: exactly four spaces of indentation, no list dash.
 JOB_NAME_PATTERN = re.compile(r"^    name:\s*\S")
+# Any job or step display-name line, including a step list dash.
+NAME_LINE_PATTERN = re.compile(r"^\s*(?:-\s*)?name:\s*(.*?)\s*$")
+# Short or fully qualified EG rule code, for example DEV-50 or EG-SEC-20.
+RULE_CODE_PATTERN = re.compile(r"\b(?:EG-)?(?:DEV|DOC|COD|LAW|SEC)-\d+\b")
 
 
 def jobs_without_name(content: str) -> list[str]:
@@ -59,6 +67,16 @@ def jobs_without_name(content: str) -> list[str]:
     return without_name
 
 
+def rule_codes_in_names(content: str) -> list[str]:
+    """Return EG rule codes used in job or step display names."""
+    codes: list[str] = []
+    for line in content.splitlines():
+        match = NAME_LINE_PATTERN.match(line)
+        if match:
+            codes.extend(RULE_CODE_PATTERN.findall(match.group(1)))
+    return codes
+
+
 def main() -> int:
     if not os.path.isdir(WORKFLOWS_DIR):
         print(f"SKIP: {WORKFLOWS_DIR} not found.")
@@ -70,16 +88,24 @@ def main() -> int:
             continue
         path = os.path.join(WORKFLOWS_DIR, fname)
         with open(path, encoding="utf-8") as f:
-            missing = jobs_without_name(f.read())
+            content = f.read()
+        missing = jobs_without_name(content)
         for job_id in missing:
             print(f"ERROR: {fname}: job '{job_id}' has no explicit 'name:' attribute (EG-DEV-50).")
             errors += 1
+        if fname != "eg.yml":
+            for code in rule_codes_in_names(content):
+                print(
+                    f"ERROR: {fname}: rule-coded check name '{code}' is outside eg.yml "
+                    "(pipeline ownership, EG-DEV-50)."
+                )
+                errors += 1
 
     if errors > 0:
-        print(f"\n{errors} job(s) without explicit name found. See EG-DEV-50.")
+        print(f"\n{errors} workflow job-name error(s) found. See EG-DEV-50.")
         return 1
 
-    print("All workflow jobs set an explicit name (EG-DEV-50).")
+    print("All workflow jobs set an explicit name and rule-coded checks stay in eg.yml (EG-DEV-50).")
     return 0
 
 
