@@ -44,6 +44,7 @@ jobs:
       - tool-tests
       - workflow-job-names
       - workflow-aggregate
+      - negative-control-untracked
       - action-pins
       - workflow-permissions
       - workflow-deployments
@@ -63,8 +64,9 @@ jobs:
         run: python3 tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
 
   # NEGATIVE CONTROL (disposable branch, issue #105 AC): this job is
-  # deliberately NOT in the aggregate needs list. The workflow-aggregate
-  # contract check must fail. Never merge this to main.
+  # deliberately failing and IS in the aggregate needs list. The aggregate
+  # must fail because aggregate_eval.py rejects the failure result.
+  # Never merge this to main.
   negative-control-untracked:
     name: "NEGATIVE CONTROL: untracked suite must fail contract check"
     runs-on: ubuntu-latest
