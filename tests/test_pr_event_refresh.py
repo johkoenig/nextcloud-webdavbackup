@@ -116,7 +116,16 @@ class MainTests(unittest.TestCase):
         return status, output.getvalue(), calls, sleeps, written_chunks
 
     def written_event(self, chunks: list[str]) -> dict[str, Any]:
-        """Join written chunks and parse them as the refreshed event payload."""
+        """Join written chunks and parse them as the refreshed event payload.
+
+        Args:
+            chunks (list[str]): Raw text fragments captured from writes to
+                GITHUB_EVENT_PATH during the test run.
+
+        Returns:
+            dict[str, Any]: The refreshed event payload parsed from the
+                concatenated chunks.
+        """
         return json.loads("".join(chunks))
 
     def test_missing_token_fails_with_permission_message(self) -> None:

@@ -211,7 +211,7 @@ jobs:
       # labels, then re-fetch the current pull request through the GitHub API
       # so the metadata checks evaluate current labels and body, not the stale
       # opened-event snapshot. On synchronize/reopened this is a no-op.
-      - name: Refresh event payload after label window (opened only)
+      - name: Refresh event payload after label window (DEV-31, DEV-30, opened only)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_REFRESH_DELAY_SECONDS: "30"

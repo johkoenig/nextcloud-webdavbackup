@@ -28,7 +28,6 @@ import os
 import sys
 import time
 import urllib.request
-from typing import Any
 
 DEFAULT_DELAY_SECONDS = 30.0
 
@@ -43,10 +42,6 @@ def api_get(path: str, token: str, repo: str) -> object | None:
 
     Returns:
         object | None: Parsed JSON response body, or None when the response is empty.
-
-    Raises:
-        urllib.error.HTTPError: On non-2xx HTTP responses.
-        urllib.error.URLError: On network-level failures.
     """
     url = f"https://api.github.com/repos/{repo}{path}"
     request = urllib.request.Request(
