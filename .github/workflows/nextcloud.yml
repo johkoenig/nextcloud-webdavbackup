@@ -507,3 +507,63 @@ jobs:
         if: always()
         working-directory: app/build/test-instance
         run: docker compose -p "full-cycle-nc${{ matrix.nc }}" -f "${{ matrix.compose_file }}" down -v
+
+  e2e-playwright:
+    name: "e2e Playwright admin panel + WebDAV"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install Playwright
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Start test instance
+        working-directory: app/build/test-instance/local-docker
+        run: |
+          # Use APP_SOURCE_PATH to mount the checked-out app instead of cloning
+          docker compose -p e2e-nc35 -f docker-compose.nc35.yml up -d
+          echo "Waiting for instance to be ready (provisioning takes several minutes)..."
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:35080/login; then
+              echo "Instance ready after ~$((i * 10))s"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Instance did not become ready in time"
+          exit 1
+
+      - name: Run Playwright E2E tests
+        working-directory: app
+        env:
+          NC_URL: http://localhost:35080
+          NC_ADMIN_USER: admin
+          NC_ADMIN_PASSWORD: admin
+          BACKUP_PASSWORD: backup-test-password
+        run: |
+          start=$(date +%s)
+          npx playwright test --reporter=line
+          status=$?
+          end=$(date +%s)
+          echo "E2E duration: $((end - start))s" >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
+      - name: Tear down
+        if: always()
+        working-directory: app/build/test-instance/local-docker
+        run: docker compose -p e2e-nc35 -f docker-compose.nc35.yml down -v
