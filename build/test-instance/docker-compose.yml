@@ -1,7 +1,7 @@
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # Reproducible local test instance for development. Synthetic data only.
-# Images are pinned by digest (EG-RPD-04); Dependabot's docker ecosystem keeps
+# Images are pinned by digest (EG-COD-21); Dependabot's docker ecosystem keeps
 # the pins current. The Nextcloud major version matches appinfo/info.xml.
 services:
   nextcloud:

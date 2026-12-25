@@ -1,5 +1,5 @@
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # ============================================================================
 # Nextcloud 34 + WebDAV Backup app - self-contained local Docker test
 # instance (issue #32). Synthetic data only, trusted internal network only;

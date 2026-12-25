@@ -1,6 +1,6 @@
-<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
-
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
 
 # ADR-0010: DAV tree below a /dav/ prefix with the service root reserved for non-DAV endpoints
 

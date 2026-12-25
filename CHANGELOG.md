@@ -1,6 +1,6 @@
-<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
-
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
 
 # Changelog
 
@@ -9,66 +9,42 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ## [Unreleased]
 
-### Changed
-
-- CI aggregate gate hardening ([#105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105)): added `tools/check_workflow_aggregate.py` with unit
-  tests to structurally enforce that every workflow's aggregate job (`if: always()`) lists all other jobs in its `needs:`; added `tools/aggregate_eval.py` with
-  unit tests as the shared, tested needs-result evaluator used by both workflow aggregates (previously inline Python); added a `workflow-aggregate` job to
-  `ci.yml`. A suite omitted from an aggregate `needs` list can no longer produce a green merge gate.
-
-- Backup account authentication now checks credentials against the app config account list (JSON list of handle + `IHasher` hash entries) instead of the
-  transitional spike keys `basic_auth_handle` / `basic_auth_password_hash`; the spike keys are removed when a password is set through the admin UI
-  ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
-
-- The DAV tree is now served below the `/dav/` prefix at `/remote.php/webdavbackup/dav/`; the service root `/remote.php/webdavbackup/` is reserved for future
-  non-DAV endpoints and every unprefixed path returns 404 without exposing data ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
-
-- Manifest format bumped to version 2: per-user manifests now contain only O(1) metadata (`totalBytes`, `lastModified`) from the file cache instead of a
-  recursive per-file inventory with SHA-256 hashes; app manifests drop `totalFiles`; generation no longer walks the tree or reads file content, so PROPFIND
-  response times are independent of dataset size ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
-
-- Reworked the README start page to be human-facing: it now states the project goal (a simple backup of the data that matters most — files, contacts, calendars,
-  and later app content like Kanban boards — with any WebDAV client or rclone), the target audience (small instances of up to about ten users, typically run by
-  a single person in their spare time), and the manual recovery model, and it carries a prominent alpha-stage warning (not for production use; the first App
-  Store release will take a while) with sparing emoji use ([#82](https://github.com/johkoenig/nextcloud-webdavbackup/issues/82))
-
-- The pipeline is split into two workflows following the Engineering Guidelines main snapshot (EG-CI-09): `CI` (`.github/workflows/ci.yml`) runs the classic
-  guideline and quality checks as small parallel jobs, and `Nextcloud` (`.github/workflows/nextcloud.yml`) builds and tests the NC instances (phpunit matrix on
-  NC 34/35, master-key encryption test on NC 35, performance probes without encryption on NC 35, rclone full cycle on NC 34/35; instance suite job names are
-  plain display labels per owner decision); each workflow is gated by one stable aggregate job (EG-CI-01, distinct names per workflow because required check
-  contexts are job names without workflow prefix), Semgrep remains the blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks
-  pinned separately in the ruleset ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
-
-- The M1 roadmap is resliced for a faster MVP ([#22](https://github.com/johkoenig/nextcloud-webdavbackup/issues/22)): admin UI v1
-  ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91)) introduces the account list model with the single `backup` account (lowercase) and the
-  password workflow; [#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33) carries the authorization model with default full access and deny-list
-  scopes for users, groups, and team folders; [#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34) is narrowed to team folders; IP pinning moves
-  to [#90](https://github.com/johkoenig/nextcloud-webdavbackup/issues/90) and the exclusion-list UI to
-  [#92](https://github.com/johkoenig/nextcloud-webdavbackup/issues/92); ADR-0003 is amended accordingly
-
 ### Added
 
-- Admin UI v1: admin settings page (vanilla JS, no build step) for the M1 backup account password workflow — set/rotate the password of the single `backup`
-  account (min 16 characters, instance password policy honoured via `ValidatePasswordPolicyEvent`), generate 32-character passwords without `:` via
-  `OCP\Security\ISecureRandom`, one-time secret display, only `OCP\Security\IHasher` hashes stored; replaces the transitional spike config keys
-  `basic_auth_handle` / `basic_auth_password_hash` with the account list model from ADR-0003
+- Admin UI v1 for the backup account password workflow (set/rotate, generate, one-time display, `IHasher` hashes)
   ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
-- Configurable performance measurement: `build/test-instance/generate-large-dataset.sh` creates a synthetic dataset (default: 1000 files à 4 KiB per user) and
-  `build/test-instance/performance-test.sh` measures PROPFIND/GET/HEAD response times against configurable thresholds; both run via
-  `RUN_PERF=1 ./regression-test.sh` ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
-- ADR-0009 documenting the manifest v2 format decision ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
-- ADR-0010 documenting the `/dav/` prefix and the reserved service root for future non-DAV endpoints
+- Configurable performance measurement with synthetic large datasets ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
+- ADR-0009 (manifest v2) and ADR-0010 (`/dav/` prefix, reserved service root) ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68),
+  [#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
+- Pipeline checks adopted from the Engineering Guidelines: job names, action pins, workflow hygiene, changelog structure, issue triage bot
+  ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+
+### Changed
+
+- CI aggregate gate hardening: structural aggregate-contract check and shared tested needs-result evaluator
+  ([#105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105))
+- Backup account authentication checks credentials against the app config account list instead of transitional spike keys
+  ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
+- DAV tree served below `/dav/`; the service root is reserved and unprefixed paths return 404
   ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
-- Pipeline checks adopted from the Engineering Guidelines main snapshot: explicit workflow job names (EG-CI-09), action pins (EG-SEC-14), workflow hygiene
-  (EG-CI-03, EG-CI-06), and changelog structure (EG-DOC-08), plus the `issue.yaml` triage bot, the CI pull request metadata job, and `THIRD-PARTY-LICENSES.md`
-  for the adopted MIT-licensed tools ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+- Manifest format v2 with O(1) metadata from the file cache; PROPFIND response times independent of dataset size
+  ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
+- README start page reworked to be human-facing with a prominent alpha-stage warning ([#82](https://github.com/johkoenig/nextcloud-webdavbackup/issues/82))
+- Pipeline split into `CI` and `Nextcloud` workflows, each gated by one stable aggregate job
+  ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+- M1 roadmap resliced for a faster MVP; IP pinning and exclusion-list UI moved to follow-up issues
+  ([#22](https://github.com/johkoenig/nextcloud-webdavbackup/issues/22))
+- Engineering Guidelines v2.0.0 adopted: `.eg.yaml` pin with eg-config gate, template tool layout, rule-ID remap
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 
 ### Deprecated
 
 ### Removed
 
-- The standalone `focused-verification.yml`, `full-cycle.yml`, and `issue-metadata.yml` workflows; their suites moved into `nextcloud.yml` and the CI pull
-  request metadata job, and issue triage is now handled by the labeling `issue.yaml` bot ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+- Standalone `focused-verification.yml`, `full-cycle.yml`, and `issue-metadata.yml` workflows; suites moved into `nextcloud.yml` and CI
+  ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+- `.guidelines-version` and the legacy pin check; replaced by `.eg.yaml` with the eg-config gate
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 
 ### Fixed
 

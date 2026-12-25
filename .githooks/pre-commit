@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Pre-commit hook: SPDX header check (EG-LIC-04).
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# Pre-commit hook: SPDX header check (EG-LAW-11).
 # Activate for this clone with: git config core.hooksPath .githooks
 set -euo pipefail
 
-tools/check-spdx-headers.sh
+python3 .github/workflows/tools/check_spdx_headers.py

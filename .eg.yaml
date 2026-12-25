@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+# Consumer configuration for the engineering guidelines (ADR-0003).
+# Structure: https://github.com/johkoenig/engineering-guidelines/blob/main/docs/eg-conf-structure.md
+# JSON Schema: eg.schema.json (validated in CI by check_eg_config.py).
+# This repository pins the engineering guidelines; intentional deviations
+# are listed explicitly and approved by the owner.
+guidelines_version: 2.0.0
+guidelines_repository: https://github.com/johkoenig/engineering-guidelines
+schema_version: 1
+deviations: []

@@ -1,6 +1,6 @@
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Pinned markdownlint rules, enforced in CI via markdownlint-cli2 (EG-MKD-02).
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# Pinned markdownlint rules, enforced in CI via markdownlint-cli2 (EG-DOC-30).
 # cli2-specific: GitHub templates (.github/**) carry YAML frontmatter and no H1
 # by design, so they are excluded from linting.
 ignores:

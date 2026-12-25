@@ -1,10 +1,10 @@
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 name: Nextcloud
 
 # Nextcloud instance suites: the app is built into real NC instances and
-# tested there (EG-TST-07). Structure follows the Engineering Guidelines main
-# snapshot (EG-CI-09): exactly one aggregate job ("EG-CI-01: all checks are
+# tested there (acceptance testing per docs/testing-strategy.md). Structure follows the Engineering Guidelines template
+# snapshot (eg.yml): exactly one aggregate job ("EG-DEV-50: all checks are
 # green before merge") needs all suites and is the only required check of this
 # workflow in the branch protection ruleset; inner job names are display
 # labels and are never pinned. Per owner decision (issue #8) the instance
@@ -37,14 +37,14 @@ env:
   NC_LARGE_FILE_BYTES: '33554432'
 
 jobs:
-  # Single pinned gate (EG-CI-01, pattern per EG-CI-09): the ruleset requires
+  # Single pinned gate (EG-DEV-50, pattern per the EG template): the ruleset requires
   # exactly this check context on pull requests. Do not rename without
   # updating the ruleset in the same change. Inner job renames only touch
   # the needs: list below. The name differs from the CI workflow's aggregate
   # because required check contexts are job names without workflow prefix,
   # so two identically named aggregates would collide in the ruleset.
   nextcloud:
-    name: "EG-CI-01: all Nextcloud suites are green before merge"
+    name: "EG-DEV-50: all Nextcloud suites are green before merge"
     if: always()
     needs:
       - phpunit
@@ -61,7 +61,7 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-        run: python3 tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
+        run: python3 .github/workflows/tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
 
   phpunit:
     name: "phpunit NC ${{ matrix.server-versions }} PHP ${{ matrix.php-versions }}"

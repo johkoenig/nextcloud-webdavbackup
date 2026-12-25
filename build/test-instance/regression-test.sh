@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # Real-HTTP regression and optional rclone full-cycle test (issues #15/#23/#25/#60/#61/#62/#63/#68/#84).
 # Runs against a fresh local test instance with synthetic data only.
 #
@@ -124,7 +124,7 @@ assert_head_has_no_body() {
 
 assert_byte_identity() {
   local expected_file="$1" actual_file="$2" description="$3"
-  # EG-TST-08: data transfers are verified by byte-level comparison; shell
+  # EG-COD-52: data transfers are verified by byte-level comparison; shell
   # command substitution must not be used to establish byte identity.
   if ! cmp -s "$expected_file" "$actual_file"; then
     fail "$description: byte-level comparison failed (expected $expected_file, got $actual_file)"
