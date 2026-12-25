@@ -40,6 +40,7 @@ if (!isset($baseuri, $service)) {
     return;
 }
 
+use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\Auth\AuthorizationHeaderReader;
 use OCA\WebdavBackup\Auth\BasicAuthParser;
 use OCA\WebdavBackup\Auth\BackupAccountAuth;
@@ -99,7 +100,7 @@ $body = fopen('php://input', 'r');
 
 $endpoint = new DavEndpoint(
     new BasicAuthParser(),
-    new BackupAccountAuth($config, $hasher),
+    new BackupAccountAuth(new BackupAccountList($config), $hasher),
     new DavServerFactory(new BackupRootCollection($config, $rootFolder, $userManager)),
     new DavInvoker(),
 );

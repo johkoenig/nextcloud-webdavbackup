@@ -99,18 +99,29 @@ time (or re-enabled after a disable). The architecture decision is recorded in
 The previous app-route URL `/apps/webdavbackup/dav/` is removed. It never served data (the core login handling rejected every authenticated request with 401
 before routing); requests to it now receive the standard Nextcloud 404 response and expose no data.
 
-Configure the spike credentials and exposed homes:
+### Backup account password (admin UI)
+
+The backup account password is managed through the admin settings page (**Administration settings → WebDAV Backup**). M1 ships with exactly one backup account,
+handle `backup` (lowercase); the account list model is final and further accounts are added post-M1 without a model change
+([ADR-0003](docs/adr/0003-token-like-account-handles.md), [#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91)).
+
+- **Set / rotate password:** minimum length 16 characters; the instance password policy is honoured where available (via
+  `OCP\Security\Events\ValidatePasswordPolicyEvent`), but the app's own minimum-length rule stays authoritative because the instance policy is optional.
+- **Generate:** produces a 32-character password from upper/lowercase letters and digits via `OCP\Security\ISecureRandom`; the alphabet excludes `:` (the Basic
+  Auth separator).
+- The newly set secret is displayed exactly once and never logged; only the `OCP\Security\IHasher` hash is stored in the app config account list.
+- Backup handles never appear in the Nextcloud user list or share search; no Nextcloud user lifecycle applies to them.
+
+The transitional spike config keys (`basic_auth_handle`, `basic_auth_password_hash`) are replaced by this model and removed when a password is set through the
+admin UI. The exposed homes remain configured via `occ` for now:
 
 ```sh
-occ config:app:set webdavbackup basic_auth_handle --value="<handle>"
-occ config:app:set webdavbackup basic_auth_password_hash --value="<password-hash>"
 occ config:app:set webdavbackup exposed_home_users --value='["<user-one>", "<user-two>"]'
 ```
 
-The password hash must be produced with the server's `OCP\Security\IHasher`; only the hash is stored, never the password. Deleted or disabled users are skipped
-(fail closed). This spike configuration is replaced by the M1 account model with multiple token-like handles and authorization profiles
-([#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33)); optional per-account IP pinning (IP, CIDR, DynDNS, fail closed) is tracked in
-[#34](https://github.com/johkoenig/nextcloud-webdavbackup/issues/34).
+Deleted or disabled users are skipped (fail closed). The M1 authorization model with deny-list scopes is tracked in
+[#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33); optional per-account IP pinning (IP, CIDR, DynDNS, fail closed) is tracked in
+[#90](https://github.com/johkoenig/nextcloud-webdavbackup/issues/90).
 
 ## Development
 

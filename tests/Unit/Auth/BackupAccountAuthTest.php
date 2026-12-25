@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Auth;
 
+use OCA\WebdavBackup\Account\BackupAccount;
+use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\Auth\BasicCredentials;
 use OCA\WebdavBackup\Auth\BackupAccountAuth;
 use OCP\IAppConfig;
@@ -16,54 +18,81 @@ use OCP\Security\IHasher;
 use PHPUnit\Framework\TestCase;
 
 final class BackupAccountAuthTest extends TestCase {
-    public function testVerifySucceedsWithMatchingCredentials(): void {
-        $config = $this->createStub(IAppConfig::class);
-        $config->method('getValueString')->willReturnMap([
-            ['webdavbackup', 'basic_auth_handle', '', false, 'backup-handle'],
-            ['webdavbackup', 'basic_auth_password_hash', '', false, '$2y$somehash'],
-        ]);
-        $hasher = $this->createStub(IHasher::class);
-        $hasher->method('verify')->willReturnCallback(
-            static fn (string $message, string $hash): bool => $message === 's3cret' && $hash === '$2y$somehash',
-        );
+	private function makeConfig(string $accountsJson): IAppConfig {
+		$config = $this->createStub(IAppConfig::class);
+		$config->method('getValueString')->willReturnMap([
+			['webdavbackup', BackupAccountList::CONFIG_KEY_ACCOUNTS, '', true, $accountsJson],
+		]);
+		return $config;
+	}
 
-        $auth = new BackupAccountAuth($config, $hasher);
-        self::assertTrue($auth->verify(new BasicCredentials('backup-handle', 's3cret')));
-    }
+	public function testVerifySucceedsWithMatchingCredentials(): void {
+		$config = $this->makeConfig(
+			json_encode([['handle' => 'backup', 'passwordHash' => '$2y$somehash']], JSON_THROW_ON_ERROR),
+		);
+		$hasher = $this->createStub(IHasher::class);
+		$hasher->method('verify')->willReturnCallback(
+			static fn (string $password, string $hash): bool => $password === 's3cret' && $hash === '$2y$somehash',
+		);
 
-    public function testVerifyFailsWithWrongHandleWithoutConsultingHasher(): void {
-        $config = $this->createStub(IAppConfig::class);
-        $config->method('getValueString')->willReturnMap([
-            ['webdavbackup', 'basic_auth_handle', '', false, 'backup-handle'],
-            ['webdavbackup', 'basic_auth_password_hash', '', false, '$2y$somehash'],
-        ]);
-        $hasher = $this->createMock(IHasher::class);
-        $hasher->expects(self::never())->method('verify');
+		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
+		self::assertTrue($auth->verify(new BasicCredentials('backup', 's3cret')));
+	}
 
-        $auth = new BackupAccountAuth($config, $hasher);
-        self::assertFalse($auth->verify(new BasicCredentials('other-handle', 's3cret')));
-    }
+	public function testVerifyFailsWithWrongHandleWithoutConsultingHasher(): void {
+		$config = $this->makeConfig(
+			json_encode([['handle' => 'backup', 'passwordHash' => '$2y$somehash']], JSON_THROW_ON_ERROR),
+		);
+		$hasher = $this->createMock(IHasher::class);
+		$hasher->expects(self::never())->method('verify');
 
-    public function testVerifyFailsWhenConfigIsMissing(): void {
-        $config = $this->createStub(IAppConfig::class);
-        $config->method('getValueString')->willReturn('');
-        $hasher = $this->createMock(IHasher::class);
-        $hasher->expects(self::never())->method('verify');
+		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
+		self::assertFalse($auth->verify(new BasicCredentials('other-handle', 's3cret')));
+	}
 
-        $auth = new BackupAccountAuth($config, $hasher);
-        self::assertFalse($auth->verify(new BasicCredentials('backup-handle', 's3cret')));
-    }
+	public function testVerifyFailsWhenAccountListIsEmpty(): void {
+		$config = $this->makeConfig('');
+		$hasher = $this->createMock(IHasher::class);
+		$hasher->expects(self::never())->method('verify');
 
-    public function testVerifyFailsWhenHasherRejectsPassword(): void {
-        $config = $this->createStub(IAppConfig::class);
-        $config->method('getValueString')->willReturnMap([
-            ['webdavbackup', 'basic_auth_handle', '', false, 'backup-handle'],
-            ['webdavbackup', 'basic_auth_password_hash', '', false, '$2y$somehash'],
-        ]);
-        $hasher = $this->createStub(IHasher::class);
-        $hasher->method('verify')->willReturn(false);
+		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
+		self::assertFalse($auth->verify(new BasicCredentials('backup', 's3cret')));
+	}
 
-        $auth = new BackupAccountAuth($config, $hasher);
-        self::assertFalse($auth->verify(new BasicCredentials('backup-handle', 'wrong')));
-    }
+	public function testVerifyFailsWhenHasherRejectsPassword(): void {
+		$config = $this->makeConfig(
+			json_encode([['handle' => 'backup', 'passwordHash' => '$2y$somehash']], JSON_THROW_ON_ERROR),
+		);
+		$hasher = $this->createStub(IHasher::class);
+		$hasher->method('verify')->willReturn(false);
+
+		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
+		self::assertFalse($auth->verify(new BasicCredentials('backup', 'wrong')));
+	}
+
+	public function testVerifyChecksEveryListEntry(): void {
+		$config = $this->makeConfig(
+			json_encode([
+				['handle' => 'first', 'passwordHash' => '$2y$hash1'],
+				['handle' => 'backup', 'passwordHash' => '$2y$hash2'],
+			], JSON_THROW_ON_ERROR),
+		);
+		$hasher = $this->createStub(IHasher::class);
+		$hasher->method('verify')->willReturnCallback(
+			static fn (string $password, string $hash): bool => $password === 's3cret' && $hash === '$2y$hash2',
+		);
+
+		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
+		self::assertTrue($auth->verify(new BasicCredentials('backup', 's3cret')));
+		self::assertFalse($auth->verify(new BasicCredentials('first', 's3cret')));
+	}
+
+	public function testVerifyFailsClosedOnInvalidJsonInConfig(): void {
+		$config = $this->makeConfig('not-valid-json{');
+		$hasher = $this->createMock(IHasher::class);
+		$hasher->expects(self::never())->method('verify');
+
+		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
+		self::assertFalse($auth->verify(new BasicCredentials('backup', 's3cret')));
+	}
 }

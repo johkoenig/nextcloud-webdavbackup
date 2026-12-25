@@ -311,7 +311,7 @@ jobs:
         run: vendor/bin/psalm --no-cache --threads=2
       - name: PHPUnit unit tests with 80 percent coverage floor (EG-TST-05)
         run: |
-          composer run test:unit -- --coverage-clover build/coverage/clover.xml
+          php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
           php tools/check-coverage-floor.php build/coverage/clover.xml 80
       - name: Composer audit
         run: composer audit --no-interaction

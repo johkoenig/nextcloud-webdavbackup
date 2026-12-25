@@ -43,7 +43,7 @@ if [[ $# -ne 1 || ! -f "$1" ]]; then
   exit 2
 fi
 
-if grep -Eiq 'argon2id|\$2[ayb]\$|basic_auth_password_hash|regression-test-password|testuser[0-9]+-pass|spike-test-password|admin / admin|BEGIN [A-Z ]*PRIVATE KEY|Authorization:[[:space:]]*Basic|Set-Cookie:|"(authorization|cookie|privateKey|publicKey|pass|password|passwd|token|secret|hash)"[[:space:]]*:|^[[:space:]]*(pass|password|passwd|token|secret|hash)[[:space:]]*[:=]' "$1"; then
+if grep -Eiq 'argon2id|\$2[ayb]\$|basic_auth_password_hash|passwordHash|regression-test-password|testuser[0-9]+-pass|spike-test-password|admin / admin|BEGIN [A-Z ]*PRIVATE KEY|Authorization:[[:space:]]*Basic|Set-Cookie:|"(authorization|cookie|privateKey|publicKey|pass|password|passwd|token|secret|hash)"[[:space:]]*:|^[[:space:]]*(pass|password|passwd|token|secret|hash)[[:space:]]*[:=]' "$1"; then
   echo "Sensitive material detected; log suppressed."
   exit 1
 fi

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
+use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\Auth\BasicAuthParser;
 use OCA\WebdavBackup\Auth\BackupAccountAuth;
 use OCA\WebdavBackup\Dav\BackupRootCollection;
@@ -43,8 +44,7 @@ final class DavEndpointTest extends TestCase {
     private function makeEndpoint(bool $encrypted = false, bool $encryptionEnabled = false, bool $masterKeyEnabled = false): DavEndpoint {
         $config = $this->createStub(IAppConfig::class);
         $config->method('getValueString')->willReturnMap([
-            ['webdavbackup', 'basic_auth_handle', '', false, 'bv-handle'],
-            ['webdavbackup', 'basic_auth_password_hash', '', false, '$2y$somehash'],
+            ['webdavbackup', BackupAccountList::CONFIG_KEY_ACCOUNTS, '', true, json_encode([['handle' => 'bv-handle', 'passwordHash' => '$2y$somehash']], JSON_THROW_ON_ERROR)],
             ['webdavbackup', 'exposed_home_users', '', false, '["alice"]'],
         ]);
         $config->method('getValueBool')->willReturnCallback(
@@ -90,7 +90,7 @@ final class DavEndpointTest extends TestCase {
 
         return new DavEndpoint(
             new BasicAuthParser(),
-            new BackupAccountAuth($config, $hasher),
+            new BackupAccountAuth(new BackupAccountList($config), $hasher),
             new DavServerFactory(new BackupRootCollection($config, $rootFolder, $userManager)),
             new DavInvoker(),
         );

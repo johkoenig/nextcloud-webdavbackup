@@ -9,38 +9,35 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Auth;
 
-use OCA\WebdavBackup\AppInfo\Application;
-use OCP\IAppConfig;
+use OCA\WebdavBackup\Account\BackupAccountList;
 use OCP\Security\IHasher;
 
 /**
- * Verifies backup account credentials against the app config.
+ * Verifies backup account credentials against the app config account list.
  *
- * Spike stage: a single handle plus password hash live in the app config
- * (set via occ config:app:set). The M1 account model replaces this with
- * multiple token-like handles. Only the hash is stored, never the password.
+ * M1 account model (ADR-0003): the account list lives in the app config as a
+ * JSON list of handle + IHasher password hash entries. Authentication checks
+ * the presented credentials against every list entry. Only the hash is stored,
+ * never the password. When the list is empty every request fails closed.
  *
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class BackupAccountAuth {
-    public const CONFIG_KEY_HANDLE = 'basic_auth_handle';
-    public const CONFIG_KEY_PASSWORD_HASH = 'basic_auth_password_hash';
+	public function __construct(
+		private readonly BackupAccountList $accountList,
+		private readonly IHasher $hasher,
+	) {
+	}
 
-    public function __construct(
-        private readonly IAppConfig $config,
-        private readonly IHasher $hasher,
-    ) {
-    }
-
-    public function verify(BasicCredentials $credentials): bool {
-        $expectedHandle = $this->config->getValueString(Application::APP_ID, self::CONFIG_KEY_HANDLE);
-        $passwordHash = $this->config->getValueString(Application::APP_ID, self::CONFIG_KEY_PASSWORD_HASH);
-        if ($expectedHandle === '' || $passwordHash === '') {
-            return false;
-        }
-        if (!hash_equals($expectedHandle, $credentials->handle)) {
-            return false;
-        }
-        return $this->hasher->verify($credentials->password, $passwordHash);
-    }
+	public function verify(BasicCredentials $credentials): bool {
+		foreach ($this->accountList->list() as $account) {
+			if (!hash_equals($account->handle, $credentials->handle)) {
+				continue;
+			}
+			if ($this->hasher->verify($credentials->password, $account->passwordHash)) {
+				return true;
+			}
+		}
+		return false;
+	}
 }

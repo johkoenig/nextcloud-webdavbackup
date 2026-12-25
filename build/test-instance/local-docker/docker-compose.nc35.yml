@@ -214,13 +214,12 @@ services:
         occ config:system:set trusted_domains 0 --value="$$NC_TRUSTED_DOMAINS" \
           || err "could not set trusted_domains"
 
-        # --- 5. spike backup account (handle + IHasher password hash + exposed homes) ---
+        # --- 5. M1 backup account (account list JSON + exposed homes) ---
         if [ -f "$$app_dir/appinfo/info.xml" ]; then
           hash=$$(runuser -u www-data -- env WDB_PW="$$BACKUP_PASSWORD" php -r \
             'require "/var/www/html/lib/base.php"; $$h = \OCP\Server::get(\OCP\Security\IHasher::class); echo $$h->hash(getenv("WDB_PW"));')
           if [ -n "$$hash" ]; then
-            occ config:app:set webdavbackup basic_auth_handle --value="$$BACKUP_HANDLE"
-            occ config:app:set webdavbackup basic_auth_password_hash --value="$$hash"
+            occ config:app:set webdavbackup accounts --value="[{\"handle\":\"$$BACKUP_HANDLE\",\"passwordHash\":\"$$hash\"}]"
             occ config:app:set webdavbackup exposed_home_users --value='["testuser1","testuser2","testuser3"]'
             log "backup account configured (handle: $$BACKUP_HANDLE)"
           else

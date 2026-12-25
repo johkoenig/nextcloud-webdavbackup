@@ -19,4 +19,8 @@
   <remote>
     <webdavbackup>appinfo/v1/dav.php</webdavbackup>
   </remote>
+  <settings>
+    <admin-section>OCA\WebdavBackup\Settings\AdminSection</admin-section>
+    <admin>OCA\WebdavBackup\Settings\AdminSettings</admin>
+  </settings>
 </info>
