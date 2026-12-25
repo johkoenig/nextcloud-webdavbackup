@@ -15,7 +15,7 @@
 	'use strict'
 
 	var APP_ID = 'webdavbackup'
-	var API_BASE = '/index.php/apps/' + APP_ID + '/api/v1/settings'
+	var API_BASE = '/apps/' + APP_ID + '/api/v1/settings'
 
 	function t(text, vars) {
 		if (window.OC && window.OC.L10N) {
@@ -25,10 +25,11 @@
 	}
 
 	function apiUrl(path) {
+		var full = API_BASE + path
 		if (window.OC && typeof window.OC.generateUrl === 'function') {
-			return window.OC.generateUrl(path)
+			return window.OC.generateUrl(full)
 		}
-		return API_BASE + path
+		return full
 	}
 
 	function request(method, path, body) {
