@@ -16,8 +16,8 @@ use OCP\Util;
 
 /**
  * Admin settings page hosting the backup account password workflow
- * (issue #91). The frontend is a vanilla JS file served from js/ (no build
- * step); a Vue rebuild is tracked as a follow-up.
+ * (issue #91, #99). The frontend is a Vue 3 application built with Vite;
+ * built assets are served from js/.
  *
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
