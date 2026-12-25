@@ -14,7 +14,7 @@ name: EG
 # deviation recorded in docs/testing-strategy.md.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
 
@@ -24,6 +24,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   all-checks:
@@ -206,6 +207,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # On the opened action only, wait 30 seconds for maintainers to add type
+      # labels, then re-fetch the current pull request through the GitHub API
+      # so the metadata checks evaluate current labels and body, not the stale
+      # opened-event snapshot. On synchronize/reopened this is a no-op.
+      - name: Refresh event payload after label window (opened only)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_REFRESH_DELAY_SECONDS: "30"
+        run: python3 .github/workflows/tools/pr_event_refresh.py
       - name: Check pull request metadata (DEV-31)
         run: python3 .github/workflows/tools/check_issue_metadata.py
       - name: Check pull request issue reference (DEV-30)

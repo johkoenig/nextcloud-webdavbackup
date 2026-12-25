@@ -52,6 +52,9 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Fixed
 
+- EG workflow: removed `labeled`/`unlabeled` PR triggers (duplicate runs per SHA); `pr-metadata` waits 30 s on `opened`, then re-fetches labels via the GitHub
+  API ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
+
 ### Security
 
 ## [0.1.0-alpha.1] - 2026-12-22
