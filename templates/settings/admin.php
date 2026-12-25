@@ -36,10 +36,11 @@ declare(strict_types=1);
 		font-size: 1.1em;
 	}
 	#webdavbackup-settings .account-status.is-set {
-		color: var(--color-success);
+		color: var(--color-main-text);
+		font-weight: bold;
 	}
 	#webdavbackup-settings .account-status.is-unset {
-		color: var(--color-warning);
+		color: var(--color-main-text);
 	}
 	#webdavbackup-settings .secret-display {
 		margin: 16px 0;
@@ -49,7 +50,7 @@ declare(strict_types=1);
 		background: var(--color-background-hover);
 	}
 	#webdavbackup-settings .secret-warning {
-		color: var(--color-warning);
+		color: var(--color-main-text);
 		font-weight: bold;
 		margin-bottom: 8px;
 	}
@@ -91,7 +92,8 @@ declare(strict_types=1);
 		margin-top: 12px;
 	}
 	#webdavbackup-settings .success-message {
-		color: var(--color-success);
+		color: var(--color-main-text);
+		font-weight: bold;
 		margin-top: 12px;
 	}
 </style>
