@@ -8,8 +8,10 @@ name: EG
 # and Semgrep). Coding-direct checks live in ci.yml; product acceptance suites
 # live in nextcloud.yml.
 #
-# Job names follow the EG template, including its short rule-ID display form.
-# Issue triage lives in the separate issue.yaml workflow (EG-DEV-31).
+# Job and step names carry the EG template's short rule-ID display form.
+# Non-blocking utilities live in issue.yaml and guidelines-watch.yml without
+# rule-check names. CodeQL default setup is a temporary owner-approved
+# deviation recorded in docs/testing-strategy.md.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -39,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify all gates green
+      - name: Verify all gates green (DEV-50)
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
@@ -104,7 +106,7 @@ jobs:
   # Repository contract: file existence, dependabot configuration, project
   # structure and SPDX headers. Blocking, same rules as the quality job.
   repo-contract:
-    name: repository contracts are met
+    name: "DEV-50: repository contracts are met"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -112,7 +114,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check branch name
+      - name: Check branch name (DEV-21)
         if: github.event_name == 'pull_request'
         run: python3 .github/workflows/tools/check_branch_name.py "${{ github.head_ref }}"
       # Existence checks: LICENSE (EG-LAW-10), CONTRIBUTING.md, AGENTS.md
@@ -120,7 +122,7 @@ jobs:
       # (EG-LAW-21), SECURITY.md (EG-SEC-30), issue and pull request
       # templates (EG-DEV-51), dependabot (EG-SEC-31), and the consumer
       # configuration (ADR-0003).
-      - name: Check required files
+      - name: Check required files (LAW-10, DOC-20, LAW-20, LAW-21, SEC-30, SEC-31, DEV-51)
         run: |
           set -eu
           status=0
@@ -133,13 +135,13 @@ jobs:
           exit "$status"
       # Weekly update schedule and update grouping (EG-SEC-31). The interval
       # may be quoted or unquoted in YAML.
-      - name: Check dependabot configuration
+      - name: Check dependabot configuration (SEC-31)
         run: |
           grep -Eq "interval:[[:space:]]*['\"]?weekly['\"]?" .github/dependabot.yml
           grep -q 'groups:' .github/dependabot.yml
       # SPDX headers in every comment-capable file (EG-LAW-11). Both spacings
       # are accepted: contiguous lines or one blank line in between.
-      - name: Check SPDX headers
+      - name: Check SPDX headers (LAW-11)
         run: python3 .github/workflows/tools/check_spdx_headers.py
       # Changelog structure and ticket references (EG-DOC-41).
       - name: Check changelog (DOC-41)
@@ -188,7 +190,7 @@ jobs:
         with:
           persist-credentials: false
       # Blocking PHP SAST gate (EG-SEC-20), CLI pinned to an explicit version.
-      - name: Semgrep PHP SAST gate
+      - name: Semgrep PHP SAST gate (SEC-20)
         run: |
           python -m venv "$RUNNER_TEMP/semgrep-venv"
           "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
@@ -204,7 +206,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check pull request metadata
+      - name: Check pull request metadata (DEV-31)
         run: python3 .github/workflows/tools/check_issue_metadata.py
       - name: Check pull request issue reference (DEV-30)
         run: python3 .github/workflows/tools/check_pr_issue_ref.py

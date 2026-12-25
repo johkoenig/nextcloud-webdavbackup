@@ -7,13 +7,12 @@
 
 name: Issue
 
-# Issue triage assistant (EG-DEV-31). GitHub cannot require native types or
-# labels at issue creation, so a failing metadata check would only produce
-# confusing failure emails. Instead this workflow labels untriaged issues with
-# `needs-triage` and posts an explanatory comment, and removes the label again
-# once an issue carries a native type and at least one type label. It never
-# fails. The native type itself is never guessed by automation (EG-DEV-31).
-# Pull request metadata is validated blocking in ci.yml instead.
+# Non-blocking issue triage utility, not an EG-rule merge check. GitHub cannot
+# require native types or labels at issue creation, so this workflow labels
+# untriaged issues with `needs-triage` and posts an explanatory comment, and
+# removes the label again once metadata is complete. It never fails and never
+# guesses the native type. Blocking pull-request metadata enforcement lives in
+# eg.yml; this utility only assists issue triage.
 on:
   issues:
     types: [opened, edited, labeled, unlabeled, typed, untyped]
@@ -28,14 +27,14 @@ permissions:
 
 jobs:
   triage:
-    name: "EG-DEV-31: untriaged issues are labeled"
+    name: "triage: untriaged issues are labeled"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Triage issue metadata (EG-DEV-31)
+      - name: Triage issue metadata
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TRIAGE_DELAY_SECONDS: "30"

@@ -5,7 +5,8 @@ name: Guidelines watch
 # Weekly check whether a newer stable Engineering Guidelines release exists
 # than the pin in .eg.yaml. Opens an issue when behind so the bump
 # becomes a normal pull request; never modifies the pin itself. Also runs on
-# manual dispatch.
+# manual dispatch. This is non-blocking ADR-0002/0003 pin-currency maintenance,
+# not an application release gate or an EG-rule merge check.
 on:
   schedule:
     - cron: '23 3 * * 1'
@@ -17,7 +18,7 @@ permissions:
 
 jobs:
   watch:
-    name: "EG-DEV-11: guidelines pin is compared with the latest release"
+    name: "maintenance: guidelines pin is compared with the latest release"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
