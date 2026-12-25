@@ -40,6 +40,7 @@ if (!isset($baseuri, $service)) {
     return;
 }
 
+use OCA\WebdavBackup\AppId;
 use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\Auth\AuthorizationHeaderReader;
 use OCA\WebdavBackup\Auth\BasicAuthParser;
@@ -58,7 +59,7 @@ use OCP\IUserManager;
 use OCP\Security\IHasher;
 
 $appManager = \OCP\Server::get(IAppManager::class);
-if (!$appManager->isEnabledForUser('webdavbackup')) {
+if (!$appManager->isEnabledForUser(AppId::VALUE)) {
     http_response_code(404);
     echo 'Not found';
     return;

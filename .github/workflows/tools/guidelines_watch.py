@@ -40,7 +40,16 @@ def parse_version(tag: str) -> tuple[int, int, int] | None:
 
 
 def is_newer(latest: str, pin: str) -> bool:
-    """Return whether latest is a strictly newer stable version than pin."""
+    """Return whether latest is a strictly newer stable version than pin.
+
+    Args:
+        latest (str): Latest published upstream version tag.
+        pin (str): Locally pinned guidelines version.
+
+    Returns:
+        bool: True when latest parses as a version strictly greater than
+            pin; False when either version is invalid or not newer.
+    """
     latest_version = parse_version(latest)
     pin_version = parse_version(pin)
     if latest_version is None or pin_version is None:
@@ -65,7 +74,18 @@ def read_pin() -> str:
 
 
 def run_gh(args: list[str]) -> str:
-    """Run a gh CLI command and return its stdout, raising on failure."""
+    """Run a gh CLI command and return its stdout, raising on failure.
+
+    Args:
+        args (list[str]): gh CLI arguments following the `gh` executable.
+
+    Returns:
+        str: The command's standard output, stripped of surrounding
+            whitespace.
+
+    Raises:
+        RuntimeError: When the gh command exits with a non-zero status.
+    """
     result = subprocess.run(["gh", *args], capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(f"gh {' '.join(args)} failed: {result.stderr.strip()}")
@@ -73,7 +93,12 @@ def run_gh(args: list[str]) -> str:
 
 
 def main() -> int:
-    """Compare the upstream release with the pin and open an issue if behind."""
+    """Compare the upstream release with the pin and open an issue if behind.
+
+    Returns:
+        int: 0 when the pin is current or an issue was opened or already
+            exists, 2 when the pin or the upstream release cannot be read.
+    """
     try:
         pin = read_pin()
     except (OSError, RuntimeError) as error:

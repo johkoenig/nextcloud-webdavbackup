@@ -23,20 +23,39 @@ use RuntimeException;
  * boundary, never the class under test (EG-COD-50).
  */
 final class ApplicationTest extends TestCase {
+    /**
+     * Synthetic application container returned by the server double.
+     *
+     * @var IAppContainer
+     */
     private IAppContainer $appContainer;
 
+    /** Installs a minimal synthetic Nextcloud server container. */
     protected function setUp(): void {
         $config = $this->createStub(IConfig::class);
         $config->method('getSystemValueBool')->willReturn(false);
         $this->appContainer = $this->createStub(IAppContainer::class);
 
-        \OC::$server = new class ($config, $this->appContainer) {
+        \OC::$server = new /** Provides only the synthetic services required by bootstrap tests. */ class ($config, $this->appContainer) {
+            /**
+             * Captures the synthetic config and application container.
+             *
+             * @param IConfig $config Synthetic system configuration
+             * @param IAppContainer $appContainer Synthetic application container
+             */
             public function __construct(
                 private readonly IConfig $config,
                 private readonly IAppContainer $appContainer,
             ) {
             }
 
+            /**
+             * Returns the config service and rejects unknown service names.
+             *
+             * @param string $serviceName Requested service class name
+             * @return mixed Synthetic config service for the supported class name
+             * @throws RuntimeException When an unexpected service is requested
+             */
             public function get(string $serviceName): mixed {
                 if ($serviceName === IConfig::class) {
                     return $this->config;
@@ -44,6 +63,12 @@ final class ApplicationTest extends TestCase {
                 throw new RuntimeException('Unexpected service requested: ' . $serviceName);
             }
 
+            /**
+             * Returns the synthetic application container for any app name.
+             *
+             * @param string $appName Requested application ID
+             * @return IAppContainer Synthetic application container
+             */
             public function getRegisteredAppContainer(string $appName): IAppContainer {
                 return $this->appContainer;
             }

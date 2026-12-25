@@ -86,7 +86,8 @@ metadata without a body; `GET` supports byte ranges with `206` and `Content-Rang
 Unencrypted files and files protected by a master key are streamed as plaintext in bounded chunks, limited to the declared `Content-Length`. Files protected by
 per-user keys are not supported in phase 1: content reads fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. App and per-user
 manifests fail closed the same way because folder sizes would reflect ciphertext bytes. The global manifest remains readable because it contains only the app
-list. These files are not part of a usable content backup. The long-term recovery design is tracked in
+list. These files are not part of a usable content backup. If Nextcloud cannot open a requested file stream, the endpoint fails closed with a sanitized HTTP 500
+DAV error instead of emitting an invalid response. The long-term recovery design is tracked in
 [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
 
 The endpoint runs through Nextcloud's `remote.php` entry point, which bootstraps the server without running the core login handling. This is required because
@@ -119,7 +120,9 @@ admin UI. The exposed homes remain configured via `occ` for now:
 occ config:app:set webdavbackup exposed_home_users --value='["<user-one>", "<user-two>"]'
 ```
 
-Deleted or disabled users are skipped (fail closed). The M1 authorization model with deny-list scopes is tracked in
+Deleted or disabled users are skipped (fail closed). The value must be a JSON list of non-empty user IDs; a missing value, an empty value, or `[]` exposes no
+user homes. Malformed JSON, non-list values, and invalid entries fail closed with HTTP 500 and a sanitized DAV error instead of returning an incomplete backup
+tree ([ADR-0011](docs/adr/0011-layered-architecture-and-fail-closed-config.md)). The M1 authorization model with deny-list scopes is tracked in
 [#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33); optional per-account IP pinning (IP, CIDR, DynDNS, fail closed) is tracked in
 [#90](https://github.com/johkoenig/nextcloud-webdavbackup/issues/90).
 

@@ -15,6 +15,12 @@ namespace OCA\WebdavBackup\Auth;
  * @psalm-api Used by the DAV controller and its tests.
  */
 final class BasicCredentials {
+    /**
+     * Creates an immutable credential pair for the authentication boundary.
+     *
+     * @param string $handle Backup handle decoded from the Basic Auth user field
+     * @param string $password Plaintext password used only for immediate hash verification
+     */
     public function __construct(
         public readonly string $handle,
         public readonly string $password,

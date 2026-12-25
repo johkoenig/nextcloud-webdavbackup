@@ -23,6 +23,13 @@ use Sabre\HTTP\Response as SabreResponse;
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class DavInvoker {
+    /**
+     * Invokes Sabre and translates every DAV exception at the HTTP trust boundary.
+     *
+     * @param SabreServer $server Configured Sabre server for the current request
+     * @return SabreResponse HTTP response containing either the DAV result or a sanitized error
+     * @trust-boundary Broad DavException catches are handled here by status, headers, and a sanitized DAV error body.
+     */
     public function invoke(SabreServer $server): SabreResponse {
         $response = new SabreResponse();
         try {
@@ -38,6 +45,12 @@ final class DavInvoker {
         return $response;
     }
 
+    /**
+     * Builds a sanitized DAV:error XML body for one caught exception.
+     *
+     * @param DavException $e DAV exception whose public class and safe message are emitted
+     * @return string XML error document with escaped exception class and message
+     */
     private function errorBody(DavException $e): string {
         $dom = new \DOMDocument('1.0', 'utf-8');
         $error = $dom->createElementNS('DAV:', 'd:error');
@@ -56,6 +69,9 @@ final class DavInvoker {
      * or other server internals. Only well-known exception types with
      * intentionally public messages are passed through; everything else gets
      * a generic message derived from the HTTP status code.
+     *
+     * @param DavException $e Caught DAV exception evaluated for public message safety
+     * @return string Intentionally public message or a generic status-code message
      */
     private function safeMessage(DavException $e): string {
         if ($e instanceof UnsupportedEncryptedContent) {

@@ -7,6 +7,13 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
 
+/**
+ * Declares the HTTP routes for the settings API.
+ *
+ * Nextcloud loads this procedural file and registers the returned route map.
+ *
+ * @return array<string, array<int, array<string, string>>> Route-map envelope
+ */
 return [
 	'routes' => [
 		['name' => 'settings#status', 'url' => '/api/v1/settings/status', 'verb' => 'GET'],

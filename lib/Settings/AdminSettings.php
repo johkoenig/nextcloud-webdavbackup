@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Settings;
 
-use OCA\WebdavBackup\AppInfo\Application;
+use OCA\WebdavBackup\AppId;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\Settings\ISettings;
 use OCP\Util;
@@ -22,19 +22,34 @@ use OCP\Util;
  * @psalm-api Instantiated by the Nextcloud DI container.
  */
 final class AdminSettings implements ISettings {
-	#[\Override]
-	public function getForm(): TemplateResponse {
-		Util::addScript(Application::APP_ID, 'webdavbackup-settings');
-		return new TemplateResponse(Application::APP_ID, 'settings/admin');
-	}
+    /**
+     * Registers the settings script and renders the admin template.
+     *
+     * @return TemplateResponse<*, *> Rendered `settings/admin` template response
+     */
+    #[\Override]
+    public function getForm(): TemplateResponse {
+        Util::addScript(AppId::VALUE, 'webdavbackup-settings');
+        return new TemplateResponse(AppId::VALUE, 'settings/admin');
+    }
 
-	#[\Override]
-	public function getSection(): string {
-		return 'webdavbackup';
-	}
+    /**
+     * Returns the settings section that hosts this form.
+     *
+     * @return string Shared Nextcloud application ID
+     */
+    #[\Override]
+    public function getSection(): string {
+        return AppId::VALUE;
+    }
 
-	#[\Override]
-	public function getPriority(): int {
-		return 10;
-	}
+    /**
+     * Returns the form ordering weight within its section.
+     *
+     * @return int Navigation priority assigned to this form
+     */
+    #[\Override]
+    public function getPriority(): int {
+        return 10;
+    }
 }

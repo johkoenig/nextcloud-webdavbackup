@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Integration\AppInfo;
 
+use OCA\WebdavBackup\AppId;
 use OCA\WebdavBackup\AppInfo\Application;
 use OCP\App\IAppManager;
 use OCP\Server;
@@ -39,6 +40,7 @@ final class ApplicationIntegrationTest extends TestCase {
         $appManager = Server::get(IAppManager::class);
         $info = $appManager->getAppInfo(Application::APP_ID);
         self::assertNotNull($info);
-        self::assertSame(Application::APP_ID, $info['id']);
+        self::assertSame(AppId::VALUE, $info['id']);
+        self::assertSame(AppId::VALUE, Application::APP_ID);
     }
 }

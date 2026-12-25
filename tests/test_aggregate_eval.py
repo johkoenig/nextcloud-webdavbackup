@@ -14,7 +14,14 @@ import aggregate_eval
 
 
 def needs_json(results: dict[str, str]) -> str:
-    """Build a needs-context JSON string from job->result mappings."""
+    """Build a needs-context JSON string from job->result mappings.
+
+    Args:
+        results (dict[str, str]): Mapping of job ID to suite result.
+
+    Returns:
+        str: JSON document mirroring the GitHub `needs` context shape.
+    """
     return json.dumps({job: {"result": result} for job, result in results.items()})
 
 
@@ -103,6 +110,15 @@ class MainTests(unittest.TestCase):
     """Exercise the CLI entry point."""
 
     def run_main(self, needs: str, event: str) -> tuple[int, str]:
+        """Run the CLI entry point with patched argv and captured stdout.
+
+        Args:
+            needs (str): Needs-context JSON string passed as first argument.
+            event (str): Event name passed as second argument.
+
+        Returns:
+            tuple[int, str]: The exit code and the captured stdout text.
+        """
         output = io.StringIO()
         with (
             patch("sys.argv", ["aggregate_eval.py", needs, event]),

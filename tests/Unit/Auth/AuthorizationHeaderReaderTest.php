@@ -12,9 +12,16 @@ namespace OCA\WebdavBackup\Tests\Unit\Auth;
 use OCA\WebdavBackup\Auth\AuthorizationHeaderReader;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies authorization-header extraction and malformed-input handling. */
 final class AuthorizationHeaderReaderTest extends TestCase {
+    /**
+     * Original server superglobal preserved for test isolation.
+     *
+     * @var array<string, mixed>
+     */
     private array $serverBackup;
 
+    /** Clears authentication server variables before each test. */
     protected function setUp(): void {
         $this->serverBackup = $_SERVER;
         unset(
@@ -25,6 +32,7 @@ final class AuthorizationHeaderReaderTest extends TestCase {
         );
     }
 
+    /** Restores the original server superglobal after each test. */
     protected function tearDown(): void {
         $_SERVER = $this->serverBackup;
     }

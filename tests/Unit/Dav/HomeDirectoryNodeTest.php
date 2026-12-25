@@ -18,7 +18,13 @@ use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 use Sabre\DAV\Exception\NotFound;
 
+/** Verifies read-only home-directory node behavior. */
 final class HomeDirectoryNodeTest extends TestCase {
+    /**
+     * Builds a directory node with one synthetic child file and folder.
+     *
+     * @return HomeDirectoryNode Directory node backed by folder stubs
+     */
     private function makeNode(): HomeDirectoryNode {
         $childFolder = $this->createStub(Folder::class);
         $childFolder->method('getName')->willReturn('subdir');

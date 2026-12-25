@@ -23,6 +23,11 @@ use Sabre\HTTP\Sapi;
  * @psalm-api Instantiated by the DAV server factory.
  */
 final class NullSapi extends Sapi {
+    /**
+     * Suppresses direct Sabre response emission.
+     *
+     * @param ResponseInterface $response Response ignored by this stand-in
+     */
     #[\Override]
     public static function sendResponse(ResponseInterface $response): void {
         // Intentionally empty: the DavResponseEmitter emits the response.

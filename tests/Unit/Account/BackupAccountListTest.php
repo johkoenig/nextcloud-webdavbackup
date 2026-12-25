@@ -14,6 +14,7 @@ use OCA\WebdavBackup\Account\BackupAccountList;
 use OCP\IAppConfig;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies account-list parsing, persistence, and lookup behavior. */
 final class BackupAccountListTest extends TestCase {
 	public function testListReturnsEmptyWhenConfigIsEmpty(): void {
 		$config = $this->createStub(IAppConfig::class);

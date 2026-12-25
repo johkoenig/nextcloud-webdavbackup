@@ -27,6 +27,10 @@ The spike is implemented and verified on Nextcloud 34 and 35.
   number and size of files. Per-user manifests expose `totalBytes` and `lastModified`; app manifests aggregate users and `totalBytes`. No recursive tree walk
   and no file content reads are performed. Payloads are memoized only within one DAV node instance so response headers and body agree. See
   [ADR-0009](adr/0009-o1-manifest-metadata.md).
+- **Layer contract.** Composition roots in `appinfo/` wire adapters (`Dav`, `Controller`, `Settings`, `Routing`, `AppInfo`) to product domains (`Manifest`,
+  `Account`, `Auth`) and the shared `AppId` contract. Dependencies flow only downward. Manifest business logic and domain exceptions live in `lib/Manifest`;
+  `ManifestErrorTranslator` preserves the public Sabre contract at the adapter boundary. Invalid `exposed_home_users` configuration returns a sanitized HTTP 500
+  DAV error instead of an incomplete backup tree. See [ADR-0011](adr/0011-layered-architecture-and-fail-closed-config.md).
 - **Read-only enforcement.** Every write method is rejected with 403 after authentication. Authenticated `OPTIONS` advertises only `OPTIONS`, `GET`, `HEAD`, and
   `PROPFIND`. `GET` supports byte ranges (`206`, `416` for unsatisfiable ranges) and streams in bounded chunks limited to the declared `Content-Length`. See
   [ADR-0004](adr/0004-read-only-enforcement.md).

@@ -17,7 +17,13 @@ use OCP\IAppConfig;
 use OCP\IUserManager;
 use PHPUnit\Framework\TestCase;
 
+/** Verifies backup-root collection children and write refusal. */
 final class BackupRootCollectionTest extends TestCase {
+    /**
+     * Builds a root collection with empty Nextcloud collaborator stubs.
+     *
+     * @return BackupRootCollection Root collection ready for child assertions
+     */
     private function makeCollection(): BackupRootCollection {
         return new BackupRootCollection(
             $this->createStub(IAppConfig::class),

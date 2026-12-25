@@ -11,6 +11,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Added
 
+- EG Block-A gates for PHP/Python structure, types, exceptions, documentation, links, authors, secrets, and authorship
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - Admin UI v1 for the backup account password workflow (set/rotate, generate, one-time display, `IHasher` hashes)
   ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
 - Configurable performance measurement with synthetic large datasets ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
@@ -21,6 +23,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
+- Layered manifest/domain architecture with a shared application ID and strict exposed-home configuration
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - SPDX provenance differentiated: verbatim EG copies keep MIT/EG attribution; own and adapted files use AGPL/WebDAV Backup contributors
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - All EG-rule checks consolidated and rule-code anchored in `eg.yml`; non-blocking utilities carry no rule-check names, with CodeQL default setup as a temporary
@@ -54,6 +58,9 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 - EG workflow: removed `labeled`/`unlabeled` PR triggers (duplicate runs per SHA); `pr-metadata` waits 30 s on `opened`, then re-fetches labels via the GitHub
   API ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
+- Invalid exposed-home configuration returns a sanitized HTTP 500 instead of an incomplete backup tree
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
+- Unopenable Nextcloud file streams fail with a specific, sanitized HTTP 500 DAV error ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 
 ### Security
 

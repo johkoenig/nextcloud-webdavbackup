@@ -17,7 +17,7 @@ set -u
 
 base="${1:-${BASE_URL:-https://localhost:34443}}"
 handle="${HANDLE:-backup}"
-password="${PASSWORD:-backup-test-password}"
+password="${PASSWORD:-backup-test-password}" # secrets-scan: allow (synthetic fixture)
 timeout="${TIMEOUT:-30}"
 user="${USER:-testuser1}"
 base="${base%/}"

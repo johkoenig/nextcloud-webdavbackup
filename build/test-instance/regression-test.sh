@@ -58,7 +58,7 @@ base="$service_base/dav"
 old_base_index="http://localhost:${port}/index.php/apps/webdavbackup/dav"
 old_base_pretty="http://localhost:${port}/apps/webdavbackup/dav/"
 handle="regression-handle"
-password="regression-test-password"
+password="regression-test-password" # secrets-scan: allow (synthetic fixture)
 
 run_occ() {
   "${compose[@]}" exec -T -u www-data nextcloud php occ "$@"
@@ -1253,6 +1253,30 @@ if [[ "$encryption_mode" != "per-user" ]]; then
   assert_app_manifest_users 'testuser1,testuser2'
 fi
 record_measurement "deleted home: user, direct file URL, and manifest are not exposed after deletion"
+
+echo "=== Invalid exposed-home configuration fails closed ==="
+# This is the single intentional 5xx negative control. Every valid-config check
+# above still forbids 5xx; invalid configuration must never become an empty or
+# incomplete backup tree (ADR-0011).
+set_app_config exposed_home_users '{invalid'
+restart_nextcloud
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
+  -H 'Content-Type: application/xml; charset=utf-8' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
+  -D /tmp/regression-invalid-config.headers \
+  -o /tmp/regression-invalid-config.xml -w '%{http_code}' "$base/files/")
+assert_status 500 "$code" "invalid exposed-home configuration"
+assert_header /tmp/regression-invalid-config.headers Content-Type 'application/xml; charset=utf-8' "invalid exposed-home configuration content type"
+if grep -q '<d:href>' /tmp/regression-invalid-config.xml; then
+  fail "invalid exposed-home configuration returned backup entries"
+fi
+if ! grep -q 'Internal server error' /tmp/regression-invalid-config.xml; then
+  fail "invalid exposed-home configuration did not return the sanitized error message"
+fi
+if grep -q 'malformed JSON\|{invalid' /tmp/regression-invalid-config.xml; then
+  fail "invalid exposed-home configuration leaked parser details"
+fi
+record_measurement "invalid exposed-home configuration: HTTP 500 with sanitized DAV error and no backup entries"
 
 echo ""
 echo "All regression checks passed."
