@@ -125,6 +125,14 @@ Every repository-defined check has exactly one owning pipeline and every pipelin
 Event-driven utilities are not merge gates and carry no rule-coded check names: `issue.yaml` performs non-blocking issue triage while blocking pull-request
 metadata enforcement stays in `eg.yml`; `guidelines-watch.yml` compares the EG pin with upstream releases under ADR-0002/0003, not the application release gate.
 
+### Pull request metadata label window
+
+The `EG` workflow triggers on `pull_request` actions `opened`, `synchronize`, and `reopened` only; `labeled` and `unlabeled` triggers were removed because they
+caused duplicate runs per SHA (cancelled zero-job runs and spurious "Expected" required checks in the UI). To preserve a window for maintainers to add type
+labels after opening a PR, the `pr-metadata` job waits 30 seconds on the `opened` action only, then re-fetches the current pull request through the GitHub API
+(`.github/workflows/tools/pr_event_refresh.py`) before running the metadata checks, so they evaluate current labels and body rather than the stale opened-event
+snapshot. On `synchronize` and `reopened` there is no delay and no API call. The helper fails closed on API or configuration errors.
+
 Temporary owner-approved deviation (2026-12-25): CodeQL default setup remains platform-level outside `eg.yml`. Semgrep is the blocking `SEC-20` gate in
 `eg.yml`; revisit the deviation when Python Semgrep and blocking CodeQL alert evaluation are implemented.
 
