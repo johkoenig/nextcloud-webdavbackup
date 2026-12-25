@@ -113,11 +113,14 @@ jobs:
           persist-credentials: false
       # GitHub templates carry YAML frontmatter and are exempt from mdformat,
       # the same rationale as the ignores in .markdownlint-cli2.yaml.
-      - name: Markdown format (EG-MKD-01)
+      - name: mdformat + compact tables, then fail on diff
         run: |
           python -m venv "$RUNNER_TEMP/mdformat-venv"
-          "$RUNNER_TEMP/mdformat-venv/bin/pip" install --quiet mdformat==1.0.0
-          "$RUNNER_TEMP/mdformat-venv/bin/mdformat" --check $(git ls-files '*.md' | grep -v '^\.github/')
+          "$RUNNER_TEMP/mdformat-venv/bin/pip" install --quiet mdformat==1.0.0 mdformat-gfm==1.0.0
+          FILES=$(git ls-files '*.md' | grep -v '^\.github/')
+          "$RUNNER_TEMP/mdformat-venv/bin/mdformat" $FILES
+          python3 tools/compact_tables.py $FILES
+          git diff --exit-code
 
   commit-messages:
     name: "EG-GIT-01: commit messages are conventional"
