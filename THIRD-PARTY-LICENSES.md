@@ -8,8 +8,9 @@ External sources this repository draws on, listed with their licenses (EG-LAW-21
 
 ## Engineering Guidelines tools (MIT)
 
-The following files are copies from [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines) (tag `v2.0.0`), licensed under the
-MIT license; their SPDX headers name the original copyright holder.
+The following files originate from [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines) (tag `v2.0.0`), whose license is MIT.
+Verbatim copies retain their original MIT SPDX headers and Engineering Guidelines contributor attribution. Adapted files and repository-owned files carry
+`AGPL-3.0-or-later` and `WebDAV Backup contributors`. The original MIT copyright and permission notice is preserved in full below.
 
 Pipeline tools in `.github/workflows/tools/`, verbatim from the template unless noted:
 
@@ -46,4 +47,25 @@ Test suite in `tests/`, from the same repository's `tests/` directory:
 `.github/workflows/issue.yaml` is adapted from the same repository (`.github/workflows/issue.yaml`, MIT license); the adaptation uses this repository's pinned
 action SHA and the runner's preinstalled python3 instead of a setup-python step.
 
-The MIT license text is available at [johkoenig/engineering-guidelines/LICENSE](https://github.com/johkoenig/engineering-guidelines/blob/main/LICENSE).
+`.github/workflows/eg.yml` is adapted from the same repository's `template/.github/workflows/eg.yml` (MIT license). It keeps the template workflow and job names
+and contains every repository-defined EG-rule check, including production-code scans. Coding-direct checks are separated into `ci.yml`, and the aggregate uses
+this repository's tested `aggregate_eval.py` plus the block-style `needs:` list required by its aggregate contract check.
+
+## MIT license notice (Engineering Guidelines)
+
+The original license text is also available at
+[johkoenig/engineering-guidelines/LICENSE](https://github.com/johkoenig/engineering-guidelines/blob/main/LICENSE).
+
+MIT License
+
+Copyright (c) 2026 The engineering-guidelines contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR
+A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
