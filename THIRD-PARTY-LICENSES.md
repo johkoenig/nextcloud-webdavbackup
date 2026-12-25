@@ -9,8 +9,8 @@ External sources this repository draws on, listed with their licenses (EG-LAW-21
 ## Engineering Guidelines tools (MIT)
 
 The following files originate from [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines) (tag `v2.0.0`), whose license is MIT.
-Their project SPDX headers name `AGPL-3.0-or-later` and `WebDAV Backup contributors`; the original MIT copyright and permission notice is preserved in full
-below.
+Verbatim copies retain their original MIT SPDX headers and Engineering Guidelines contributor attribution. Adapted files and repository-owned files carry
+`AGPL-3.0-or-later` and `WebDAV Backup contributors`. The original MIT copyright and permission notice is preserved in full below.
 
 Pipeline tools in `.github/workflows/tools/`, verbatim from the template unless noted:
 

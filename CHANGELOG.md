@@ -21,7 +21,7 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
-- SPDX headers normalized to `AGPL-3.0-or-later` and `WebDAV Backup contributors`; MIT provenance remains in `THIRD-PARTY-LICENSES.md`
+- SPDX provenance differentiated: verbatim EG copies keep MIT/EG attribution; own and adapted files use AGPL/WebDAV Backup contributors
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - All EG-rule checks consolidated in `eg.yml`; coding-direct checks moved to `Product` and acceptance suites remain in `Nextcloud`
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
