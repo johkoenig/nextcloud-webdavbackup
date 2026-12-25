@@ -7,6 +7,7 @@ Run from the repository root: python3 -m unittest discover -s tests -p 'test_*.p
 """
 
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import support  # noqa: F401  # puts .github/workflows/tools on sys.path
@@ -34,7 +35,7 @@ class GuidelinesWatchTests(unittest.TestCase):
     def test_read_pin_reads_eg_yaml(self) -> None:
         """The pin comes from guidelines_version in .eg.yaml, normalized without v."""
         with mock.patch.object(
-            guidelines_watch.Path,
+            Path,
             "read_text",
             return_value="guidelines_version: 2.0.0\nguidelines_repository: https://example.invalid\n",
         ):
@@ -42,7 +43,7 @@ class GuidelinesWatchTests(unittest.TestCase):
 
     def test_read_pin_missing_version_fails(self) -> None:
         """A config without guidelines_version raises a RuntimeError."""
-        with mock.patch.object(guidelines_watch.Path, "read_text", return_value="schema_version: 1\n"):
+        with mock.patch.object(Path, "read_text", return_value="schema_version: 1\n"):
             with self.assertRaises(RuntimeError):
                 guidelines_watch.read_pin()
 

@@ -11,6 +11,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Added
 
+- EG Block-B1 gates: strict typing (EG-COD-20, mypy --strict) and Python coverage floor (EG-COD-51, coverage.py) for the pipeline tools
+  ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - EG Block-A gates for PHP/Python structure, types, exceptions, documentation, links, authors, secrets, and authorship
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - Admin UI v1 for the backup account password workflow (set/rotate, generate, one-time display, `IHasher` hashes)

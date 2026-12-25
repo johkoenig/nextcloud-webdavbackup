@@ -23,11 +23,12 @@ import json
 import sys
 
 
-def evaluate(needs: dict, event: str) -> tuple[bool, list[str]]:
+def evaluate(needs: dict[str, dict[str, str]], event: str) -> tuple[bool, list[str]]:
     """Evaluate needs results against the event context.
 
     Args:
-        needs (dict): Needs context mapping each job ID to its result info.
+        needs (dict[str, dict[str, str]]): Needs context mapping each job ID
+            to its result info.
         event (str): GitHub event name, for example "pull_request" or "push".
 
     Returns:

@@ -47,7 +47,10 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 ### Coverage floor
 
 - The existing 80% coverage floor (EG-COD-51) remains enforced in the `php-quality` job of the `EG` workflow via
-  `.github/workflows/tools/check-coverage-floor.php` against the unit test coverage report.
+  `.github/workflows/tools/check-coverage-floor.php` against the unit test coverage report. The Python pipeline tools in `.github/workflows/tools` carry their
+  own 80% floor in the `python-contracts` job via `.github/workflows/tools/check_coverage_floor.py` (coverage.py, pinned in `requirements-ci.txt`). EG-COD-51
+  measures coverage per language ("coverage tool follows the language"); the PHP and Python floors together cover all production code. Test code under `tests/`
+  is excluded from both floors.
 
 ### Guideline conformance (repo conventions; nearest V2 rules EG-COD-50 and EG-COD-52)
 
@@ -152,10 +155,11 @@ the repository root unless noted.
   [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
   `composer run lint`, `composer run psalm`, `composer run test:unit`, `composer run test:coverage:floor`, `composer audit`, and
   `php .github/workflows/tools/check_php_contracts.php <rule>`.
-- **Python contract gates** (EG / `DEV-50: Python contracts pass (COD-11, COD-31, COD-40, COD-60)`): file layout, distinct return types, exception handling, and
-  complete documentation for the pipeline assistants and their root tests. Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95).
-  Verification: `python3 -m unittest discover -s tests -p 'test_python_layout.py'`, `check_return_types.py`, `check_exception_handling.py`, and
-  `check_docstrings.py` under `.github/workflows/tools/`.
+- **Python contract gates** (EG / `DEV-50: Python contracts pass (COD-11, COD-20, COD-31, COD-40, COD-51, COD-60)`): file layout, strict typing (mypy --strict),
+  distinct return types, exception handling, 80% coverage floor (coverage.py), and complete documentation for the pipeline assistants and their root tests.
+  Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
+  `python3 -m unittest discover -s tests -p 'test_python_layout.py'`, `check_return_types.py`, `check_exception_handling.py`, and `check_docstrings.py` under
+  `.github/workflows/tools/`.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).

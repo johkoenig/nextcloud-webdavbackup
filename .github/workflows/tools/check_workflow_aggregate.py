@@ -23,8 +23,23 @@ Usage:
 import os
 import re
 import sys
+from typing import TypedDict
 
 WORKFLOWS_DIR = ".github/workflows"
+
+
+class JobInfo(TypedDict):
+    """One parsed job entry from a workflow document.
+
+    Attributes:
+        id (str): The job identifier from the workflow YAML.
+        needs (list[str]): Job IDs listed in the job's needs block.
+        if_always (bool): Whether the job has an `if: always()` condition.
+    """
+
+    id: str
+    needs: list[str]
+    if_always: bool
 
 # A job ID line: exactly two spaces of indentation, then the key.
 JOB_ID_PATTERN = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
@@ -38,19 +53,19 @@ NEEDS_ITEM_PATTERN = re.compile(r"^      -\s+([A-Za-z0-9_-]+)\s*$")
 JOB_NAME_PATTERN = re.compile(r"^    name:\s*\S")
 
 
-def parse_jobs(content: str) -> list[dict]:
+def parse_jobs(content: str) -> list[JobInfo]:
     """Parse job IDs, their needs lists, and if-conditions from a workflow.
 
     Args:
         content (str): Workflow document content.
 
     Returns:
-        list[dict]: One dict per job with keys id, needs (list), and
+        list[JobInfo]: One entry per job with keys id, needs (list), and
             if_always (bool).
     """
-    jobs: list[dict] = []
+    jobs: list[JobInfo] = []
     in_jobs = False
-    current_job: dict | None = None
+    current_job: JobInfo | None = None
     in_needs = False
 
     def close_job() -> None:

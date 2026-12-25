@@ -4,6 +4,7 @@
 """Tests for the workflow aggregate contract check (EG-DEV-50, EG-DEV-50)."""
 
 import io
+import os
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import mock_open, patch
@@ -247,9 +248,9 @@ class RepositoryTests(unittest.TestCase):
             "    runs-on: ubuntu-latest\n"
         )
         with (
-            patch.object(check_workflow_aggregate.os.path, "isdir", return_value=True),
+            patch.object(os.path, "isdir", return_value=True),
             patch.object(
-                check_workflow_aggregate.os,
+                os,
                 "listdir",
                 return_value=["bad.yml"],
             ),
