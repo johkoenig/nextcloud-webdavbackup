@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Consistent line endings for cross-platform builds (CI runs on Linux,
+# development on Windows). Force LF for all text files so builds are
+# reproducible across platforms.
+* text=auto eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.ico binary
+*.svg text eol=lf
