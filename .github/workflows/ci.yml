@@ -43,6 +43,7 @@ jobs:
       - guidelines-pin
       - tool-tests
       - workflow-job-names
+      - workflow-aggregate
       - action-pins
       - workflow-permissions
       - workflow-deployments
@@ -52,24 +53,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify all gates green
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-        run: |
-          python3 -c '
-          import json, os, sys
-          needs = json.loads(os.environ["NEEDS_JSON"])
-          event = os.environ.get("EVENT_NAME", "")
-          # On pull requests every needed job must have succeeded; on pushes
-          # to main the pull-request-only jobs are legitimately skipped.
-          allowed = {"success"} if event == "pull_request" else {"success", "skipped"}
-          failed = {k: v["result"] for k, v in needs.items() if v["result"] not in allowed}
-          if failed:
-              print("Not all checks green: " + ", ".join(f"{k}={v}" for k, v in failed.items()))
-              sys.exit(1)
-          print("All checks green")
-          '
+        run: python3 tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
 
   required-files:
     name: "EG-CI-04: required repository files are present"
@@ -240,6 +231,17 @@ jobs:
           persist-credentials: false
       - name: Every job sets an explicit name (EG-CI-09)
         run: python3 tools/check_workflow_job_names.py
+
+  workflow-aggregate:
+    name: "EG-CI-01: workflow aggregates cover all jobs"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Workflow aggregate contract (EG-CI-01, EG-CI-09)
+        run: python3 tools/check_workflow_aggregate.py
 
   action-pins:
     name: "EG-SEC-14: actions are pinned to commit SHAs"

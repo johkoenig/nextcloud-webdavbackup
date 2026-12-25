@@ -11,24 +11,34 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
+- CI aggregate gate hardening ([#105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105)): added `tools/check_workflow_aggregate.py` with unit
+  tests to structurally enforce that every workflow's aggregate job (`if: always()`) lists all other jobs in its `needs:`; added `tools/aggregate_eval.py` with
+  unit tests as the shared, tested needs-result evaluator used by both workflow aggregates (previously inline Python); added a `workflow-aggregate` job to
+  `ci.yml`. A suite omitted from an aggregate `needs` list can no longer produce a green merge gate.
+
 - Backup account authentication now checks credentials against the app config account list (JSON list of handle + `IHasher` hash entries) instead of the
   transitional spike keys `basic_auth_handle` / `basic_auth_password_hash`; the spike keys are removed when a password is set through the admin UI
   ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
+
 - The DAV tree is now served below the `/dav/` prefix at `/remote.php/webdavbackup/dav/`; the service root `/remote.php/webdavbackup/` is reserved for future
   non-DAV endpoints and every unprefixed path returns 404 without exposing data ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
+
 - Manifest format bumped to version 2: per-user manifests now contain only O(1) metadata (`totalBytes`, `lastModified`) from the file cache instead of a
   recursive per-file inventory with SHA-256 hashes; app manifests drop `totalFiles`; generation no longer walks the tree or reads file content, so PROPFIND
   response times are independent of dataset size ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))
+
 - Reworked the README start page to be human-facing: it now states the project goal (a simple backup of the data that matters most — files, contacts, calendars,
   and later app content like Kanban boards — with any WebDAV client or rclone), the target audience (small instances of up to about ten users, typically run by
   a single person in their spare time), and the manual recovery model, and it carries a prominent alpha-stage warning (not for production use; the first App
   Store release will take a while) with sparing emoji use ([#82](https://github.com/johkoenig/nextcloud-webdavbackup/issues/82))
+
 - The pipeline is split into two workflows following the Engineering Guidelines main snapshot (EG-CI-09): `CI` (`.github/workflows/ci.yml`) runs the classic
   guideline and quality checks as small parallel jobs, and `Nextcloud` (`.github/workflows/nextcloud.yml`) builds and tests the NC instances (phpunit matrix on
   NC 34/35, master-key encryption test on NC 35, performance probes without encryption on NC 35, rclone full cycle on NC 34/35; instance suite job names are
   plain display labels per owner decision); each workflow is gated by one stable aggregate job (EG-CI-01, distinct names per workflow because required check
   contexts are job names without workflow prefix), Semgrep remains the blocking PHP SAST gate as its own job, and CodeQL stays on default setup with its checks
   pinned separately in the ruleset ([#8](https://github.com/johkoenig/nextcloud-webdavbackup/issues/8))
+
 - The M1 roadmap is resliced for a faster MVP ([#22](https://github.com/johkoenig/nextcloud-webdavbackup/issues/22)): admin UI v1
   ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91)) introduces the account list model with the single `backup` account (lowercase) and the
   password workflow; [#33](https://github.com/johkoenig/nextcloud-webdavbackup/issues/33) carries the authorization model with default full access and deny-list

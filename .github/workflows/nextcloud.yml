@@ -54,23 +54,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify all suites green
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-        run: |
-          python3 -c '
-          import json, os, sys
-          needs = json.loads(os.environ["NEEDS_JSON"])
-          event = os.environ.get("EVENT_NAME", "")
-          # Every suite runs on both events; a skipped need is never expected.
-          allowed = {"success"} if event == "pull_request" else {"success", "skipped"}
-          failed = {k: v["result"] for k, v in needs.items() if v["result"] not in allowed}
-          if failed:
-              print("Not all suites green: " + ", ".join(f"{k}={v}" for k, v in failed.items()))
-              sys.exit(1)
-          print("All suites green")
-          '
+        run: python3 tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
 
   phpunit:
     name: "phpunit NC ${{ matrix.server-versions }} PHP ${{ matrix.php-versions }}"
