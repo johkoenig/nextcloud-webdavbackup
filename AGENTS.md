@@ -15,6 +15,9 @@
   tooling; after every push, verify that all required runs exist for the exact head SHA — missing or stale runs are missing evidence, never successful
   verification (EG-DEV-50, EG-COD-21). After merging, verify the `main` pipeline on the exact merge commit and record the merge commit and non-sensitive run
   links at the authoritative issue (EG-DEV-50).
+- Pipeline ownership: every repository-defined check that enforces an Engineering Guidelines rule runs in `eg.yml` (workflow `EG`), including production-code
+  scans such as Psalm, coverage, Composer audit, and Semgrep. Coding-direct checks run in `ci.yml` (workflow `Product`), and product acceptance suites run in
+  `nextcloud.yml` (workflow `Nextcloud`). Each pipeline has exactly one aggregate required check; the ownership matrix is in `docs/testing-strategy.md`.
 - Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples (EG-SEC-10, EG-SEC-11).
 - Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period (EG-DEV-10). AI-assisted
   commits carry the EG-DEV-40 attribution: when the human developer is the Author (git metadata), crediting a known AI tool via `Co-Authored-By` is sufficient

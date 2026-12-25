@@ -23,7 +23,7 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 - SPDX headers normalized to `AGPL-3.0-or-later` and `WebDAV Backup contributors`; MIT provenance remains in `THIRD-PARTY-LICENSES.md`
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
-- Generic Engineering Guidelines pipeline moved to `eg.yml` with the template job names; PHP and Semgrep gates remain product-specific in `CI`
+- All EG-rule checks consolidated in `eg.yml`; coding-direct checks moved to `Product` and acceptance suites remain in `Nextcloud`
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - CI aggregate gate hardening: structural aggregate-contract check and shared tested needs-result evaluator
   ([#105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105))

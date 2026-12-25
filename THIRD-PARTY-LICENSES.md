@@ -47,9 +47,9 @@ Test suite in `tests/`, from the same repository's `tests/` directory:
 `.github/workflows/issue.yaml` is adapted from the same repository (`.github/workflows/issue.yaml`, MIT license); the adaptation uses this repository's pinned
 action SHA and the runner's preinstalled python3 instead of a setup-python step.
 
-`.github/workflows/eg.yml` is adapted from the same repository's `template/.github/workflows/eg.yml` (MIT license). It keeps the template workflow and job
-names, contains only repository-wide gates, and uses this repository's tested `aggregate_eval.py` plus the block-style `needs:` list required by its aggregate
-contract check.
+`.github/workflows/eg.yml` is adapted from the same repository's `template/.github/workflows/eg.yml` (MIT license). It keeps the template workflow and job names
+and contains every repository-defined EG-rule check, including production-code scans. Coding-direct checks are separated into `ci.yml`, and the aggregate uses
+this repository's tested `aggregate_eval.py` plus the block-style `needs:` list required by its aggregate contract check.
 
 ## MIT license notice (Engineering Guidelines)
 

@@ -2,10 +2,11 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 name: EG
 
-# Generic Engineering Guidelines pipeline, adapted from the EG template's
-# eg.yml (MIT). It contains only repository-wide gates and is independent of
-# the production code. Product-specific PHP and SAST gates live in ci.yml;
-# Nextcloud instance suites live in nextcloud.yml.
+# Engineering Guidelines 2.0 pipeline, adapted from the EG template's eg.yml
+# (MIT). Every repository-defined check that enforces an EG rule lives here,
+# including checks that scan production code (Psalm, coverage, Composer audit,
+# and Semgrep). Coding-direct checks live in ci.yml; product acceptance suites
+# live in nextcloud.yml.
 #
 # Job names follow the EG template, including its short rule-ID display form.
 # Issue triage lives in the separate issue.yaml workflow (EG-DEV-31).
@@ -30,6 +31,8 @@ jobs:
       - quality
       - repo-contract
       - pr-metadata
+      - php-quality
+      - semgrep
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -87,10 +90,6 @@ jobs:
             head="${{ github.sha }}"
           fi
           python3 .github/workflows/tools/check_ai_attribution.py "$base" "$head"
-      - name: Install pinned CI toolchain (COD-21)
-        run: python3 -m pip install -r requirements-ci.txt
-      - name: Tool contract tests
-        run: python3 -m unittest discover -s tests -p 'test_*.py'
       - name: Every job sets an explicit name (DEV-50)
         run: python3 .github/workflows/tools/check_workflow_job_names.py
       - name: Workflow aggregate contract (DEV-50)
@@ -150,6 +149,50 @@ jobs:
         run: python3 -m pip install -r requirements-ci.txt
       - name: Check EG config (ADR-0003)
         run: python3 .github/workflows/tools/check_eg_config.py
+
+  # EG rule gates that scan production code. PHPUnit runs here because the
+  # blocking coverage floor (EG-COD-51) needs its coverage report.
+  php-quality:
+    name: "DEV-50: PHP quality gates pass"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions pinned to full commit SHA (version in comment), EG-SEC-21.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.3'
+          coverage: pcov
+          tools: composer
+      - name: Composer manifest valid and lockfile in sync (COD-21)
+        run: composer validate --no-check-publish
+      - name: Install dependencies exclusively from the lockfile (COD-21)
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Psalm type check (COD-20)
+        run: vendor/bin/psalm --no-cache --threads=2
+      - name: PHPUnit unit tests with 80 percent coverage floor (COD-51)
+        run: |
+          php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
+          php .github/workflows/tools/check-coverage-floor.php build/coverage/clover.xml 80
+      - name: Composer audit (SEC-32)
+        run: composer audit --no-interaction
+
+  semgrep:
+    name: "SEC-20: Semgrep PHP SAST gate is green"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Blocking PHP SAST gate (EG-SEC-20), CLI pinned to an explicit version.
+      - name: Semgrep PHP SAST gate
+        run: |
+          python -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
+          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --metrics=off --config .semgrep/rules.yml --error $(git ls-files '*.php')
 
   # Pull request metadata: at least one type label (EG-DEV-31).
   pr-metadata:

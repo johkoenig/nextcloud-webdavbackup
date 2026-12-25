@@ -1,32 +1,30 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
-name: CI
+name: Product
 
-# Product-specific PHP quality and SAST gates. The generic Engineering
-# Guidelines pipeline lives in eg.yml (workflow "EG") and is independent of
-# the production code. Nextcloud instance suites live in nextcloud.yml.
+# Coding-direct quality checks that do not enforce a specific Engineering
+# Guidelines rule. Every EG-rule check, including production-code scans such as
+# Psalm, coverage, Composer audit, and Semgrep, lives in eg.yml (workflow "EG").
+# Product acceptance suites live in nextcloud.yml (workflow "Nextcloud").
 on:
   pull_request:
   push:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: product-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  # Single pinned gate for the product pipeline (EG-DEV-50). The ruleset
-  # requires exactly this check context on pull requests. Do not rename
-  # without updating the ruleset in the same change.
   ci:
-    name: "DEV-50: PHP quality gates are green before merge"
+    name: "product: coding checks are green before merge"
     if: always()
     needs:
-      - php-quality
-      - semgrep
+      - php-syntax
+      - tool-tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -39,52 +37,32 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: python3 .github/workflows/tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
 
-  php-quality:
-    name: "DEV-50: PHP quality gates pass"
+  php-syntax:
+    name: "product: PHP syntax and manifest are valid"
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      # Actions pinned to full commit SHA (version in comment), EG-SEC-21.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
-          coverage: pcov
-          tools: composer
-      - name: Composer manifest valid and lockfile in sync (EG-COD-21)
-        run: composer validate --no-check-publish
-      - name: Install dependencies exclusively from the lockfile (EG-COD-21)
-        run: composer install --no-interaction --no-progress --prefer-dist
       - name: PHP lint
         run: find appinfo lib tests .github/workflows/tools -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: info.xml well-formed
         run: |
           php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
-      - name: Psalm type check (EG-COD-20)
-        run: vendor/bin/psalm --no-cache --threads=2
-      - name: PHPUnit unit tests with 80 percent coverage floor (EG-COD-51)
-        run: |
-          php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
-          php .github/workflows/tools/check-coverage-floor.php build/coverage/clover.xml 80
-      - name: Composer audit (EG-SEC-32)
-        run: composer audit --no-interaction
 
-  semgrep:
-    name: "SEC-20: Semgrep PHP SAST gate is green"
+  tool-tests:
+    name: "product: pipeline tool tests pass"
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Blocking PHP SAST gate (EG-SEC-20), CLI pinned to an explicit
-      # version. CodeQL has no PHP analyzer, so Semgrep remains the PHP gate;
-      # CodeQL default setup covers actions and python and is pinned separately
-      # in the ruleset (issue #8).
-      - name: Semgrep PHP SAST gate
-        run: |
-          python -m venv "$RUNNER_TEMP/semgrep-venv"
-          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
-          "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --metrics=off --config .semgrep/rules.yml --error $(git ls-files '*.php')
+      - name: Install pinned Python toolchain
+        run: python3 -m pip install -r requirements-ci.txt
+      - name: Tool contract tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
