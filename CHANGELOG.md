@@ -64,6 +64,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Fixed
 
+- Supply-chain gate fail-open fixes (second pass): constraint full-match, Docker comment stripping, exit-1/zero-findings, strict JSON shape, issue verification
+  hardening, state validation before SKIP ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - Supply-chain gate fail-open fixes: Docker quoted-key/sequence forms, structured license evidence, scanner exit codes, fix-availability tri-state,
   known-unfixed schema and issue verification ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - EG workflow: removed `labeled`/`unlabeled` PR triggers (duplicate runs per SHA); `pr-metadata` waits 30 s on `opened`, then re-fetches labels via the GitHub

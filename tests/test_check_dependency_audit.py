@@ -2,11 +2,10 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 """Tests for .github/workflows/tools/check_dependency_audit.py (EG-SEC-32).
 
-Adapted from the EG template's test_check_dependency_audit.py (MIT). The
-scanner-invocation and flattening test cases are retained; the known-unfixed
-tests now exercise the shared known_unfixed module: strict schema validation,
-ecosystem+id+package+version matching, stale-entry detection, fail-closed
-fix-availability tri-state, and mocked GitHub issue verification.
+Adapted from the EG template's test_check_dependency_audit.py (MIT). Covers
+strict JSON shape validation, scanner exit-1/zero-findings consistency,
+known-unfixed state on SKIP paths, issue verification exit-code split, and
+fail-closed fix-availability tri-state.
 """
 
 import io
@@ -24,11 +23,11 @@ import check_dependency_audit as audit
 import known_unfixed
 
 
-def sample_audit(vulns: list[dict[str, Any]]) -> dict[str, Any]:
+def sample_audit(vulns: list[Any]) -> dict[str, Any]:
     """Build a pip-audit JSON document with one dependency carrying vulns.
 
     Args:
-        vulns (list[dict[str, Any]]): Vulnerability entries of the example dependency.
+        vulns (list[Any]): Vulnerability entries of the example dependency.
 
     Returns:
         dict[str, Any]: pip-audit JSON document with a single dependency.
@@ -65,6 +64,27 @@ def make_entry(
         issue=issue,
         reason=reason,
     )
+
+
+def entry_dict(**overrides: Any) -> dict[str, Any]:
+    """Build a known-unfixed entry dict for JSON serialization.
+
+    Args:
+        **overrides (Any): Field overrides.
+
+    Returns:
+        dict[str, Any]: Entry dictionary.
+    """
+    entry: dict[str, Any] = {
+        "ecosystem": "pip",
+        "id": "GHSA-1",
+        "package": "example",
+        "version": "1.0.0",
+        "issue": "#9",
+        "reason": "no fix yet",
+    }
+    entry.update(overrides)
+    return entry
 
 
 def avail(status: str, versions: list[str] | None = None) -> known_unfixed.FixAvailability:
@@ -108,7 +128,7 @@ def vuln(
 
 
 class CollectVulnerabilitiesTests(unittest.TestCase):
-    """pip-audit JSON is flattened into vulnerability records."""
+    """pip-audit JSON is flattened with strict shape validation."""
 
     def test_flattening_with_fix_versions(self) -> None:
         data = sample_audit([{"id": "GHSA-1", "fix_versions": ["1.0.1"]}])
@@ -129,20 +149,44 @@ class CollectVulnerabilitiesTests(unittest.TestCase):
         self.assertEqual(known_unfixed.FIX_NONE, records[0]["fix_availability"].status)
 
     def test_missing_fix_versions_is_unknown(self) -> None:
-        """Regression: a missing fix_versions field must not mean no fix."""
         data = sample_audit([{"id": "GHSA-1"}])
         records = audit.collect_vulnerabilities(data)
         self.assertEqual(known_unfixed.FIX_UNKNOWN, records[0]["fix_availability"].status)
 
-    def test_null_fix_versions_is_unknown(self) -> None:
-        data = sample_audit([{"id": "GHSA-1", "fix_versions": None}])
-        records = audit.collect_vulnerabilities(data)
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, records[0]["fix_availability"].status)
+    def test_missing_dependencies_key_raises(self) -> None:
+        """Regression: `{}` silently flattened to zero findings."""
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({})
 
-    def test_non_list_fix_versions_is_unknown(self) -> None:
-        data = sample_audit([{"id": "GHSA-1", "fix_versions": "1.0.1"}])
-        records = audit.collect_vulnerabilities(data)
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, records[0]["fix_availability"].status)
+    def test_non_list_dependencies_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"dependencies": "bad"})
+
+    def test_non_dict_dependency_raises(self) -> None:
+        """Regression: `{"dependencies":["bad"]}` silently flattened."""
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"dependencies": ["bad"]})
+
+    def test_dependency_without_name_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"dependencies": [{"version": "1.0.0", "vulns": []}]})
+
+    def test_dependency_without_version_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"dependencies": [{"name": "example", "vulns": []}]})
+
+    def test_dependency_without_vulns_raises(self) -> None:
+        """Regression: a dependency without `vulns` silently flattened."""
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"dependencies": [{"name": "example", "version": "1.0.0"}]})
+
+    def test_non_dict_vuln_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities(sample_audit(["not-an-object"]))
+
+    def test_vuln_without_id_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities(sample_audit([{"fix_versions": []}]))
 
 
 class AuditErrorsTests(unittest.TestCase):
@@ -162,48 +206,26 @@ class AuditErrorsTests(unittest.TestCase):
         self.assertTrue(any("fix available" in error and "#9" in error for error in errors))
 
     def test_allowlisted_with_unknown_fix_fails_closed(self) -> None:
-        """Regression: unknown fix availability must not let an entry pass."""
         entries = [make_entry()]
         errors = audit.audit_errors([vuln(status=known_unfixed.FIX_UNKNOWN)], entries)
         self.assertTrue(any("unknown" in error for error in errors))
 
-    def test_entry_missing_issue_field_fails_validation(self) -> None:
-        """Regression: entries without an issue field were silently accepted."""
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / known_unfixed.ALLOWLIST_FILE
-            path.write_text(
-                json.dumps({"entries": [{"ecosystem": "pip", "id": "GHSA-1", "package": "example",
-                                          "version": "1.0.0", "reason": "no fix"}]}),
-                encoding="utf-8",
-            )
-            with self.assertRaises(ValueError):
-                known_unfixed.load_entries(Path(directory))
-
     def test_ecosystem_mismatch_does_not_authorize(self) -> None:
-        """A composer entry must not authorize a pip finding."""
         entries = [make_entry(ecosystem="composer")]
         errors = audit.audit_errors([vuln(status=known_unfixed.FIX_NONE)], entries)
         self.assertTrue(any("unhandled vulnerability" in error for error in errors))
 
     def test_version_mismatch_does_not_authorize(self) -> None:
-        """An entry for version 1.0.0 must not authorize version 2.0.0."""
         entries = [make_entry(version="1.0.0")]
         errors = audit.audit_errors([vuln(version="2.0.0", status=known_unfixed.FIX_NONE)], entries)
         self.assertTrue(any("unhandled vulnerability" in error for error in errors))
 
-    def test_entry_for_other_package_does_not_match(self) -> None:
-        entries = [make_entry(package="other")]
-        errors = audit.audit_errors([vuln(status=known_unfixed.FIX_NONE)], entries)
-        self.assertTrue(any("unhandled vulnerability" in error for error in errors))
-
     def test_stale_pip_entry_fails(self) -> None:
-        """An entry matching no current pip finding is reported as stale."""
         entries = [make_entry(vuln_id="GHSA-STALE", package="gone", version="9.9.9")]
         errors = audit.audit_errors([vuln(status=known_unfixed.FIX_NONE)], entries)
         self.assertTrue(any("stale" in error for error in errors))
 
     def test_composer_entry_not_stale_for_pip(self) -> None:
-        """Entries of the other ecosystem are ignored by stale detection."""
         entries = [make_entry(ecosystem="composer", vuln_id="PKSA-1", package="vendor/pkg", version="1.0.0")]
         errors = audit.audit_errors([vuln(status=known_unfixed.FIX_NONE)], entries)
         self.assertFalse(any("stale" in error for error in errors))
@@ -220,6 +242,7 @@ class MainTests(unittest.TestCase):
         root: Path,
         allowlist: str | None = None,
         api_response: dict[str, Any] | None = None,
+        env: dict[str, str] | None = None,
     ) -> tuple[int, str]:
         """Run audit.main() with faked subprocess.run and GitHub API.
 
@@ -230,6 +253,7 @@ class MainTests(unittest.TestCase):
             root (Path): Repository root patched into the module under test.
             allowlist (str | None): known-unfixed.json content to write.
             api_response (dict[str, Any] | None): Mocked GitHub issue response.
+            env (dict[str, str] | None): Environment overrides.
 
         Returns:
             tuple[int, str]: Exit code and captured stdout of the run.
@@ -251,20 +275,47 @@ class MainTests(unittest.TestCase):
 
         if allowlist is not None:
             (root / known_unfixed.ALLOWLIST_FILE).write_text(allowlist, encoding="utf-8")
+        base_env = {"GITHUB_TOKEN": "test-token", "GITHUB_REPOSITORY": "owner/repo"}
+        if env is not None:
+            base_env = env
         output = io.StringIO()
         with (
             patch("subprocess.run", side_effect=fake_run),
             patch.object(audit, "REPO_ROOT", root),
             patch("urllib.request.urlopen", side_effect=fake_urlopen),
-            patch.dict("os.environ", {"GITHUB_TOKEN": "test-token", "GITHUB_REPOSITORY": "owner/repo"}),
+            patch.dict("os.environ", base_env, clear=True),
             redirect_stdout(output),
         ):
             code = audit.main()
         return code, output.getvalue()
 
-    def test_no_requirements_files_skips(self) -> None:
+    def test_no_requirements_files_skips_with_empty_state(self) -> None:
         with TemporaryDirectory() as directory:
             code, out = self.run_main("", 0, [], Path(directory))
+            self.assertEqual(0, code)
+            self.assertIn("SKIP", out)
+
+    def test_no_requirements_with_malformed_state_exits_2(self) -> None:
+        """Regression: SKIP returned before state validation."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            code, _ = self.run_main("", 0, [], root, allowlist="not json")
+            self.assertEqual(2, code)
+
+    def test_no_requirements_with_stale_state_exits_1(self) -> None:
+        """Regression: SKIP ignored stale entries when manifest disappeared."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            allowlist = json.dumps({"entries": [entry_dict()]})
+            code, out = self.run_main("", 0, [], root, allowlist=allowlist)
+            self.assertEqual(1, code)
+            self.assertIn("stale", out)
+
+    def test_no_requirements_with_other_ecosystem_state_skips(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            allowlist = json.dumps({"entries": [entry_dict(ecosystem="composer")]})
+            code, out = self.run_main("", 0, [], root, allowlist=allowlist)
             self.assertEqual(0, code)
             self.assertIn("SKIP", out)
 
@@ -285,6 +336,25 @@ class MainTests(unittest.TestCase):
             self.assertEqual(1, code)
             self.assertIn("unhandled vulnerability", out)
 
+    def test_exit_1_with_zero_findings_exits_2(self) -> None:
+        """Regression: scanner exit 1 with zero parsed findings printed clean."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
+            payload = json.dumps(sample_audit([]))
+            code, out = self.run_main(payload, 1, ["requirements-ci.txt"], root)
+            self.assertEqual(2, code)
+            self.assertIn("zero vulnerabilities", out)
+
+    def test_exit_0_with_findings_evaluates_normally(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
+            payload = json.dumps(sample_audit([{"id": "GHSA-1", "fix_versions": ["1.0.1"]}]))
+            code, out = self.run_main(payload, 0, ["requirements-ci.txt"], root)
+            self.assertEqual(1, code)
+            self.assertIn("unhandled vulnerability", out)
+
     def test_scanner_failure_fails_closed(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -297,6 +367,21 @@ class MainTests(unittest.TestCase):
             root = Path(directory)
             (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
             code, _ = self.run_main("not json", 0, ["requirements-ci.txt"], root)
+            self.assertEqual(2, code)
+
+    def test_malformed_json_shape_fails_closed(self) -> None:
+        """Regression: `{}` silently flattened to zero findings and passed."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
+            code, _ = self.run_main("{}", 0, ["requirements-ci.txt"], root)
+            self.assertEqual(2, code)
+
+    def test_non_list_dependencies_fails_closed(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
+            code, _ = self.run_main('{"dependencies": ["bad"]}', 0, ["requirements-ci.txt"], root)
             self.assertEqual(2, code)
 
     def test_malformed_allowlist_fails_closed(self) -> None:
@@ -312,22 +397,7 @@ class MainTests(unittest.TestCase):
             )
             self.assertEqual(2, code)
 
-    def test_non_dict_allowlist_entry_fails_closed(self) -> None:
-        """Regression: non-dict entries were silently discarded."""
-        with TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
-            code, _ = self.run_main(
-                json.dumps(sample_audit([])),
-                0,
-                ["requirements-ci.txt"],
-                root,
-                allowlist='{"entries": ["not-an-object"]}',
-            )
-            self.assertEqual(2, code)
-
     def test_empty_allowlist_needs_no_network(self) -> None:
-        """Empty state must not require GitHub API access."""
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
@@ -352,67 +422,59 @@ class MainTests(unittest.TestCase):
                 code = audit.main()
             self.assertEqual(0, code)
 
-    def test_issue_without_security_label_fails(self) -> None:
+    def test_issue_without_security_label_exits_1(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
-            entry = {
-                "ecosystem": "pip",
-                "id": "GHSA-1",
-                "package": "example",
-                "version": "1.0.0",
-                "issue": "#9",
-                "reason": "no fix yet",
-            }
             payload = json.dumps(sample_audit([{"id": "GHSA-1", "fix_versions": []}]))
             code, out = self.run_main(
                 payload,
                 1,
                 ["requirements-ci.txt"],
                 root,
-                allowlist=json.dumps({"entries": [entry]}),
+                allowlist=json.dumps({"entries": [entry_dict()]}),
                 api_response={"state": "open", "labels": [{"name": "bug"}]},
             )
             self.assertEqual(1, code)
             self.assertIn("security", out)
 
-    def test_closed_issue_fails(self) -> None:
+    def test_closed_issue_exits_1(self) -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
-            entry = {
-                "ecosystem": "pip",
-                "id": "GHSA-1",
-                "package": "example",
-                "version": "1.0.0",
-                "issue": "#9",
-                "reason": "no fix yet",
-            }
             payload = json.dumps(sample_audit([{"id": "GHSA-1", "fix_versions": []}]))
             code, out = self.run_main(
                 payload,
                 1,
                 ["requirements-ci.txt"],
                 root,
-                allowlist=json.dumps({"entries": [entry]}),
+                allowlist=json.dumps({"entries": [entry_dict()]}),
                 api_response={"state": "closed", "labels": [{"name": "security"}]},
             )
             self.assertEqual(1, code)
             self.assertIn("not open", out)
 
-    def test_missing_github_token_fails_closed_when_entries_exist(self) -> None:
+    def test_missing_github_token_exits_2(self) -> None:
+        """Regression: infra errors were appended to findings and returned 1."""
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
-            entry = {
-                "ecosystem": "pip",
-                "id": "GHSA-1",
-                "package": "example",
-                "version": "1.0.0",
-                "issue": "#9",
-                "reason": "no fix yet",
-            }
-            (root / known_unfixed.ALLOWLIST_FILE).write_text(json.dumps({"entries": [entry]}), encoding="utf-8")
+            payload = json.dumps(sample_audit([{"id": "GHSA-1", "fix_versions": []}]))
+            code, out = self.run_main(
+                payload,
+                1,
+                ["requirements-ci.txt"],
+                root,
+                allowlist=json.dumps({"entries": [entry_dict()]}),
+                env={},
+            )
+            self.assertEqual(2, code)
+            self.assertIn("GITHUB_TOKEN", out)
+
+    def test_api_error_exits_2(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "requirements-ci.txt").write_text("example==1.0.0\n", encoding="utf-8")
             payload = json.dumps(sample_audit([{"id": "GHSA-1", "fix_versions": []}]))
 
             def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -420,16 +482,22 @@ class MainTests(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0, "requirements-ci.txt", "")
                 return subprocess.CompletedProcess(command, 1, payload, "")
 
+            def fail_urlopen(request: object, **kwargs: object) -> Any:
+                raise OSError("network down")
+
             output = io.StringIO()
             with (
                 patch("subprocess.run", side_effect=fake_run),
                 patch.object(audit, "REPO_ROOT", root),
-                patch.dict("os.environ", {}, clear=True),
+                patch("urllib.request.urlopen", side_effect=fail_urlopen),
+                patch.dict("os.environ", {"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r"}, clear=True),
                 redirect_stdout(output),
             ):
+                (root / known_unfixed.ALLOWLIST_FILE).write_text(
+                    json.dumps({"entries": [entry_dict()]}), encoding="utf-8"
+                )
                 code = audit.main()
-            self.assertEqual(1, code)
-            self.assertIn("GITHUB_TOKEN", output.getvalue())
+            self.assertEqual(2, code)
 
 
 class RepositoryTests(unittest.TestCase):

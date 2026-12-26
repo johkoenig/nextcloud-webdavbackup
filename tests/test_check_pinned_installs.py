@@ -137,6 +137,28 @@ class DockerImageTextTests(unittest.TestCase):
         errors = pins.check_docker_image_text(text, "docker-compose.yml")
         self.assertEqual(1, len(errors))
 
+    def test_comment_cannot_supply_digest(self) -> None:
+        """Regression: `image: nginx # @sha256:<64hex>` passed via comment."""
+        text = f"    image: nginx # @sha256:{DIGEST}\n"
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+        self.assertIn("not digest-pinned", errors[0])
+
+    def test_real_digest_plus_comment_passes(self) -> None:
+        """Regression: a real digest followed by ` # pinned` was rejected."""
+        text = f"    image: nginx@sha256:{DIGEST} # pinned\n"
+        self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
+
+    def test_quoted_scalar_with_hash_inside_passes(self) -> None:
+        """A `#` inside a quoted scalar is part of the value, not a comment."""
+        text = f'    image: "nginx@sha256:{DIGEST}" # comment after quote\n'
+        self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
+
+    def test_quoted_scalar_comment_cannot_supply_digest(self) -> None:
+        text = f'    image: "nginx" # @sha256:{DIGEST}\n'
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+
     def test_uppercase_digest_fails(self) -> None:
         text = f"    image: nginx@sha256:{DIGEST.upper()}\n"
         errors = pins.check_docker_image_text(text, "docker-compose.yml")

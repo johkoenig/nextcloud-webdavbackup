@@ -16,8 +16,6 @@ import support  # noqa: F401  # puts .github/workflows/tools on sys.path for too
 import check_composer_audit as audit
 import known_unfixed
 
-DIGEST_FIX = known_unfixed.FixAvailability
-
 
 def sample_audit(advisories: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     """Build a composer audit JSON document with the given advisories.
@@ -74,6 +72,27 @@ def make_entry(
     )
 
 
+def entry_dict(**overrides: Any) -> dict[str, Any]:
+    """Build a known-unfixed entry dict for JSON serialization.
+
+    Args:
+        **overrides (Any): Field overrides.
+
+    Returns:
+        dict[str, Any]: Entry dictionary.
+    """
+    entry: dict[str, Any] = {
+        "ecosystem": "composer",
+        "id": "PKSA-1",
+        "package": "vendor/package",
+        "version": "1.0.0",
+        "issue": "#9",
+        "reason": "no fix yet",
+    }
+    entry.update(overrides)
+    return entry
+
+
 def vuln(
     vuln_id: str = "PKSA-1",
     package: str = "vendor/package",
@@ -97,58 +116,8 @@ def vuln(
         "package": package,
         "version": version,
         "id": vuln_id,
-        "fix_availability": DIGEST_FIX(status, versions or []),
+        "fix_availability": known_unfixed.FixAvailability(status, versions or []),
     }
-
-
-class FixAvailabilityFromConstraintTests(unittest.TestCase):
-    """Fix availability tri-state from affectedVersions constraints."""
-
-    def test_strict_upper_bound_is_available(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint(">=1.0,<1.2.3")
-        self.assertEqual(known_unfixed.FIX_AVAILABLE, result.status)
-        self.assertEqual(["1.2.3"], result.fix_versions)
-
-    def test_bare_strict_upper_bound_is_available(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint("<2.0.0")
-        self.assertEqual(known_unfixed.FIX_AVAILABLE, result.status)
-        self.assertEqual(["2.0.0"], result.fix_versions)
-
-    def test_multiple_ranges_extracted(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint(">=1.0,<1.2.3|>=2.0,<2.1.0")
-        self.assertEqual(known_unfixed.FIX_AVAILABLE, result.status)
-        self.assertEqual(["1.2.3", "2.1.0"], result.fix_versions)
-
-    def test_lower_bound_only_is_none(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint(">=1.0")
-        self.assertEqual(known_unfixed.FIX_NONE, result.status)
-        self.assertEqual([], result.fix_versions)
-
-    def test_inclusive_upper_bound_is_unknown(self) -> None:
-        """Regression: `<=1.2.3` previously returned [] (treated as no fix)."""
-        result = known_unfixed.fix_availability_from_constraint("<=1.2.3")
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, result.status)
-
-    def test_wildcard_is_unknown(self) -> None:
-        """Regression: `1.0.*` previously returned [] (treated as no fix)."""
-        result = known_unfixed.fix_availability_from_constraint("1.0.*")
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, result.status)
-
-    def test_exact_version_is_unknown(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint("1.2.3")
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, result.status)
-
-    def test_caret_constraint_is_unknown(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint("^1.0")
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, result.status)
-
-    def test_empty_constraint_is_unknown(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint("")
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, result.status)
-
-    def test_unparseable_constraint_is_unknown(self) -> None:
-        result = known_unfixed.fix_availability_from_constraint("not-a-constraint!!!")
-        self.assertEqual(known_unfixed.FIX_UNKNOWN, result.status)
 
 
 class LockedVersionsTests(unittest.TestCase):
@@ -170,7 +139,7 @@ class LockedVersionsTests(unittest.TestCase):
 
 
 class CollectVulnerabilitiesTests(unittest.TestCase):
-    """Composer audit JSON is flattened into vulnerability records."""
+    """Composer audit JSON is flattened with strict shape validation."""
 
     def test_flattening(self) -> None:
         data = sample_audit(
@@ -195,27 +164,67 @@ class CollectVulnerabilitiesTests(unittest.TestCase):
         self.assertEqual(["1.2.3"], availability.fix_versions)
 
     def test_clean_audit_yields_no_records(self) -> None:
-        self.assertEqual([], audit.collect_vulnerabilities(sample_audit({}), sample_lock([])))
-
-    def test_empty_advisories_list_yields_no_records(self) -> None:
-        data: dict[str, Any] = {"advisories": [], "abandoned": []}
-        self.assertEqual([], audit.collect_vulnerabilities(data, sample_lock([])))
+        lock = sample_lock([{"name": "vendor/package", "version": "1.0.0"}])
+        self.assertEqual([], audit.collect_vulnerabilities(sample_audit({}), lock))
 
     def test_cve_fallback_when_no_advisory_id(self) -> None:
         data = sample_audit({"vendor/package": [{"cve": "CVE-2026-0001", "affectedVersions": ">=1.0"}]})
-        records = audit.collect_vulnerabilities(data, sample_lock([]))
+        lock = sample_lock([{"name": "vendor/package", "version": "1.0.0"}])
+        records = audit.collect_vulnerabilities(data, lock)
         self.assertEqual("CVE-2026-0001", records[0]["id"])
         self.assertEqual(known_unfixed.FIX_NONE, records[0]["fix_availability"].status)
 
-    def test_missing_constraint_is_unknown(self) -> None:
+    def test_missing_constraint_is_unknown_not_crash(self) -> None:
         data = sample_audit({"vendor/package": [{"advisoryId": "PKSA-1"}]})
-        records = audit.collect_vulnerabilities(data, sample_lock([]))
+        lock = sample_lock([{"name": "vendor/package", "version": "1.0.0"}])
+        records = audit.collect_vulnerabilities(data, lock)
         self.assertEqual(known_unfixed.FIX_UNKNOWN, records[0]["fix_availability"].status)
 
-    def test_unknown_version_when_not_in_lock(self) -> None:
-        data = sample_audit({"vendor/package": [{"advisoryId": "PKSA-1", "affectedVersions": ">=1.0"}]})
-        records = audit.collect_vulnerabilities(data, sample_lock([]))
-        self.assertEqual("?", records[0]["version"])
+    def test_missing_advisories_key_raises(self) -> None:
+        """Regression: missing `advisories` silently flattened to zero."""
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({}, sample_lock([]))
+
+    def test_empty_advisories_list_is_valid_clean(self) -> None:
+        """Composer returns `"advisories": []` for a clean audit."""
+        records = audit.collect_vulnerabilities({"advisories": []}, sample_lock([]))
+        self.assertEqual([], records)
+
+    def test_non_empty_advisories_list_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"advisories": ["unexpected"]}, sample_lock([]))
+
+    def test_non_dict_non_list_advisories_raises(self) -> None:
+        """Regression: non-object non-list `advisories` silently flattened."""
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"advisories": "bad"}, sample_lock([]))
+
+    def test_non_list_advisory_items_raises(self) -> None:
+        """Regression: non-list advisory items silently flattened."""
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities({"advisories": {"pkg": "not-a-list"}}, sample_lock([]))
+
+    def test_non_dict_advisory_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities(
+                {"advisories": {"vendor/package": ["not-an-object"]}},
+                sample_lock([{"name": "vendor/package", "version": "1.0.0"}]),
+            )
+
+    def test_advisory_without_id_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities(
+                {"advisories": {"vendor/package": [{"affectedVersions": ">=1.0"}]}},
+                sample_lock([{"name": "vendor/package", "version": "1.0.0"}]),
+            )
+
+    def test_unresolvable_locked_version_raises(self) -> None:
+        """Regression: unknown version `?` silently flattened."""
+        with self.assertRaises(ValueError):
+            audit.collect_vulnerabilities(
+                sample_audit({"vendor/package": [{"advisoryId": "PKSA-1", "affectedVersions": ">=1.0"}]}),
+                sample_lock([]),
+            )
 
 
 class AuditErrorsTests(unittest.TestCase):
@@ -235,7 +244,6 @@ class AuditErrorsTests(unittest.TestCase):
         self.assertTrue(any("fix available" in error and "#9" in error for error in errors))
 
     def test_allowlisted_with_unknown_fix_fails_closed(self) -> None:
-        """Regression: unknown fix availability must not let an entry pass."""
         entries = [make_entry()]
         errors = audit.audit_errors([vuln(status=known_unfixed.FIX_UNKNOWN)], entries)
         self.assertTrue(any("unknown" in error for error in errors))
@@ -272,6 +280,7 @@ class MainTests(unittest.TestCase):
         lock_content: str | None = None,
         allowlist: str | None = None,
         api_response: dict[str, Any] | None = None,
+        env: dict[str, str] | None = None,
     ) -> tuple[int, str]:
         """Run audit.main() with faked subprocess.run and GitHub API.
 
@@ -282,6 +291,7 @@ class MainTests(unittest.TestCase):
             lock_content (str | None): composer.lock content to write.
             allowlist (str | None): known-unfixed.json content to write.
             api_response (dict[str, Any] | None): Mocked GitHub issue response.
+            env (dict[str, str] | None): Environment overrides.
 
         Returns:
             tuple[int, str]: Exit code and captured stdout of the run.
@@ -305,20 +315,47 @@ class MainTests(unittest.TestCase):
             (root / audit.COMPOSER_LOCK).write_text(lock_content, encoding="utf-8")
         if allowlist is not None:
             (root / known_unfixed.ALLOWLIST_FILE).write_text(allowlist, encoding="utf-8")
+        base_env = {"GITHUB_TOKEN": "test-token", "GITHUB_REPOSITORY": "owner/repo"}
+        if env is not None:
+            base_env = env
         output = io.StringIO()
         with (
             patch("subprocess.run", side_effect=fake_run),
             patch.object(audit, "REPO_ROOT", root),
             patch("urllib.request.urlopen", side_effect=fake_urlopen),
-            patch.dict("os.environ", {"GITHUB_TOKEN": "test-token", "GITHUB_REPOSITORY": "owner/repo"}),
+            patch.dict("os.environ", base_env, clear=True),
             redirect_stdout(output),
         ):
             code = audit.main()
         return code, output.getvalue()
 
-    def test_no_lock_file_skips(self) -> None:
+    def test_no_lock_file_skips_with_empty_state(self) -> None:
         with TemporaryDirectory() as directory:
             code, out = self.run_main("", 0, Path(directory))
+            self.assertEqual(0, code)
+            self.assertIn("SKIP", out)
+
+    def test_no_lock_with_malformed_state_exits_2(self) -> None:
+        """Regression: SKIP returned before state validation."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            code, _ = self.run_main("", 0, root, allowlist="not json")
+            self.assertEqual(2, code)
+
+    def test_no_lock_with_stale_state_exits_1(self) -> None:
+        """Regression: SKIP ignored stale entries when lockfile disappeared."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            allowlist = json.dumps({"entries": [entry_dict()]})
+            code, out = self.run_main("", 0, root, allowlist=allowlist)
+            self.assertEqual(1, code)
+            self.assertIn("stale", out)
+
+    def test_no_lock_with_other_ecosystem_state_skips(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            allowlist = json.dumps({"entries": [entry_dict(ecosystem="pip")]})
+            code, out = self.run_main("", 0, root, allowlist=allowlist)
             self.assertEqual(0, code)
             self.assertIn("SKIP", out)
 
@@ -343,22 +380,34 @@ class MainTests(unittest.TestCase):
             self.assertIn("unhandled vulnerability", out)
 
     def test_exit_2_with_valid_clean_json_fails_closed(self) -> None:
-        """Regression: exit 2 with valid clean JSON previously returned 0."""
         with TemporaryDirectory() as directory:
             root = Path(directory)
             lock = json.dumps(sample_lock([]))
-            payload = json.dumps({"advisories": []})
+            payload = json.dumps({"advisories": {}})
             code, out = self.run_main(payload, 2, root, lock)
             self.assertEqual(2, code)
             self.assertIn("scanner failed", out)
 
-    def test_exit_3_with_valid_json_fails_closed(self) -> None:
+    def test_exit_1_with_zero_findings_exits_2(self) -> None:
+        """Regression: scanner exit 1 with zero parsed findings returned 0."""
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            lock = json.dumps(sample_lock([]))
+            lock = json.dumps(sample_lock([{"name": "vendor/package", "version": "1.0.0"}]))
             payload = json.dumps(sample_audit({}))
-            code, _ = self.run_main(payload, 3, root, lock)
+            code, out = self.run_main(payload, 1, root, lock)
             self.assertEqual(2, code)
+            self.assertIn("zero vulnerabilities", out)
+
+    def test_exit_0_with_findings_evaluates_normally(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = json.dumps(sample_lock([{"name": "vendor/package", "version": "1.0.0"}]))
+            payload = json.dumps(
+                sample_audit({"vendor/package": [{"advisoryId": "PKSA-1", "affectedVersions": ">=1.0,<1.2.3"}]})
+            )
+            code, out = self.run_main(payload, 0, root, lock)
+            self.assertEqual(1, code)
+            self.assertIn("unhandled vulnerability", out)
 
     def test_scanner_failure_fails_closed(self) -> None:
         with TemporaryDirectory() as directory:
@@ -371,7 +420,22 @@ class MainTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             lock = json.dumps(sample_lock([]))
+            code, _ = self.run_main("not json", 0, root, lock)
+            self.assertEqual(2, code)
+
+    def test_missing_advisories_key_fails_closed(self) -> None:
+        """Regression: `{"no_advisories": true}` silently flattened."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = json.dumps(sample_lock([]))
             code, _ = self.run_main('{"no_advisories": true}', 0, root, lock)
+            self.assertEqual(2, code)
+
+    def test_non_dict_non_list_advisories_fails_closed(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = json.dumps(sample_lock([]))
+            code, _ = self.run_main('{"advisories": "bad"}', 0, root, lock)
             self.assertEqual(2, code)
 
     def test_malformed_lock_fails_closed(self) -> None:
@@ -415,6 +479,43 @@ class MainTests(unittest.TestCase):
             ):
                 code = audit.main()
             self.assertEqual(0, code)
+
+    def test_missing_github_token_exits_2(self) -> None:
+        """Regression: infra errors were appended to findings and returned 1."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = json.dumps(sample_lock([{"name": "vendor/package", "version": "1.0.0"}]))
+            payload = json.dumps(
+                sample_audit({"vendor/package": [{"advisoryId": "PKSA-1", "affectedVersions": ">=1.0"}]})
+            )
+            code, out = self.run_main(
+                payload,
+                1,
+                root,
+                lock,
+                allowlist=json.dumps({"entries": [entry_dict()]}),
+                env={},
+            )
+            self.assertEqual(2, code)
+            self.assertIn("GITHUB_TOKEN", out)
+
+    def test_closed_issue_exits_1(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            lock = json.dumps(sample_lock([{"name": "vendor/package", "version": "1.0.0"}]))
+            payload = json.dumps(
+                sample_audit({"vendor/package": [{"advisoryId": "PKSA-1", "affectedVersions": ">=1.0"}]})
+            )
+            code, out = self.run_main(
+                payload,
+                1,
+                root,
+                lock,
+                allowlist=json.dumps({"entries": [entry_dict()]}),
+                api_response={"state": "closed", "labels": [{"name": "security"}]},
+            )
+            self.assertEqual(1, code)
+            self.assertIn("not open", out)
 
 
 class RepositoryTests(unittest.TestCase):

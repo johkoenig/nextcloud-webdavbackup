@@ -18,14 +18,21 @@ repository root. This module provides the single shared implementation for:
   closed. Entries of the other ecosystem are ignored (the shared file
   serves two independent CI jobs).
 - Issue verification: when entries exist, each referenced issue is checked
-  through the GitHub API to be open and carry the `security` label. Empty
-  state requires no network access. API and configuration errors fail
-  closed. Issue titles, bodies, and contributor identities are never
+  through the GitHub API to be open, carry the `security` label, and not be
+  a pull request. Full issue URLs must reference the current repository
+  (GITHUB_REPOSITORY); foreign-repository URLs are rejected. `#123` always
+  means the current repository. Infrastructure/configuration/API failures
+  are distinguished from ordinary state failures (closed issue, missing
+  label) so callers can exit 2 versus 1. Empty state requires no network
+  access. Issue titles, bodies, and contributor identities are never
   printed.
-- Fix-availability tri-state: a strict `<X` upper bound in an
-  affected-version constraint identifies X as a fix. Inclusive upper bounds
-  (`<=X`), wildcards, exact-version constraints, and unrecognized syntax
-  yield UNKNOWN, which must never be treated as proof that no fix exists.
+- Fix-availability tri-state: every comparator token in an
+  affected-version constraint must full-match a recognized pattern. A
+  strict `<X` upper bound identifies X as a fix. Any unrecognized token
+  anywhere yields UNKNOWN, which takes priority over AVAILABLE and must
+  never be treated as proof that no fix exists. Inclusive upper bounds
+  (`<=X`), wildcards, exact-version constraints, and space-separated
+  multi-comparator segments are unrecognized.
 
 Usage (imported by the audit gates, not run directly):
     from known_unfixed import load_entries, find_match, find_stale, ...
@@ -43,6 +50,8 @@ ALLOWLIST_FILE = "known-unfixed.json"
 REQUIRED_FIELDS = ("ecosystem", "id", "package", "version", "issue", "reason")
 VALID_ECOSYSTEMS = frozenset({"pip", "composer"})
 ISSUE_REF_PATTERN = re.compile(r"^#\d+$|^https://github\.com/[^/\s]+/[^/\s]+/issues/\d+$")
+ISSUE_URL_PATTERN = re.compile(r"^https://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)$")
+REPOSITORY_PATTERN = re.compile(r"^[^/\s]+/[^/\s]+$")
 SECURITY_LABEL = "security"
 
 
@@ -84,6 +93,41 @@ class KnownUnfixedEntry(NamedTuple):
     reason: str
 
 
+class IssueVerificationResult(NamedTuple):
+    """Result of GitHub issue verification, split by failure severity.
+
+    Attributes:
+        state_errors (list[str]): Ordinary state failures (closed issue,
+            missing security label, pull request object). Callers exit 1.
+        infra_errors (list[str]): Infrastructure, configuration, or API
+            failures. Callers exit 2.
+    """
+
+    state_errors: list[str]
+    infra_errors: list[str]
+
+
+def _parse_issue_ref(issue: str) -> tuple[str | None, int | None]:
+    """Parse an issue reference into (repository, number).
+
+    Args:
+        issue (str): Issue reference in "#123" or GitHub issue URL form.
+
+    Returns:
+        tuple[str | None, int | None]: (repository "owner/name" or None for
+            the current repository, issue number) when valid; (None, None)
+            when the reference is invalid.
+    """
+    stripped = issue.strip()
+    short = re.match(r"^#(\d+)$", stripped)
+    if short:
+        return (None, int(short.group(1)))
+    url = ISSUE_URL_PATTERN.match(stripped)
+    if url:
+        return (f"{url.group(1)}/{url.group(2)}", int(url.group(3)))
+    return (None, None)
+
+
 def _parse_issue_number(issue: str) -> int | None:
     """Extract the issue number from an issue reference.
 
@@ -93,11 +137,8 @@ def _parse_issue_number(issue: str) -> int | None:
     Returns:
         int | None: The issue number, or None when the reference is invalid.
     """
-    match = ISSUE_REF_PATTERN.match(issue.strip())
-    if not match:
-        return None
-    digits = re.search(r"(\d+)$", issue.strip())
-    return int(digits.group(1)) if digits else None
+    _, number = _parse_issue_ref(issue)
+    return number
 
 
 def load_entries(root: Path) -> list[KnownUnfixedEntry]:
@@ -277,46 +318,74 @@ def _api_get_json(path: str, token: str, repo: str) -> dict[str, Any]:
     return parsed
 
 
-def verify_issues(entries: list[KnownUnfixedEntry]) -> list[str]:
+def verify_issues(entries: list[KnownUnfixedEntry]) -> IssueVerificationResult:
     """Verify through the GitHub API that each referenced issue qualifies.
 
-    Each issue must be open and carry the "security" label. Empty entry
-    lists return no errors without any network access. Configuration or API
-    errors fail closed. Only issue numbers, states, and label names are
-    inspected; titles, bodies, and contributor identities are never printed.
+    Each issue must be open, carry the "security" label, and not be a pull
+    request. Full issue URLs must reference the current repository
+    (GITHUB_REPOSITORY, case-insensitive); foreign-repository URLs are
+    rejected as infrastructure errors. `#123` always means the current
+    repository. Empty entry lists return no errors without any network
+    access. Only issue numbers, states, and label names are inspected;
+    titles, bodies, and contributor identities are never printed.
 
     Args:
         entries (list[KnownUnfixedEntry]): Validated known-unfixed entries.
 
     Returns:
-        list[str]: One error per unqualified issue or configuration/API
-            failure. Empty when every issue is open and security-labeled, or
-            when there are no entries.
+        IssueVerificationResult: state_errors for ordinary state failures
+            (callers exit 1) and infra_errors for configuration, foreign-URL,
+            or API failures (callers exit 2).
     """
     if not entries:
-        return []
+        return IssueVerificationResult([], [])
     token = os.environ.get("GITHUB_TOKEN", "")
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     if not token or not repo:
-        return [
-            "ERROR: GitHub token or repository missing; set GITHUB_TOKEN with 'issues: read' "
-            "permission and GITHUB_REPOSITORY to verify known-unfixed issue state (EG-SEC-32)"
-        ]
-    errors: list[str] = []
-    seen: set[int] = set()
+        return IssueVerificationResult(
+            [],
+            [
+                "ERROR: GitHub token or repository missing; set GITHUB_TOKEN with 'issues: read' "
+                "permission and GITHUB_REPOSITORY to verify known-unfixed issue state (EG-SEC-32)"
+            ],
+        )
+    if not REPOSITORY_PATTERN.match(repo):
+        return IssueVerificationResult(
+            [],
+            [f"ERROR: GITHUB_REPOSITORY '{repo}' is not in owner/name form (EG-SEC-32)"],
+        )
+    state_errors: list[str] = []
+    infra_errors: list[str] = []
+    seen: set[tuple[str, int]] = set()
     for entry in entries:
-        number = _parse_issue_number(entry.issue)
-        if number is None or number in seen:
+        ref_repo, number = _parse_issue_ref(entry.issue)
+        if number is None:
+            infra_errors.append(f"ERROR: invalid issue reference '{entry.issue}' (EG-SEC-32)")
             continue
-        seen.add(number)
+        if ref_repo is not None and ref_repo.lower() != repo.lower():
+            infra_errors.append(
+                f"ERROR: issue reference '{entry.issue}' points to foreign repository "
+                f"'{ref_repo}', expected '{repo}' (EG-SEC-32)"
+            )
+            continue
+        key = (repo.lower(), number)
+        if key in seen:
+            continue
+        seen.add(key)
         try:
             issue_data = _api_get_json(f"/issues/{number}", token, repo)
         except ValueError as exc:
-            errors.append(f"ERROR: cannot verify issue #{number} state: {exc} (EG-SEC-32)")
+            infra_errors.append(f"ERROR: cannot verify issue #{number} state: {exc} (EG-SEC-32)")
+            continue
+        if "pull_request" in issue_data:
+            state_errors.append(
+                f"known-unfixed reference #{number} is a pull request, not an issue; "
+                f"use a security-labeled issue or remove the {ALLOWLIST_FILE} entry (EG-SEC-32)"
+            )
             continue
         state = issue_data.get("state")
         if state != "open":
-            errors.append(
+            state_errors.append(
                 f"known-unfixed issue #{number} is not open (state: {state}); "
                 f"reopen it or remove the {ALLOWLIST_FILE} entry (EG-SEC-32)"
             )
@@ -331,21 +400,30 @@ def verify_issues(entries: list[KnownUnfixedEntry]) -> list[str]:
                 elif isinstance(label, str):
                     label_names.append(label)
         if SECURITY_LABEL not in label_names:
-            errors.append(
+            state_errors.append(
                 f"known-unfixed issue #{number} lacks the '{SECURITY_LABEL}' label; "
                 f"add it or remove the {ALLOWLIST_FILE} entry (EG-SEC-32)"
             )
-    return errors
+    return IssueVerificationResult(state_errors, infra_errors)
+
+
+# Comparator patterns for Composer affected-version constraints. Every
+# pattern is anchored at both ends so a valid prefix cannot hide trailing
+# tokens. Space-separated multi-comparator segments (for example
+# ">=1.0 <2.0") match none of these and are therefore unrecognized.
+STRICT_UPPER_PATTERN = re.compile(r"^<\s*([0-9][0-9A-Za-z.\-]*)$")
+LOWER_BOUND_PATTERN = re.compile(r"^>=?\s*[0-9][0-9A-Za-z.\-]*$")
 
 
 def fix_availability_from_constraint(constraint: str) -> FixAvailability:
     """Evaluate fix availability from a Composer affectedVersions constraint.
 
-    Only a strict `<X` upper bound identifies X as a fix version. Inclusive
-    upper bounds (`<=X`), wildcards (`1.0.*`), exact-version constraints,
-    and unrecognized syntax yield FIX_UNKNOWN, which must never be treated
-    as proof that no fix exists. A constraint with only lower bounds and no
-    upper bound at all (for example `>=1.0`) yields FIX_NONE.
+    Every comparator token must full-match a recognized pattern; a valid
+    prefix with trailing tokens is unrecognized. A strict `<X` upper bound
+    identifies X as a fix version. Any unrecognized token anywhere in the
+    constraint yields FIX_UNKNOWN, which takes priority over FIX_AVAILABLE
+    and must never be treated as proof that no fix exists. A constraint
+    with only recognized lower bounds and no upper bound yields FIX_NONE.
 
     Args:
         constraint (str): Composer semver constraint, for example ">=1.0,<1.2.3".
@@ -357,29 +435,27 @@ def fix_availability_from_constraint(constraint: str) -> FixAvailability:
     if not constraint or not constraint.strip():
         return FixAvailability(FIX_UNKNOWN, [])
     fix_versions: list[str] = []
-    saw_recognized_comparator = False
+    saw_recognized = False
     saw_unrecognized = False
     for part in constraint.split("|"):
         for comparator in part.split(","):
             token = comparator.strip()
             if not token:
                 continue
-            strict_upper = re.match(r"^<\s*([0-9][0-9A-Za-z.\-]*)$", token)
+            strict_upper = STRICT_UPPER_PATTERN.match(token)
             if strict_upper:
                 fix_versions.append(strict_upper.group(1))
-                saw_recognized_comparator = True
+                saw_recognized = True
                 continue
-            lower_or_other = re.match(r"^>={0,1}\s*[0-9]", token) or re.match(r"^>\s*[0-9]", token)
-            if lower_or_other:
-                saw_recognized_comparator = True
+            if LOWER_BOUND_PATTERN.match(token):
+                saw_recognized = True
                 continue
-            # <=X, =X, X (exact), 1.0.*, ^X, ~X, and anything unrecognized.
             saw_unrecognized = True
-    if fix_versions:
-        return FixAvailability(FIX_AVAILABLE, fix_versions)
     if saw_unrecognized:
         return FixAvailability(FIX_UNKNOWN, [])
-    if saw_recognized_comparator:
+    if fix_versions:
+        return FixAvailability(FIX_AVAILABLE, fix_versions)
+    if saw_recognized:
         return FixAvailability(FIX_NONE, [])
     return FixAvailability(FIX_UNKNOWN, [])
 

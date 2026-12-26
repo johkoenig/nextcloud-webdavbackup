@@ -193,10 +193,17 @@ the repository root unless noted.
   **Known-unfixed state model (EG-SEC-32):** `known-unfixed.json` at the repository root is shared by the pip and Composer audit gates. Every entry requires
   nonempty string fields `ecosystem` (`pip` or `composer`), `id`, `package`, `version` (locked/audited), `issue` (`#N` or GitHub issue URL), and `reason`;
   malformed entries fail closed. Entries match findings by ecosystem + id + package + version, so one ecosystem or version cannot authorize another. Stale
-  entries (no longer matching a current finding of their ecosystem) fail with removal instructions. When entries exist, each referenced issue is verified
-  through the GitHub API to be open and carry the `security` label (requires `issues: read` permission and `GITHUB_TOKEN`); empty state needs no network access.
-  Fix availability is a fail-closed tri-state: strict `<X` upper bounds identify X as a fix; inclusive bounds (`<=X`), wildcards, exact versions, and
-  unparseable constraints yield UNKNOWN, which fails closed for allowlisted entries. Scanner exit codes other than 0/1 fail closed even with valid JSON.
+  entries (no longer matching a current finding of their ecosystem) fail with removal instructions. State is loaded and validated BEFORE any no-manifest or
+  no-lock early return, so malformed state exits 2 and stale entries fail even when the manifest or lockfile disappears; empty state may still skip without
+  network access. When entries exist, each referenced issue is verified through the GitHub API to be open, carry the `security` label, and not be a pull request
+  (requires `issues: read` permission and `GITHUB_TOKEN`). Full issue URLs must reference the current repository (GITHUB_REPOSITORY, case-insensitive);
+  foreign-repository URLs are rejected. `#N` always means the current repository. Issue state failures (closed, missing label, pull request object) exit 1;
+  infrastructure, configuration, foreign-URL, and API failures exit 2. Issue titles, bodies, and contributor identities are never printed. Fix availability is a
+  fail-closed tri-state: every comparator token must full-match a recognized pattern; strict `<X` upper bounds identify X as a fix; any unrecognized token
+  anywhere (inclusive bounds `<=X`, wildcards, exact versions, space-separated multi-comparator segments, trailing garbage) yields UNKNOWN, which takes priority
+  over AVAILABLE and fails closed for allowlisted entries. Scanner exit codes other than 0/1 fail closed even with valid JSON; scanner exit 1 with zero parsed
+  findings is inconsistent and exits 2. Strict JSON shape is enforced for both ecosystems: malformed scanner output raises ValueError and exits 2 instead of
+  silently flattening to zero findings.
 
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration

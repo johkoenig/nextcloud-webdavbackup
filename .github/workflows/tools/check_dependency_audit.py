@@ -3,32 +3,23 @@
 """Audit declared Python dependencies for known vulnerabilities (EG-SEC-32).
 
 Adapted from the EG template's check_dependency_audit.py (MIT). The pip-audit
-scanner invocation and JSON flattening are retained; the known-unfixed state
-handling is replaced by the shared known_unfixed module, which adds strict
-schema validation (ecosystem, id, package, version, issue, reason), matching
-by ecosystem + id + package + version, stale-entry detection, GitHub issue
-state and security-label verification, and a fail-closed fix-availability
-tri-state. A missing or malformed fix_versions field is never treated as
-proof that no fix exists.
+scanner invocation is retained; JSON shape validation, known-unfixed state
+handling, and exit semantics are hardened through the shared known_unfixed
+module and strict structural checks:
 
-Runs pip-audit (pinned in requirements-ci.txt) over every git-tracked
-requirements file and evaluates the findings against the known-unfixed list
-at the repository root (known-unfixed.json):
-
-- A vulnerability with an available fix must be fixed by bumping the pin
-  (the dependency updater handles this per EG-SEC-31).
-- A vulnerability without an available fix may be carried on the
-  known-unfixed list, whose entries reference their security-labeled issue.
-- An allowlisted vulnerability that now has a fix available, or whose fix
-  availability is unknown, is reported: the pin must be bumped, the list
-  entry removed, and the issue closed.
-- Stale entries that no longer match a current pip finding are reported.
-- When entries exist, each referenced issue is verified through the GitHub
-  API to be open and carry the "security" label.
-
-The gate re-evaluates fix availability on every run. Scanner, state, or
-infrastructure failures fail closed (exit 2). When no requirements file
-exists (for example in a fresh template project), the check skips.
+- Strict pip-audit JSON shape: the top level must be an object with a
+  `dependencies` list; every dependency must be an object with nonempty
+  string `name` and `version` and a `vulns` list; every vulnerability must
+  be an object with a nonempty string `id`. Malformed structures raise
+  ValueError and exit 2; they never silently flatten to zero findings.
+- Scanner exit 1 (findings reported) with zero parsed findings is
+  inconsistent and exits 2. Exit 0 with findings evaluates them normally.
+- Known-unfixed state is loaded and validated BEFORE the no-requirements
+  early return, so malformed state exits 2 and stale entries fail even when
+  the manifest disappears. Empty state may still skip without network.
+- Issue verification distinguishes infrastructure/configuration/API
+  failures (exit 2) from ordinary state failures such as a closed issue or
+  a missing security label (exit 1).
 
 Usage:
     python3 .github/workflows/tools/check_dependency_audit.py
@@ -36,6 +27,11 @@ Usage:
 Environment (only when known-unfixed entries exist):
     GITHUB_TOKEN       Token with "issues: read" permission.
     GITHUB_REPOSITORY  Repository in "owner/name" form.
+
+Exit codes:
+    0  audit clean or legitimately skipped with empty state
+    1  findings, stale entries, or issue state failures
+    2  scanner, JSON shape, state schema, or issue infrastructure failure
 """
 
 import json
@@ -59,23 +55,42 @@ def collect_vulnerabilities(audit: dict[str, Any]) -> list[dict[str, Any]]:
     Returns:
         list[dict[str, Any]]: One record per vulnerability with package,
             version, id, and fix_availability keys.
+
+    Raises:
+        ValueError: When the JSON shape is malformed: missing or non-list
+            `dependencies`, a dependency that is not an object or lacks
+            nonempty string `name`/`version` or a `vulns` list, or a
+            vulnerability that is not an object or lacks a nonempty string
+            `id`.
     """
-    records = []
-    for dependency in audit.get("dependencies", []):
+    dependencies = audit.get("dependencies")
+    if not isinstance(dependencies, list):
+        raise ValueError("pip-audit output must contain a 'dependencies' list")
+    records: list[dict[str, Any]] = []
+    for dep_index, dependency in enumerate(dependencies):
         if not isinstance(dependency, dict):
-            continue
+            raise ValueError(f"pip-audit dependency {dep_index} must be an object")
+        name = dependency.get("name")
+        version = dependency.get("version")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"pip-audit dependency {dep_index} lacks a nonempty string 'name'")
+        if not isinstance(version, str) or not version.strip():
+            raise ValueError(f"pip-audit dependency {dep_index} ({name}) lacks a nonempty string 'version'")
         vulns = dependency.get("vulns")
         if not isinstance(vulns, list):
-            continue
-        for vuln in vulns:
+            raise ValueError(f"pip-audit dependency {dep_index} ({name}) lacks a 'vulns' list")
+        for vuln_index, vuln in enumerate(vulns):
             if not isinstance(vuln, dict):
-                continue
+                raise ValueError(f"pip-audit vulnerability {vuln_index} of {name} must be an object")
+            vuln_id = vuln.get("id")
+            if not isinstance(vuln_id, str) or not vuln_id.strip():
+                raise ValueError(f"pip-audit vulnerability {vuln_index} of {name} lacks a nonempty string 'id'")
             fix_availability = known_unfixed.fix_availability_from_pip(vuln.get("fix_versions"))
             records.append(
                 {
-                    "package": dependency.get("name", "?"),
-                    "version": dependency.get("version", "?"),
-                    "id": vuln.get("id", "?"),
+                    "package": name,
+                    "version": version,
+                    "id": vuln_id,
                     "fix_availability": fix_availability,
                 }
             )
@@ -144,9 +159,18 @@ def main() -> int:
     """Run the dependency audit and evaluate findings against the allowlist.
 
     Returns:
-        int: 0 when the audit is clean or skipped, 1 on findings, 2 on
-            scanner, state, or issue-verification failure.
+        int: 0 when the audit is clean or skipped with empty state, 1 on
+            findings, stale entries, or issue state failures, 2 on scanner,
+            JSON shape, state schema, or issue infrastructure failure.
     """
+    # Load and validate known-unfixed state BEFORE any early return so
+    # malformed state fails closed and stale entries are detected even when
+    # the manifest disappears.
+    try:
+        entries = known_unfixed.load_entries(REPO_ROOT)
+    except ValueError as state_error:
+        print(f"ERROR: cannot load known-unfixed state: {state_error}")
+        return 2
     result = subprocess.run(
         ["git", "ls-files", "*requirements*.txt"], capture_output=True, text=True, cwd=REPO_ROOT
     )
@@ -155,6 +179,11 @@ def main() -> int:
         return 2
     files = result.stdout.split()
     if not files:
+        stale = known_unfixed.find_stale(entries, ECOSYSTEM, set())
+        if stale:
+            for error in known_unfixed.stale_errors(stale, ECOSYSTEM):
+                print(f"ERROR: {error}")
+            return 1
         print("SKIP: no requirements files found (EG-SEC-32).")
         return 0
     command = [sys.executable, "-m", "pip_audit", "-f", "json"]
@@ -174,14 +203,23 @@ def main() -> int:
             print("ERROR: pip-audit output must be a JSON object (EG-SEC-32)")
             return 2
         findings = collect_vulnerabilities(audit_data)
-        entries = known_unfixed.load_entries(REPO_ROOT)
     except (json.JSONDecodeError, ValueError) as eval_error:
-        print(f"ERROR: cannot evaluate audit output or known-unfixed state: {eval_error}")
+        print(f"ERROR: cannot evaluate audit output: {eval_error}")
+        return 2
+    # Scanner exit 1 means findings were reported; zero parsed findings is
+    # inconsistent and fails closed instead of printing clean.
+    if audit.returncode == 1 and not findings:
+        print("ERROR: scanner reported findings (exit 1) but zero vulnerabilities parsed (EG-SEC-32)")
         return 2
     errors = audit_errors(findings, entries)
-    errors.extend(known_unfixed.verify_issues(entries))
+    verification = known_unfixed.verify_issues(entries)
+    errors.extend(verification.state_errors)
     for error in errors:
         print(f"ERROR: {error}")
+    if verification.infra_errors:
+        for error in verification.infra_errors:
+            print(f"ERROR: {error}")
+        return 2
     if errors:
         return 1
     print(

@@ -4,25 +4,22 @@
 
 Repository-owned companion to check_dependency_audit.py, which covers
 pip-audit for Python requirements files. This script covers the PHP
-ecosystem: it runs `composer audit --format=json --locked` and evaluates
-the findings against the known-unfixed list at the repository root
-(known-unfixed.json) through the shared known_unfixed module:
+ecosystem through the shared known_unfixed module:
 
-- Schema validation: every entry needs ecosystem, id, package, version,
-  issue, and reason; malformed entries fail closed.
-- Matching by ecosystem + id + package + version, so one ecosystem or
-  version cannot authorize another.
-- Stale-entry detection for the composer ecosystem.
-- GitHub issue state and security-label verification when entries exist.
-- Fail-closed fix-availability tri-state: only a strict `<X` upper bound
-  in the advisory's affectedVersions constraint identifies X as a fix.
-  Inclusive upper bounds (`<=X`), wildcards, exact-version constraints,
-  and unrecognized syntax yield UNKNOWN, which fails closed for
-  allowlisted entries.
-
-Scanner exit codes other than 0 (clean) and 1 (findings) fail closed with
-exit 2 even when stdout is valid JSON. When no composer.lock exists, the
-check skips.
+- Strict composer audit JSON shape: `advisories` must be an object; each
+  package's items must be a list; every advisory must be an object with a
+  nonempty `advisoryId` or `cve` and a resolvable locked package version.
+  Malformed structures raise ValueError and exit 2. A missing or
+  unparseable `affectedVersions` remains FIX_UNKNOWN for evaluation, not a
+  schema crash.
+- Scanner exit codes other than 0 (clean) and 1 (findings) fail closed
+  with exit 2 even when stdout is valid JSON. Scanner exit 1 with zero
+  parsed findings is inconsistent and exits 2.
+- Known-unfixed state is loaded and validated BEFORE the no-lock early
+  return, so malformed state exits 2 and stale entries fail even when the
+  lockfile disappears. Empty state may still skip without network.
+- Issue verification distinguishes infrastructure/configuration/API
+  failures (exit 2) from ordinary state failures (exit 1).
 
 Usage:
     python3 .github/workflows/tools/check_composer_audit.py
@@ -30,6 +27,11 @@ Usage:
 Environment (only when known-unfixed entries exist):
     GITHUB_TOKEN       Token with "issues: read" permission.
     GITHUB_REPOSITORY  Repository in "owner/name" form.
+
+Exit codes:
+    0  audit clean or legitimately skipped with empty state
+    1  findings, stale entries, or issue state failures
+    2  scanner, JSON shape, state schema, or issue infrastructure failure
 """
 
 import json
@@ -80,30 +82,50 @@ def collect_vulnerabilities(audit: dict[str, Any], lock: dict[str, Any]) -> list
     Returns:
         list[dict[str, Any]]: One record per vulnerability with package,
             version, id, and fix_availability keys.
+
+    Raises:
+        ValueError: When the JSON shape is malformed: `advisories` is neither
+            an empty list (clean audit) nor an object, a package's items are
+            not a list, an advisory is not an object or lacks a nonempty
+            `advisoryId`/`cve`, or the package has no resolvable locked
+            version.
     """
     versions = locked_versions(lock)
     records: list[dict[str, Any]] = []
     advisories = audit.get("advisories")
-    if not isinstance(advisories, dict):
+    # Composer returns "advisories": [] (empty list) for a clean audit and
+    # "advisories": {package: [...]} (object) when advisories exist.
+    if isinstance(advisories, list):
+        if advisories:
+            raise ValueError("composer audit 'advisories' list must be empty when not an object")
         return records
+    if not isinstance(advisories, dict):
+        raise ValueError("composer audit output must contain an 'advisories' object or empty list")
     for package, items in advisories.items():
+        if not isinstance(package, str) or not package.strip():
+            raise ValueError("composer audit advisory key must be a nonempty package name")
         if not isinstance(items, list):
-            continue
-        for advisory in items:
+            raise ValueError(f"composer audit advisories for '{package}' must be a list")
+        if package not in versions:
+            raise ValueError(f"composer audit package '{package}' has no resolvable locked version")
+        for adv_index, advisory in enumerate(items):
             if not isinstance(advisory, dict):
-                continue
-            advisory_id = advisory.get("advisoryId") or advisory.get("cve") or "?"
+                raise ValueError(f"composer audit advisory {adv_index} of '{package}' must be an object")
+            advisory_id = advisory.get("advisoryId") or advisory.get("cve")
+            if not isinstance(advisory_id, str) or not advisory_id.strip():
+                raise ValueError(
+                    f"composer audit advisory {adv_index} of '{package}' lacks a nonempty 'advisoryId' or 'cve'"
+                )
             constraint = advisory.get("affectedVersions")
             if isinstance(constraint, str):
                 availability = known_unfixed.fix_availability_from_constraint(constraint)
             else:
                 availability = known_unfixed.FixAvailability(known_unfixed.FIX_UNKNOWN, [])
-            pkg = package if isinstance(package, str) else "?"
             records.append(
                 {
-                    "package": pkg,
-                    "version": versions.get(pkg, "?"),
-                    "id": advisory_id if isinstance(advisory_id, str) else "?",
+                    "package": package,
+                    "version": versions[package],
+                    "id": advisory_id,
                     "fix_availability": availability,
                 }
             )
@@ -192,11 +214,25 @@ def main() -> int:
     """Run the composer audit and evaluate findings against the allowlist.
 
     Returns:
-        int: 0 when the audit is clean or skipped, 1 on findings, 2 on
-            scanner, state, or issue-verification failure.
+        int: 0 when the audit is clean or skipped with empty state, 1 on
+            findings, stale entries, or issue state failures, 2 on scanner,
+            JSON shape, state schema, or issue infrastructure failure.
     """
+    # Load and validate known-unfixed state BEFORE any early return so
+    # malformed state fails closed and stale entries are detected even when
+    # the lockfile disappears.
+    try:
+        entries = known_unfixed.load_entries(REPO_ROOT)
+    except ValueError as state_error:
+        print(f"ERROR: cannot load known-unfixed state: {state_error}")
+        return 2
     lock_path = REPO_ROOT / COMPOSER_LOCK
     if not lock_path.is_file():
+        stale = known_unfixed.find_stale(entries, ECOSYSTEM, set())
+        if stale:
+            for error in known_unfixed.stale_errors(stale, ECOSYSTEM):
+                print(f"ERROR: {error}")
+            return 1
         print(f"SKIP: no {COMPOSER_LOCK} found (EG-SEC-32).")
         return 0
     command = find_composer_command()
@@ -221,8 +257,8 @@ def main() -> int:
     except json.JSONDecodeError:
         print(f"ERROR: composer audit did not produce valid JSON (exit {audit.returncode}): {audit.stderr.strip()[:200]}")
         return 2
-    if not isinstance(audit_data, dict) or "advisories" not in audit_data:
-        print(f"ERROR: composer audit output lacks 'advisories' (exit {audit.returncode}) (EG-SEC-32)")
+    if not isinstance(audit_data, dict):
+        print(f"ERROR: composer audit output must be a JSON object (exit {audit.returncode}) (EG-SEC-32)")
         return 2
     try:
         lock_data: Any = json.loads(lock_path.read_text(encoding="utf-8"))
@@ -230,14 +266,23 @@ def main() -> int:
             print(f"ERROR: {COMPOSER_LOCK} must contain a JSON object (EG-SEC-32)")
             return 2
         findings = collect_vulnerabilities(audit_data, lock_data)
-        entries = known_unfixed.load_entries(REPO_ROOT)
     except (json.JSONDecodeError, ValueError) as eval_error:
-        print(f"ERROR: cannot evaluate audit output or known-unfixed state: {eval_error}")
+        print(f"ERROR: cannot evaluate audit output: {eval_error}")
+        return 2
+    # Scanner exit 1 means findings were reported; zero parsed findings is
+    # inconsistent and fails closed instead of printing clean.
+    if audit.returncode == 1 and not findings:
+        print("ERROR: scanner reported findings (exit 1) but zero vulnerabilities parsed (EG-SEC-32)")
         return 2
     errors = audit_errors(findings, entries)
-    errors.extend(known_unfixed.verify_issues(entries))
+    verification = known_unfixed.verify_issues(entries)
+    errors.extend(verification.state_errors)
     for error in errors:
         print(f"ERROR: {error}")
+    if verification.infra_errors:
+        for error in verification.infra_errors:
+            print(f"ERROR: {error}")
+        return 2
     if errors:
         return 1
     print(

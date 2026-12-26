@@ -71,28 +71,56 @@ def check_workflow_text(text: str, name: str) -> list[str]:
     return errors
 
 
-def _strip_matching_quotes(value: str) -> str:
-    """Remove one pair of matching surrounding single or double quotes.
+def _extract_scalar(raw_value: str) -> str:
+    """Extract the YAML scalar value, stripping any trailing comment.
+
+    For quoted scalars (single or double quotes), returns the content inside
+    the matching quotes when only whitespace or a comment follows the closing
+    quote; a `#` inside quotes is part of the value. Non-comment content
+    after a closing quote is suspicious and returns the raw value unchanged
+    so the digest check fails. For plain scalars, strips any trailing
+    ` # comment` (a hash preceded by whitespace starts a YAML comment outside
+    quotes). Docker image names cannot contain whitespace or `#`, so this
+    small scanner is sufficient without a full YAML parser.
 
     Args:
-        value (str): YAML scalar value, possibly surrounded by quotes.
+        raw_value (str): Raw value captured after the `image:` colon.
 
     Returns:
-        str: The value with one pair of matching surrounding quotes removed,
-            or the unchanged value when there are no matching quotes.
+        str: The scalar value without surrounding quotes or trailing comment.
     """
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-        return value[1:-1]
-    return value
+    raw = raw_value.strip()
+    if not raw:
+        return ""
+    if raw[0] in ("'", '"'):
+        quote = raw[0]
+        i = 1
+        while i < len(raw):
+            if raw[i] == quote:
+                if i + 1 < len(raw) and raw[i + 1] == quote:
+                    i += 2
+                    continue
+                remainder = raw[i + 1 :].strip()
+                if not remainder or remainder.startswith("#"):
+                    return raw[1:i]
+                return raw
+            i += 1
+        return raw[1:]
+    comment_index = raw.find(" #")
+    if comment_index >= 0:
+        return raw[:comment_index].strip()
+    return raw
 
 
 def check_docker_image_text(text: str, name: str) -> list[str]:
     """Return pinning errors for Docker image references in one YAML file.
 
     Detects `image:` references in plain mapping form, quoted-key form
-    (`"image":` / `'image':`), and YAML sequence form (`- image:`). The
-    scalar value must end with a full 64-lowercase-hex SHA-256 digest after
-    removing one pair of matching surrounding quotes.
+    (`"image":` / `'image':`), and YAML sequence form (`- image:`). YAML
+    comments outside the scalar are stripped before validation, so a comment
+    cannot supply a digest and a real digest followed by an inline comment
+    passes. The scalar value must end with a full 64-lowercase-hex SHA-256
+    digest after removing one pair of matching surrounding quotes.
 
     Args:
         text (str): YAML file content to scan for Docker `image:` references.
@@ -106,8 +134,7 @@ def check_docker_image_text(text: str, name: str) -> list[str]:
     for line in text.splitlines():
         image_match = DOCKER_IMAGE.match(line)
         if image_match:
-            raw_value = image_match.group("image").strip()
-            image = _strip_matching_quotes(raw_value)
+            image = _extract_scalar(image_match.group("image"))
             if not DOCKER_DIGEST.search(image):
                 errors.append(f"{name}: Docker image is not digest-pinned: {image}")
     return errors
