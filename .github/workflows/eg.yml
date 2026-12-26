@@ -25,6 +25,7 @@ concurrency:
 permissions:
   contents: read
   pull-requests: read
+  issues: read
 
 jobs:
   all-checks:
@@ -128,6 +129,10 @@ jobs:
         run: python3 .github/workflows/tools/check_coverage_floor.py
       - name: Check Python code documentation (COD-60)
         run: python3 .github/workflows/tools/check_docstrings.py
+      - name: Check Python dependency vulnerability audit (SEC-32)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/workflows/tools/check_dependency_audit.py
 
   # Repository contract: file existence, dependabot configuration, project
   # structure and SPDX headers. Blocking, same rules as the quality job.
@@ -185,6 +190,10 @@ jobs:
         run: python3 .github/workflows/tools/check_authorship.py
       - name: Check EG config (ADR-0003)
         run: python3 .github/workflows/tools/check_eg_config.py
+      - name: Check pinned installs and Docker images (COD-21)
+        run: python3 .github/workflows/tools/check_pinned_installs.py
+      - name: Check third-party license completeness (LAW-21)
+        run: python3 .github/workflows/tools/check_third_party_licenses.py
 
   # EG rule gates that scan production code. PHPUnit runs here because the
   # blocking coverage floor (EG-COD-51) needs its coverage report.
@@ -222,8 +231,10 @@ jobs:
         run: |
           php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
           php .github/workflows/tools/check-coverage-floor.php build/coverage/clover.xml 80
-      - name: Composer audit (SEC-32)
-        run: composer audit --no-interaction
+      - name: Composer dependency vulnerability audit with known-unfixed state (SEC-32)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/workflows/tools/check_composer_audit.py
 
   semgrep:
     name: "SEC-20: Semgrep PHP SAST gate is green"
