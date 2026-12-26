@@ -2,81 +2,48 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 """Audit Composer dependencies for known vulnerabilities (EG-SEC-32).
 
-Repository-owned companion to the EG template's check_dependency_audit.py
-(MIT), which covers pip-audit for Python requirements files. This script
-covers the PHP ecosystem: it runs `composer audit --format=json --locked`
-and evaluates the findings against the known-unfixed list at the repository
-root (known-unfixed.json), using the same state model as the EG pip gate:
+Repository-owned companion to check_dependency_audit.py, which covers
+pip-audit for Python requirements files. This script covers the PHP
+ecosystem: it runs `composer audit --format=json --locked` and evaluates
+the findings against the known-unfixed list at the repository root
+(known-unfixed.json) through the shared known_unfixed module:
 
-- A vulnerability with an available fix must be fixed by bumping the lock.
-- A vulnerability without an available fix may be carried on the
-  known-unfixed list, whose entries reference their security-labeled issue.
-- An allowlisted vulnerability that now has a fix available is reported:
-  the lock must be bumped, the list entry removed, and the issue closed.
+- Schema validation: every entry needs ecosystem, id, package, version,
+  issue, and reason; malformed entries fail closed.
+- Matching by ecosystem + id + package + version, so one ecosystem or
+  version cannot authorize another.
+- Stale-entry detection for the composer ecosystem.
+- GitHub issue state and security-label verification when entries exist.
+- Fail-closed fix-availability tri-state: only a strict `<X` upper bound
+  in the advisory's affectedVersions constraint identifies X as a fix.
+  Inclusive upper bounds (`<=X`), wildcards, exact-version constraints,
+  and unrecognized syntax yield UNKNOWN, which fails closed for
+  allowlisted entries.
 
-Fix availability is derived from the advisory's affectedVersions constraint:
-a strict `<X.Y.Z` upper bound names the first fixed version; a constraint
-without an upper bound means no fix is known. The gate re-evaluates fix
-availability on every run. Scanner or infrastructure failures fail closed
-(exit 2). When no composer.lock exists, the check skips.
+Scanner exit codes other than 0 (clean) and 1 (findings) fail closed with
+exit 2 even when stdout is valid JSON. When no composer.lock exists, the
+check skips.
 
 Usage:
     python3 .github/workflows/tools/check_composer_audit.py
+
+Environment (only when known-unfixed entries exist):
+    GITHUB_TOKEN       Token with "issues: read" permission.
+    GITHUB_REPOSITORY  Repository in "owner/name" form.
 """
 
 import json
-import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
+import known_unfixed
+
 REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
-ALLOWLIST_FILE = "known-unfixed.json"
 COMPOSER_LOCK = "composer.lock"
-FIX_VERSION_PATTERN = re.compile(r"^<\s*([0-9][0-9A-Za-z.\-]*)$")
-
-
-def load_allowlist(root: Path) -> list[dict[str, Any]]:
-    """Return the known-unfixed entries; a missing file means an empty list.
-
-    Args:
-        root (Path): Repository root containing known-unfixed.json.
-
-    Returns:
-        list[dict[str, Any]]: Allowlist entries from the 'entries' list of the file.
-
-    Raises:
-        ValueError: When the file exists but does not contain an 'entries' list.
-    """
-    path = root / ALLOWLIST_FILE
-    if not path.is_file():
-        return []
-    data = json.loads(path.read_text(encoding="utf-8"))
-    entries = data.get("entries") if isinstance(data, dict) else None
-    if not isinstance(entries, list):
-        raise ValueError(f"{ALLOWLIST_FILE} must contain an 'entries' list")
-    return [entry for entry in entries if isinstance(entry, dict)]
-
-
-def fix_versions_from_constraint(constraint: str) -> list[str]:
-    """Extract potential fix versions from a composer affectedVersions constraint.
-
-    Args:
-        constraint (str): Composer semver constraint, for example ">=1.0,<1.2.3".
-
-    Returns:
-        list[str]: Upper bounds of strict `<` comparators, which name the first
-            fixed versions. Empty when the constraint has no upper bound.
-    """
-    fixes = []
-    for part in constraint.split("|"):
-        for comparator in part.split(","):
-            match = FIX_VERSION_PATTERN.match(comparator.strip())
-            if match:
-                fixes.append(match.group(1))
-    return fixes
+ECOSYSTEM = "composer"
 
 
 def locked_versions(lock: dict[str, Any]) -> dict[str, str]:
@@ -111,8 +78,8 @@ def collect_vulnerabilities(audit: dict[str, Any], lock: dict[str, Any]) -> list
         lock (dict[str, Any]): Parsed composer.lock JSON document.
 
     Returns:
-        list[dict[str, Any]]: One record per vulnerability with package, version,
-            id, and fix_versions keys.
+        list[dict[str, Any]]: One record per vulnerability with package,
+            version, id, and fix_availability keys.
     """
     versions = locked_versions(lock)
     records: list[dict[str, Any]] = []
@@ -126,51 +93,78 @@ def collect_vulnerabilities(audit: dict[str, Any], lock: dict[str, Any]) -> list
             if not isinstance(advisory, dict):
                 continue
             advisory_id = advisory.get("advisoryId") or advisory.get("cve") or "?"
-            constraint = advisory.get("affectedVersions", "")
-            fix_versions = fix_versions_from_constraint(constraint) if isinstance(constraint, str) else []
+            constraint = advisory.get("affectedVersions")
+            if isinstance(constraint, str):
+                availability = known_unfixed.fix_availability_from_constraint(constraint)
+            else:
+                availability = known_unfixed.FixAvailability(known_unfixed.FIX_UNKNOWN, [])
+            pkg = package if isinstance(package, str) else "?"
             records.append(
                 {
-                    "package": package if isinstance(package, str) else "?",
-                    "version": versions.get(package, "?") if isinstance(package, str) else "?",
+                    "package": pkg,
+                    "version": versions.get(pkg, "?"),
                     "id": advisory_id if isinstance(advisory_id, str) else "?",
-                    "fix_versions": fix_versions,
+                    "fix_availability": availability,
                 }
             )
     return records
 
 
-def audit_errors(vulnerabilities: list[dict[str, Any]], allowlist: list[dict[str, Any]]) -> list[str]:
-    """Return EG-SEC-32 errors for the found vulnerabilities.
+def audit_errors(
+    vulnerabilities: list[dict[str, Any]],
+    entries: list[known_unfixed.KnownUnfixedEntry],
+) -> list[str]:
+    """Return EG-SEC-32 errors for the found Composer vulnerabilities.
 
     Args:
-        vulnerabilities (list[dict[str, Any]]): Vulnerability records from collect_vulnerabilities.
-        allowlist (list[dict[str, Any]]): Known-unfixed entries from load_allowlist.
+        vulnerabilities (list[dict[str, Any]]): Records from
+            collect_vulnerabilities, each with a fix_availability tri-state.
+        entries (list[known_unfixed.KnownUnfixedEntry]): Validated
+            known-unfixed entries from the shared module.
 
     Returns:
-        list[str]: One error per unhandled vulnerability or allowlisted vulnerability with a fix available.
+        list[str]: One error per unhandled vulnerability, per allowlisted
+            vulnerability whose fix is available or unknown, and per stale
+            composer entry.
     """
     errors = []
+    finding_keys: set[tuple[str, str, str]] = set()
     for vuln in vulnerabilities:
-        entry = next(
-            (
-                item
-                for item in allowlist
-                if item.get("id") == vuln["id"] and item.get("package", vuln["package"]) == vuln["package"]
-            ),
-            None,
-        )
+        package = vuln["package"]
+        version = vuln["version"]
+        vuln_id = vuln["id"]
+        availability = vuln["fix_availability"]
+        finding_keys.add((vuln_id, package, version))
+        entry = known_unfixed.find_match(entries, ECOSYSTEM, vuln_id, package, version)
         if entry is None:
-            fixes = ", ".join(vuln["fix_versions"]) or "none"
+            if availability.status == known_unfixed.FIX_AVAILABLE:
+                fixes = ", ".join(availability.fix_versions)
+            elif availability.status == known_unfixed.FIX_UNKNOWN:
+                fixes = "unknown (unparseable or missing constraint)"
+            else:
+                fixes = "none"
             errors.append(
-                f"unhandled vulnerability {vuln['id']} in {vuln['package']} {vuln['version']} "
+                f"unhandled vulnerability {vuln_id} in {package} {version} "
                 f"(fix versions: {fixes}); bump the lock or add a known-unfixed entry "
-                f"with a security-labeled issue to {ALLOWLIST_FILE} (EG-SEC-32)"
+                f"with ecosystem '{ECOSYSTEM}', a security-labeled issue, and the locked "
+                f"version to {known_unfixed.ALLOWLIST_FILE} (EG-SEC-32)"
             )
-        elif vuln["fix_versions"]:
+        elif availability.status == known_unfixed.FIX_AVAILABLE:
+            fixes = ", ".join(availability.fix_versions)
             errors.append(
-                f"fix available for allowlisted {vuln['id']} in {vuln['package']}: "
-                f"bump the lock, remove the {ALLOWLIST_FILE} entry, and close {entry.get('issue', 'the issue')} (EG-SEC-32)"
+                f"fix available ({fixes}) for allowlisted {vuln_id} in {package} {version}: "
+                f"bump the lock, remove the {known_unfixed.ALLOWLIST_FILE} entry, and close "
+                f"{entry.issue} (EG-SEC-32)"
             )
+        elif availability.status == known_unfixed.FIX_UNKNOWN:
+            errors.append(
+                f"fix availability unknown for allowlisted {vuln_id} in {package} {version}: "
+                f"the affectedVersions constraint is missing or unparseable and cannot prove "
+                f"no fix exists; investigate, then bump the lock or confirm and document the "
+                f"state in {known_unfixed.ALLOWLIST_FILE} (EG-SEC-32)"
+            )
+    stale = known_unfixed.find_stale(entries, ECOSYSTEM, finding_keys)
+    errors.extend(known_unfixed.stale_errors(stale, ECOSYSTEM))
     return errors
 
 
@@ -198,8 +192,8 @@ def main() -> int:
     """Run the composer audit and evaluate findings against the allowlist.
 
     Returns:
-        int: 0 when the audit is clean or skipped, 1 on findings, 2 on scanner
-            or evaluation failure.
+        int: 0 when the audit is clean or skipped, 1 on findings, 2 on
+            scanner, state, or issue-verification failure.
     """
     lock_path = REPO_ROOT / COMPOSER_LOCK
     if not lock_path.is_file():
@@ -217,6 +211,11 @@ def main() -> int:
     except (OSError, subprocess.TimeoutExpired) as scan_error:
         print(f"ERROR: composer audit scanner failed: {type(scan_error).__name__} (EG-SEC-32)")
         return 2
+    # Fail closed on any scanner exit code other than 0 (clean) and 1
+    # (findings reported), even when stdout happens to be valid JSON.
+    if audit.returncode not in (0, 1):
+        print(f"ERROR: composer audit scanner failed (exit {audit.returncode}): {audit.stderr.strip()[:200]}")
+        return 2
     try:
         audit_data: Any = json.loads(audit.stdout)
     except json.JSONDecodeError:
@@ -231,16 +230,20 @@ def main() -> int:
             print(f"ERROR: {COMPOSER_LOCK} must contain a JSON object (EG-SEC-32)")
             return 2
         findings = collect_vulnerabilities(audit_data, lock_data)
-        allowlist = load_allowlist(REPO_ROOT)
+        entries = known_unfixed.load_entries(REPO_ROOT)
     except (json.JSONDecodeError, ValueError) as eval_error:
-        print(f"ERROR: cannot evaluate audit output: {eval_error}")
+        print(f"ERROR: cannot evaluate audit output or known-unfixed state: {eval_error}")
         return 2
-    errors = audit_errors(findings, allowlist)
+    errors = audit_errors(findings, entries)
+    errors.extend(known_unfixed.verify_issues(entries))
     for error in errors:
         print(f"ERROR: {error}")
     if errors:
         return 1
-    print(f"Composer audit clean: {len(findings)} vulnerabilities, {len(allowlist)} allowlisted (EG-SEC-32).")
+    print(
+        f"Composer audit clean: {len(findings)} vulnerabilities, "
+        f"{len(entries)} known-unfixed entries (EG-SEC-32)."
+    )
     return 0
 
 

@@ -25,6 +25,7 @@ concurrency:
 permissions:
   contents: read
   pull-requests: read
+  issues: read
 
 jobs:
   all-checks:
@@ -129,6 +130,8 @@ jobs:
       - name: Check Python code documentation (COD-60)
         run: python3 .github/workflows/tools/check_docstrings.py
       - name: Check Python dependency vulnerability audit (SEC-32)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 .github/workflows/tools/check_dependency_audit.py
 
   # Repository contract: file existence, dependabot configuration, project
@@ -229,6 +232,8 @@ jobs:
           php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
           php .github/workflows/tools/check-coverage-floor.php build/coverage/clover.xml 80
       - name: Composer dependency vulnerability audit with known-unfixed state (SEC-32)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 .github/workflows/tools/check_composer_audit.py
 
   semgrep:

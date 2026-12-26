@@ -113,10 +113,14 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   DOC-32, LAW-20, SEC-10, and SEC-12 use their repository gates, with redaction tests for authorship failures. ADR-0011 records the layer contract, approved
   deviations, and fail-closed configuration behavior; unit and real-HTTP tests cover the strict configuration contract. Block B1 adds strict typing (COD-20,
   mypy --strict) and the Python coverage floor (COD-51, coverage.py). Block B2 adds the supply-chain gates: pinned installs and Docker image digest verification
-  (COD-21, `check_pinned_installs.py` adapted from the EG template with Docker digest scanning), third-party license completeness across requirements-ci.txt and
-  composer.json (LAW-21, `check_third_party_licenses.py` adapted with composer.json parsing), and dependency vulnerability audits with known-unfixed.json state
-  handling for both pip (SEC-32, `check_dependency_audit.py` byte-verbatim from EG) and Composer (SEC-32, repo-owned `check_composer_audit.py`). Each gate has
-  focused positive and negative unit tests in `tests/`.
+  (COD-21, `check_pinned_installs.py` adapted from the EG template with Docker digest scanning covering plain, quoted-key, and YAML sequence forms with a full
+  64-hex digest anchored at the end of the scalar), third-party license completeness across requirements-ci.txt and composer.json direct dependencies (LAW-21,
+  `check_third_party_licenses.py` adapted with composer.json parsing and structured Package/License/Provenance table evidence), and dependency vulnerability
+  audits with known-unfixed.json state handling for both pip (SEC-32, `check_dependency_audit.py` adapted from EG using the shared `known_unfixed` module) and
+  Composer (SEC-32, repo-owned `check_composer_audit.py`). The known-unfixed state model requires ecosystem, id, package, version, issue, and reason per entry;
+  matches by ecosystem + id + package + version; detects stale entries per ecosystem; verifies referenced issues are open and security-labeled through the
+  GitHub API; and uses a fail-closed fix-availability tri-state (strict `<X` upper bounds identify fixes; inclusive bounds, wildcards, and unparseable
+  constraints yield UNKNOWN, never proof of no fix). Each gate has focused positive and negative unit tests in `tests/`.
 - [Issue #91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91): `tests/Unit/Account/` covers the account list model (`BackupAccountListTest`,
   `BackupAccountTest`), password policy (`PasswordPolicyTest`: minimum length 16, instance policy event honoured), and password generation
   (`PasswordGeneratorTest`: 32 characters, no `:` in the alphabet). `tests/Unit/Auth/BackupAccountAuthTest.php` covers credential verification against the
@@ -165,6 +169,7 @@ the repository root unless noted.
   [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification: `composer run lint`, `composer run psalm`, `composer run test:unit`,
   `composer run test:coverage:floor`, `python3 .github/workflows/tools/check_composer_audit.py`, and
   `php .github/workflows/tools/check_php_contracts.php <rule>`.
+
 - **Python contract gates** (EG / `DEV-50: Python contracts pass (COD-11, COD-20, COD-31, COD-40, COD-51, COD-60)`): file layout, strict typing (mypy --strict),
   distinct return types, exception handling, 80% coverage floor (coverage.py), complete documentation, and pip dependency audit with known-unfixed state
   (SEC-32) for the pipeline assistants and their root tests. Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification
@@ -172,15 +177,31 @@ the repository root unless noted.
   `python3 .github/workflows/tools/check_strict_typing.py`, `python3 .github/workflows/tools/check_return_types.py`,
   `python3 .github/workflows/tools/check_exception_handling.py`, `python3 .github/workflows/tools/check_coverage_floor.py`,
   `python3 .github/workflows/tools/check_docstrings.py`, and `python3 .github/workflows/tools/check_dependency_audit.py`.
+
 - **Supply-chain gates** (EG / `DEV-50: repository contracts are met`, `DEV-50: Python contracts pass`, `DEV-50: PHP quality gates pass`): pinned install and
-  Docker image digest verification (COD-21), third-party license completeness across Python and PHP manifests (LAW-21), and dependency vulnerability audits with
-  known-unfixed state for both pip and Composer (SEC-32). Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification (all
-  commands run from the repository root): `python3 .github/workflows/tools/check_pinned_installs.py`,
-  `python3 .github/workflows/tools/check_third_party_licenses.py`, `python3 .github/workflows/tools/check_dependency_audit.py` (requires pip-audit from
-  requirements-ci.txt), and `python3 .github/workflows/tools/check_composer_audit.py` (requires Composer on PATH or a composer.phar).
+  Docker image digest verification (COD-21), third-party license completeness across Python and PHP direct manifest dependencies (LAW-21), and dependency
+  vulnerability audits with known-unfixed state for both pip and Composer (SEC-32). Owning issue:
+  [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification (all commands run from the repository root):
+  `python3 .github/workflows/tools/check_pinned_installs.py`, `python3 .github/workflows/tools/check_third_party_licenses.py`,
+  `python3 .github/workflows/tools/check_dependency_audit.py` (requires pip-audit from requirements-ci.txt), and
+  `python3 .github/workflows/tools/check_composer_audit.py` (requires Composer on PATH or a composer.phar).
+
+  **Direct-dependency scope (owner-selected interpretation boundary):** EG-LAW-21 covers DIRECT manifest pins only — `requirements-ci.txt` entries and
+  `composer.json` `require`/`require-dev` — and DIRECT license entries in THIRD-PARTY-LICENSES.md tables. Transitive dependencies are intentionally out of
+  scope: no transitive Python lockfile is added and the license inventory is not expanded to transitive packages.
+
+  **Known-unfixed state model (EG-SEC-32):** `known-unfixed.json` at the repository root is shared by the pip and Composer audit gates. Every entry requires
+  nonempty string fields `ecosystem` (`pip` or `composer`), `id`, `package`, `version` (locked/audited), `issue` (`#N` or GitHub issue URL), and `reason`;
+  malformed entries fail closed. Entries match findings by ecosystem + id + package + version, so one ecosystem or version cannot authorize another. Stale
+  entries (no longer matching a current finding of their ecosystem) fail with removal instructions. When entries exist, each referenced issue is verified
+  through the GitHub API to be open and carry the `security` label (requires `issues: read` permission and `GITHUB_TOKEN`); empty state needs no network access.
+  Fix availability is a fail-closed tri-state: strict `<X` upper bounds identify X as a fix; inclusive bounds (`<=X`), wildcards, exact versions, and
+  unparseable constraints yield UNKNOWN, which fails closed for allowlisted entries. Scanner exit codes other than 0/1 fail closed even with valid JSON.
+
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
+
 - **Repository contract and generic quality gates** (EG / `DEV-50: quality gates pass`, `DEV-50: repository contracts are met`,
   `DEV-31: PR type and label are set`): required files, SPDX headers, markdownlint, mdformat, commit messages, PR metadata, documentation links (DOC-32),
   contributor completeness (LAW-20), secret scanning (SEC-10), authorship placement (SEC-12), pinned installs and Docker image digests (COD-21), and third-party
@@ -189,23 +210,29 @@ the repository root unless noted.
   `python3 .github/workflows/tools/check_spdx_headers.py`, `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`,
   `mdformat --check`, `check_doc_links.py`, `check_authors.py`, `check_secrets.py`, `check_authorship.py`, `check_pinned_installs.py`, and
   `check_third_party_licenses.py`.
+
 - **Coding-direct checks** (Product / `product: PHP syntax and manifest are valid`, `product: pipeline tool tests pass`): PHP lint, info.xml validation, and
   pipeline-tool contract tests. Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
   [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification: `composer run lint`, `python3 -m unittest discover -s tests -p 'test_*.py'`.
+
 - **Focused real-HTTP verification** of the exact app revision with master-key encryption on NC 35 (Nextcloud / `verify NC 35 encryption=master`). Owning issue:
   [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification: `cd build/test-instance && ./regression-test.sh` (encryption modes per
   [build/test-instance/README.md](../build/test-instance/README.md)).
+
 - **Performance probes** without encryption on NC 35 (Nextcloud / `performance NC 35 no encryption`). Owning issue:
   [#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68). Verification: `./performance-test.sh <project> <compose-file> <port>` from
   `build/test-instance/` (dataset and thresholds via the `NC_PERF_*` variables documented there).
+
 - **Full-cycle pull verification** on NC 34/35 with pinned rclone (Nextcloud / `full cycle NC 34`, `full cycle NC 35`). Owning issues:
   [#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25). Verification:
   `RUN_RCLONE=1 ./regression-test.sh ... master` and `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` from `build/test-instance/`.
+
 - **Private acceptance** on reproducible private infrastructure (planned, no public workflow yet). Owning issues:
   [#29](https://github.com/johkoenig/nextcloud-webdavbackup/issues/29) and [#35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35). Verification:
   planned; the environment must be reproducible from synthetic inputs and pin the tested app revision. The local Docker deployment tooling completed in #32
   (single container, SQLite, synthetic data) is documented in [build/test-instance/README.md](../build/test-instance/README.md#local-docker-deployment); the
   private acceptance run itself is still planned.
+
 - **Pre-public audit** before any visibility change (planned, no CI gate). Owning issue: [#14](https://github.com/johkoenig/nextcloud-webdavbackup/issues/14).
   Verification: planned; audit evidence must be reproducible before the repository becomes public.
 

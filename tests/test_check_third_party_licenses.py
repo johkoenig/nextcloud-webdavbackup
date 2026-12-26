@@ -2,10 +2,11 @@
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 """Tests for .github/workflows/tools/check_third_party_licenses.py (EG-LAW-21).
 
-Adapted from the EG template's test_check_third_party_licenses.py (MIT): the
-requirements parsing and license matching test cases are unchanged; this
-repository adds composer.json parsing test cases for the adapted
-declared_dependencies_composer.
+Adapted from the EG template's test_check_third_party_licenses.py (MIT).
+The requirements and composer parsing test cases are retained; the license
+matching tests now use structured Package/License/Provenance tables and
+include negative controls for name-only prose, missing license, missing
+provenance, and substring collisions.
 """
 
 import io
@@ -15,6 +16,20 @@ from unittest.mock import patch
 
 import support  # noqa: F401  # puts .github/workflows/tools on sys.path for tool imports
 import check_third_party_licenses as tpl
+
+HEADER = "| Package | License | Provenance |\n| --- | --- | --- |\n"
+
+
+def table(*rows: str) -> str:
+    """Build a structured license table with the standard header.
+
+    Args:
+        *rows (str): Data row contents without surrounding pipes.
+
+    Returns:
+        str: A Markdown table with Package/License/Provenance header.
+    """
+    return HEADER + "".join(f"| {row} |\n" for row in rows)
 
 
 class DeclaredDependenciesTests(unittest.TestCase):
@@ -65,32 +80,98 @@ class DeclaredDependenciesComposerTests(unittest.TestCase):
             tpl.declared_dependencies_composer('{"require": ["not-an-object"]}')
 
 
-class LicenseErrorsTests(unittest.TestCase):
-    """Dependency names must appear in the licenses document."""
+class ParseLicenseEntriesTests(unittest.TestCase):
+    """Structured table parsing extracts package/license/provenance entries."""
 
-    def test_listed_dependency_passes(self) -> None:
-        text = "| [mdformat](https://pypi.org/project/mdformat/) | formatter | MIT |\n"
+    def test_standard_table_parsed(self) -> None:
+        text = table("mdformat | MIT | [PyPI](https://pypi.org/project/mdformat/)")
+        entries = tpl.parse_license_entries(text)
+        self.assertIn("mdformat", entries)
+        license_text, provenance = entries["mdformat"]
+        self.assertEqual("MIT", license_text)
+        self.assertIn("https://pypi.org/project/mdformat/", provenance)
+
+    def test_linked_package_name_parsed(self) -> None:
+        text = table("[mdformat](https://pypi.org/project/mdformat/) | MIT | [PyPI](https://pypi.org/project/mdformat/)")
+        entries = tpl.parse_license_entries(text)
+        self.assertIn("mdformat", entries)
+
+    def test_prose_not_parsed(self) -> None:
+        text = "coverage is used by the project for measurement.\n"
+        self.assertEqual({}, tpl.parse_license_entries(text))
+
+    def test_table_without_provenance_column_ignored(self) -> None:
+        text = "| Package | License |\n| --- | --- |\n| mdformat | MIT |\n"
+        self.assertEqual({}, tpl.parse_license_entries(text))
+
+    def test_case_insensitive_headers(self) -> None:
+        text = "| package | license | provenance |\n| --- | --- | --- |\n| mdformat | MIT | https://pypi.org/project/mdformat/ |\n"
+        entries = tpl.parse_license_entries(text)
+        self.assertIn("mdformat", entries)
+
+
+class LicenseErrorsTests(unittest.TestCase):
+    """Dependency names need structured license and provenance evidence."""
+
+    def test_structured_entry_passes(self) -> None:
+        text = table("mdformat | MIT | [PyPI](https://pypi.org/project/mdformat/)")
         self.assertEqual([], tpl.license_errors(["mdformat"], text))
 
-    def test_missing_dependency_fails(self) -> None:
-        errors = tpl.license_errors(["coverage"], "| mdformat | MIT |\n")
+    def test_raw_url_provenance_passes(self) -> None:
+        text = table("mdformat | MIT | https://pypi.org/project/mdformat/")
+        self.assertEqual([], tpl.license_errors(["mdformat"], text))
+
+    def test_case_insensitive_package_match(self) -> None:
+        text = table("Markdown-it-py | MIT | https://example.com/parser")
+        self.assertEqual([], tpl.license_errors(["markdown-it-py"], text))
+
+    def test_composer_package_name_passes(self) -> None:
+        text = table("sabre/dav | BSD-3-Clause | [Packagist](https://packagist.org/packages/sabre/dav)")
+        self.assertEqual([], tpl.license_errors(["sabre/dav"], text))
+
+    def test_name_only_prose_fails(self) -> None:
+        """Regression: a bare prose mention previously satisfied the check."""
+        text = "coverage is used by the project for code measurement.\n"
+        errors = tpl.license_errors(["coverage"], text)
         self.assertTrue(any("coverage" in error for error in errors))
 
-    def test_substring_does_not_count(self) -> None:
+    def test_missing_dependency_fails(self) -> None:
+        text = table("mdformat | MIT | https://pypi.org/project/mdformat/")
+        errors = tpl.license_errors(["coverage"], text)
+        self.assertTrue(any("coverage" in error for error in errors))
+
+    def test_missing_license_fails(self) -> None:
+        text = table("mdformat |  | [PyPI](https://pypi.org/project/mdformat/)")
+        errors = tpl.license_errors(["mdformat"], text)
+        self.assertTrue(any("empty license" in error for error in errors))
+
+    def test_missing_provenance_fails(self) -> None:
+        text = table("mdformat | MIT | PyPI")
+        errors = tpl.license_errors(["mdformat"], text)
+        self.assertTrue(any("provenance" in error for error in errors))
+
+    def test_provenance_without_url_fails(self) -> None:
+        text = table("mdformat | MIT | see the website")
+        errors = tpl.license_errors(["mdformat"], text)
+        self.assertTrue(any("provenance" in error for error in errors))
+
+    def test_substring_collision_fails(self) -> None:
         """mdformat-gfm listed does not satisfy a mdformat requirement."""
-        text = "| [mdformat-gfm](https://pypi.org/project/mdformat-gfm/) | plugin | MIT |\n"
+        text = table("mdformat-gfm | MIT | [PyPI](https://pypi.org/project/mdformat-gfm/)")
         errors = tpl.license_errors(["mdformat"], text)
         self.assertTrue(any("mdformat" in error for error in errors))
 
-    def test_case_insensitive(self) -> None:
-        text = "| [Markdown-it-py](https://example.com) | parser | MIT |\n"
-        self.assertEqual([], tpl.license_errors(["markdown-it-py"], text))
+    def test_license_only_row_fails(self) -> None:
+        """A row naming the package and license but no provenance URL fails."""
+        text = table("mdformat | MIT | n/a")
+        errors = tpl.license_errors(["mdformat"], text)
+        self.assertTrue(any("provenance" in error for error in errors))
 
-    def test_composer_package_name_matching(self) -> None:
-        text = "| [sabre/dav](https://github.com/sabre-io/dav) | WebDAV | BSD-3-Clause |\n"
-        self.assertEqual([], tpl.license_errors(["sabre/dav"], text))
-        errors = tpl.license_errors(["sabre/event"], text)
-        self.assertTrue(any("sabre/event" in error for error in errors))
+    def test_provenance_only_row_fails(self) -> None:
+        """A row naming the package and URL but no license fails."""
+        text = table("mdformat |  | [PyPI](https://pypi.org/project/mdformat/)")
+        errors = tpl.license_errors(["mdformat"], text)
+        self.assertTrue(any("license" in error for error in errors))
 
 
 class MainTests(unittest.TestCase):

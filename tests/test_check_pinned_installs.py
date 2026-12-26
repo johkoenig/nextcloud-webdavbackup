@@ -4,7 +4,9 @@
 
 Adapted from the EG template's test_check_pinned_installs.py (MIT): the
 workflow and requirements test cases are unchanged; this repository adds
-Docker image digest test cases for the adapted check_docker_image_text.
+Docker image digest test cases for the adapted check_docker_image_text,
+including negative controls for quoted-key form, YAML sequence form, and
+digest-plus-trailing-junk bypasses.
 """
 
 import io
@@ -14,6 +16,8 @@ from unittest.mock import patch
 
 import support  # noqa: F401  # puts .github/workflows/tools on sys.path for tool imports
 import check_pinned_installs as pins
+
+DIGEST = "36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441"
 
 
 class WorkflowTextTests(unittest.TestCase):
@@ -60,7 +64,15 @@ class DockerImageTextTests(unittest.TestCase):
     """Docker image references must be digest-pinned (repo adaptation)."""
 
     def test_digest_pinned_image_passes(self) -> None:
-        text = "    image: nextcloud:34-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441\n"
+        text = f"    image: nextcloud:34-apache@sha256:{DIGEST}\n"
+        self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
+
+    def test_quoted_value_digest_pinned_passes(self) -> None:
+        text = f'    image: "nextcloud:34-apache@sha256:{DIGEST}"\n'
+        self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
+
+    def test_single_quoted_value_digest_pinned_passes(self) -> None:
+        text = f"    image: 'nextcloud:34-apache@sha256:{DIGEST}'\n"
         self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
 
     def test_tag_only_image_fails(self) -> None:
@@ -79,6 +91,57 @@ class DockerImageTextTests(unittest.TestCase):
         errors = pins.check_docker_image_text(text, "docker-compose.yml")
         self.assertEqual(1, len(errors))
 
+    def test_double_quoted_key_unpinned_fails(self) -> None:
+        """Regression: `"image": nginx` bypassed the plain-key regex."""
+        text = '    "image": nginx\n'
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+        self.assertIn("not digest-pinned", errors[0])
+
+    def test_single_quoted_key_unpinned_fails(self) -> None:
+        """Regression: `'image': nginx` bypassed the plain-key regex."""
+        text = "    'image': nginx\n"
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+        self.assertIn("not digest-pinned", errors[0])
+
+    def test_double_quoted_key_pinned_passes(self) -> None:
+        text = f'    "image": "nginx@sha256:{DIGEST}"\n'
+        self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
+
+    def test_sequence_form_unpinned_fails(self) -> None:
+        """Regression: `- image: redis:7` bypassed the plain-mapping regex."""
+        text = "    - image: redis:7\n"
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+        self.assertIn("not digest-pinned", errors[0])
+
+    def test_sequence_form_pinned_passes(self) -> None:
+        text = f"    - image: redis:7@sha256:{DIGEST}\n"
+        self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
+
+    def test_digest_plus_trailing_junk_fails(self) -> None:
+        """Regression: a valid digest prefix followed by junk was accepted."""
+        text = f"    image: nginx@sha256:{DIGEST}junk\n"
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+        self.assertIn("not digest-pinned", errors[0])
+
+    def test_digest_plus_trailing_space_junk_fails(self) -> None:
+        text = f"    image: nginx@sha256:{DIGEST} extra\n"
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+
+    def test_digest_inside_quotes_plus_trailing_junk_fails(self) -> None:
+        text = f'    image: "nginx@sha256:{DIGEST}"junk\n'
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+
+    def test_uppercase_digest_fails(self) -> None:
+        text = f"    image: nginx@sha256:{DIGEST.upper()}\n"
+        errors = pins.check_docker_image_text(text, "docker-compose.yml")
+        self.assertEqual(1, len(errors))
+
     def test_comment_lines_ignored(self) -> None:
         text = "# image: not-a-real-image\n  # image: also-not-real\n"
         self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
@@ -87,11 +150,15 @@ class DockerImageTextTests(unittest.TestCase):
         text = "services:\n  nextcloud:\n    restart: unless-stopped\n    ports:\n      - \"8080:80\"\n"
         self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
 
+    def test_similar_key_names_ignored(self) -> None:
+        text = "    my_image: nginx\n    image_pull_policy: Always\n    someimage: value\n"
+        self.assertEqual([], pins.check_docker_image_text(text, "docker-compose.yml"))
+
     def test_multiple_images_all_checked(self) -> None:
         text = (
-            "    image: nextcloud:34-apache@sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441\n"
+            f"    image: nextcloud:34-apache@sha256:{DIGEST}\n"
             "    image: mariadb:11\n"
-            "    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe\n"
+            f"    image: redis:7-alpine@sha256:{DIGEST}\n"
         )
         errors = pins.check_docker_image_text(text, "docker-compose.yml")
         self.assertEqual(1, len(errors))

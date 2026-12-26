@@ -5,15 +5,21 @@
 Adapted from the EG template's check_pinned_installs.py (MIT): the workflow
 install-command and requirements-file pinning checks are unchanged; this
 repository adds Docker image digest verification because the template script
-does not cover container base images. Every `image:` reference in a
-git-tracked YAML file must carry an `@sha256:` digest pin.
+does not cover container base images.
 
 Scans every git-tracked workflow file for install commands: `pip install`
 package arguments must carry an `==` pin (installing from a requirements file
 via `-r` is allowed; the requirements file itself is checked separately), and
 `npx --yes <package>` must carry an `@<version>` pin. Every git-tracked
-requirements file must pin each requirement with `==`. Every git-tracked YAML
-file must pin each Docker `image:` reference with an `@sha256:` digest.
+requirements file must pin each requirement with `==`.
+
+Docker image verification covers every git-tracked YAML file. An `image:`
+reference is detected in plain mapping form (`image: nginx`), quoted-key form
+(`"image": nginx` or `'image': nginx`), and YAML sequence form
+(`- image: redis:7`). The scalar value must end with a full 64-lowercase-hex
+SHA-256 digest (`@sha256:<64 hex>`) after removing one pair of matching
+surrounding quotes; a valid digest prefix followed by trailing junk is
+rejected.
 
 Usage:
     python3 .github/workflows/tools/check_pinned_installs.py
@@ -28,8 +34,12 @@ REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file
 PIP_INSTALL = re.compile(r"\bpip(?:3)?\s+install\s+(?P<args>[^&|]+)")
 NPX_INSTALL = re.compile(r"\bnpx\s+--yes\s+(?P<pkg>\S+)")
 PINNED_NPX = re.compile(r".+@[0-9A-Za-z][0-9A-Za-z.\-]*$")
-DOCKER_IMAGE = re.compile(r"^\s*image:\s*(?P<image>\S+)")
-DOCKER_DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
+# Matches `image:` keys in plain, quoted-key, and YAML sequence form. The
+# value capture starts at the first non-whitespace character after the colon
+# and extends to end of line (trailing whitespace excluded).
+DOCKER_IMAGE = re.compile(r"^\s*(?:-\s+)?[\"']?image[\"']?\s*:\s*(?P<image>\S.*?)\s*$")
+# A full 64-lowercase-hex SHA-256 digest anchored at the end of the scalar.
+DOCKER_DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 
 def check_workflow_text(text: str, name: str) -> list[str]:
@@ -61,21 +71,43 @@ def check_workflow_text(text: str, name: str) -> list[str]:
     return errors
 
 
+def _strip_matching_quotes(value: str) -> str:
+    """Remove one pair of matching surrounding single or double quotes.
+
+    Args:
+        value (str): YAML scalar value, possibly surrounded by quotes.
+
+    Returns:
+        str: The value with one pair of matching surrounding quotes removed,
+            or the unchanged value when there are no matching quotes.
+    """
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        return value[1:-1]
+    return value
+
+
 def check_docker_image_text(text: str, name: str) -> list[str]:
     """Return pinning errors for Docker image references in one YAML file.
+
+    Detects `image:` references in plain mapping form, quoted-key form
+    (`"image":` / `'image':`), and YAML sequence form (`- image:`). The
+    scalar value must end with a full 64-lowercase-hex SHA-256 digest after
+    removing one pair of matching surrounding quotes.
 
     Args:
         text (str): YAML file content to scan for Docker `image:` references.
         name (str): Repository-relative POSIX path of the file, used in findings.
 
     Returns:
-        list[str]: One error per `image:` reference without an `@sha256:` digest pin.
+        list[str]: One error per `image:` reference without a trailing
+            `@sha256:<64 hex>` digest pin.
     """
     errors = []
     for line in text.splitlines():
         image_match = DOCKER_IMAGE.match(line)
         if image_match:
-            image = image_match.group("image")
+            raw_value = image_match.group("image").strip()
+            image = _strip_matching_quotes(raw_value)
             if not DOCKER_DIGEST.search(image):
                 errors.append(f"{name}: Docker image is not digest-pinned: {image}")
     return errors
