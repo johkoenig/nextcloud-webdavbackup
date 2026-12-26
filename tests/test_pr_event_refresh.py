@@ -9,7 +9,7 @@ import os
 import time
 import unittest
 from contextlib import redirect_stdout
-from typing import Any
+from typing import Any, cast
 from unittest.mock import mock_open, patch
 
 import support  # noqa: F401  # puts .github/workflows/tools on sys.path for tool imports
@@ -126,7 +126,7 @@ class MainTests(unittest.TestCase):
             dict[str, Any]: The refreshed event payload parsed from the
                 concatenated chunks.
         """
-        return json.loads("".join(chunks))
+        return cast(dict[str, Any], json.loads("".join(chunks)))
 
     def test_missing_token_fails_with_permission_message(self) -> None:
         """A missing token is a configuration error and fails with guidance."""

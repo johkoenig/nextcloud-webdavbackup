@@ -4,6 +4,7 @@
 """Tests for the workflow job name check (EG-DEV-50)."""
 
 import io
+import os
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import mock_open, patch
@@ -102,8 +103,8 @@ class JobNameTests(unittest.TestCase):
         output = io.StringIO()
         content = "jobs:\n  triage:\n    name: EG-DEV-31: triage\n    runs-on: linux\n"
         with (
-            patch.object(check_workflow_job_names.os.path, "isdir", return_value=True),
-            patch.object(check_workflow_job_names.os, "listdir", return_value=["issue.yaml"]),
+            patch.object(os.path, "isdir", return_value=True),
+            patch.object(os, "listdir", return_value=["issue.yaml"]),
             patch("builtins.open", mock_open(read_data=content)),
             redirect_stdout(output),
         ):
@@ -123,8 +124,8 @@ class JobNameTests(unittest.TestCase):
             "        run: echo scan\n"
         )
         with (
-            patch.object(check_workflow_job_names.os.path, "isdir", return_value=True),
-            patch.object(check_workflow_job_names.os, "listdir", return_value=["eg.yml"]),
+            patch.object(os.path, "isdir", return_value=True),
+            patch.object(os, "listdir", return_value=["eg.yml"]),
             patch("builtins.open", mock_open(read_data=content)),
             redirect_stdout(output),
         ):
@@ -142,9 +143,9 @@ class JobNameTests(unittest.TestCase):
         """The entry point fails when a workflow job lacks a name."""
         output = io.StringIO()
         with (
-            patch.object(check_workflow_job_names.os.path, "isdir", return_value=True),
+            patch.object(os.path, "isdir", return_value=True),
             patch.object(
-                check_workflow_job_names.os,
+                os,
                 "listdir",
                 return_value=["ci.yml"],
             ),

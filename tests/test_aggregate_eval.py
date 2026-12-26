@@ -83,7 +83,7 @@ class EvaluateTests(unittest.TestCase):
 
     def test_missing_result_fails(self) -> None:
         """A need entry without a result is treated as unknown and fails."""
-        needs = {"a": {}}
+        needs: dict[str, dict[str, str]] = {"a": {}}
         ok, failures = aggregate_eval.evaluate(needs, "pull_request")
         self.assertFalse(ok)
         self.assertEqual(["a=unknown"], failures)

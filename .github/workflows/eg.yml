@@ -107,7 +107,7 @@ jobs:
 
   # Python pipeline assistants use file-level contracts, not PHP layer rules.
   python-contracts:
-    name: "DEV-50: Python contracts pass (COD-11, COD-31, COD-40, COD-60)"
+    name: "DEV-50: Python contracts pass (COD-11, COD-20, COD-31, COD-40, COD-51, COD-60)"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -118,10 +118,14 @@ jobs:
         run: python3 -m pip install -r requirements-ci.txt
       - name: Check Python file layout (COD-11)
         run: python3 -m unittest discover -s tests -p 'test_python_layout.py' -v
+      - name: Check Python strict typing (COD-20)
+        run: python3 .github/workflows/tools/check_strict_typing.py
       - name: Check Python return types (COD-31)
         run: python3 .github/workflows/tools/check_return_types.py
       - name: Check Python exception handling (COD-40)
         run: python3 .github/workflows/tools/check_exception_handling.py
+      - name: Check Python coverage floor (COD-51)
+        run: python3 .github/workflows/tools/check_coverage_floor.py
       - name: Check Python code documentation (COD-60)
         run: python3 .github/workflows/tools/check_docstrings.py
 

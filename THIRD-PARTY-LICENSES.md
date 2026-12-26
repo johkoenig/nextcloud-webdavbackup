@@ -23,6 +23,7 @@ Pipeline tools in `.github/workflows/tools/`, verbatim from the template unless 
 - `check_pr_issue_ref.py` (EG-DEV-30)
 - `check_spdx_headers.py` (EG-LAW-11), adapted: the file classification is extended for this PHP/Nextcloud repository and unclassified tracked files are
   reported instead of silently ignored; the header validation is unchanged
+- `check_strict_typing.py` (EG-COD-20)
 - `check_workflow_hygiene.py` (EG-SEC-22)
 - `compact_tables.py` (EG-DOC-31)
 - `issue_triage_bot.py` (EG-DEV-31)
@@ -40,8 +41,8 @@ Root configuration, verbatim unless noted:
 Test suite in `tests/`, from the same repository's `tests/` directory:
 
 - `support.py`, `test_check_action_pins.py`, `test_check_ai_attribution.py`, `test_check_branch_name.py`, `test_check_changelog.py`, `test_check_eg_config.py`,
-  `test_eg_config.py`, `test_check_issue_metadata.py`, `test_check_pr_issue_ref.py`, `test_check_workflow_hygiene.py`, `test_compact_tables.py`,
-  `test_issue_triage_bot.py`, verbatim
+  `test_eg_config.py`, `test_check_issue_metadata.py`, `test_check_pr_issue_ref.py`, `test_check_strict_typing.py`, `test_check_workflow_hygiene.py`,
+  `test_compact_tables.py`, `test_issue_triage_bot.py`, verbatim
 - `test_check_spdx_headers.py` (EG-LAW-11), adapted to the extended file classification of `check_spdx_headers.py`
 
 `.github/workflows/issue.yaml` is adapted from the same repository (`.github/workflows/issue.yaml`, MIT license); the adaptation uses this repository's pinned
