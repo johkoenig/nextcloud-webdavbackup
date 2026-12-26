@@ -11,6 +11,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Added
 
+- EG Block-B2 supply-chain gates: pinned installs and Docker digests (EG-COD-21), license completeness (EG-LAW-21), and pip/Composer audits with known-unfixed
+  state (EG-SEC-32) ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - EG Block-B1 gates: strict typing (EG-COD-20, mypy --strict) and Python coverage floor (EG-COD-51, coverage.py) for the pipeline tools
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - EG Block-A gates for PHP/Python structure, types, exceptions, documentation, links, authors, secrets, and authorship
@@ -25,6 +27,8 @@ follow SemVer, and release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
+- Composer audit gate replaced with the state-aware `check_composer_audit.py` (EG-SEC-32): evaluates advisories against `known-unfixed.json` and re-evaluates
+  fix availability on every run instead of blocking on any advisory ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - Layered manifest/domain architecture with a shared application ID and strict exposed-home configuration
   ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - SPDX provenance differentiated: verbatim EG copies keep MIT/EG attribution; own and adapted files use AGPL/WebDAV Backup contributors

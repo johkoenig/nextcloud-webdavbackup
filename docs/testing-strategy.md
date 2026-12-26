@@ -111,7 +111,12 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   and thrown-exception types (COD-31), exception handling (COD-40), and complete documentation (COD-60). `tests/Unit/Tools/PhpContractTest.php` covers positive
   and negative synthetic fixtures and CLI exit codes 0/1/2. Python file layout, return types, exception handling, and documentation use the adopted EG gates;
   DOC-32, LAW-20, SEC-10, and SEC-12 use their repository gates, with redaction tests for authorship failures. ADR-0011 records the layer contract, approved
-  deviations, and fail-closed configuration behavior; unit and real-HTTP tests cover the strict configuration contract.
+  deviations, and fail-closed configuration behavior; unit and real-HTTP tests cover the strict configuration contract. Block B1 adds strict typing (COD-20,
+  mypy --strict) and the Python coverage floor (COD-51, coverage.py). Block B2 adds the supply-chain gates: pinned installs and Docker image digest verification
+  (COD-21, `check_pinned_installs.py` adapted from the EG template with Docker digest scanning), third-party license completeness across requirements-ci.txt and
+  composer.json (LAW-21, `check_third_party_licenses.py` adapted with composer.json parsing), and dependency vulnerability audits with known-unfixed.json state
+  handling for both pip (SEC-32, `check_dependency_audit.py` byte-verbatim from EG) and Composer (SEC-32, repo-owned `check_composer_audit.py`). Each gate has
+  focused positive and negative unit tests in `tests/`.
 - [Issue #91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91): `tests/Unit/Account/` covers the account list model (`BackupAccountListTest`,
   `BackupAccountTest`), password policy (`PasswordPolicyTest`: minimum length 16, instance policy event honoured), and password generation
   (`PasswordGeneratorTest`: 32 characters, no `:` in the alphabet). `tests/Unit/Auth/BackupAccountAuthTest.php` covers credential verification against the
@@ -154,27 +159,36 @@ Every gate and acceptance layer has an owning issue and a current verification c
 the repository root unless noted.
 
 - **PHP quality gates** (EG / `DEV-50: PHP quality gates pass`, `SEC-20: Semgrep PHP SAST gate is green`): composer validate, lockfile install, the COD-10,
-  COD-11, COD-31, COD-40, and COD-60 parser-based contracts, Psalm, unit tests with the 80% coverage floor, composer audit, Semgrep SAST. Owning issues:
-  [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
-  [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
-  `composer run lint`, `composer run psalm`, `composer run test:unit`, `composer run test:coverage:floor`, `composer audit`, and
+  COD-11, COD-31, COD-40, and COD-60 parser-based contracts, Psalm, unit tests with the 80% coverage floor, Composer dependency audit with known-unfixed state
+  (SEC-32), Semgrep SAST. Owning issues: [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3),
+  [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4), [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6),
+  [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification: `composer run lint`, `composer run psalm`, `composer run test:unit`,
+  `composer run test:coverage:floor`, `python3 .github/workflows/tools/check_composer_audit.py`, and
   `php .github/workflows/tools/check_php_contracts.php <rule>`.
 - **Python contract gates** (EG / `DEV-50: Python contracts pass (COD-11, COD-20, COD-31, COD-40, COD-51, COD-60)`): file layout, strict typing (mypy --strict),
-  distinct return types, exception handling, 80% coverage floor (coverage.py), and complete documentation for the pipeline assistants and their root tests.
-  Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification (all commands run from the repository root):
-  `python3 -m unittest discover -s tests -p 'test_python_layout.py'`, `python3 .github/workflows/tools/check_strict_typing.py`,
-  `python3 .github/workflows/tools/check_return_types.py`, `python3 .github/workflows/tools/check_exception_handling.py`,
-  `python3 .github/workflows/tools/check_coverage_floor.py`, and `python3 .github/workflows/tools/check_docstrings.py`.
+  distinct return types, exception handling, 80% coverage floor (coverage.py), complete documentation, and pip dependency audit with known-unfixed state
+  (SEC-32) for the pipeline assistants and their root tests. Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification
+  (all commands run from the repository root): `python3 -m unittest discover -s tests -p 'test_python_layout.py'`,
+  `python3 .github/workflows/tools/check_strict_typing.py`, `python3 .github/workflows/tools/check_return_types.py`,
+  `python3 .github/workflows/tools/check_exception_handling.py`, `python3 .github/workflows/tools/check_coverage_floor.py`,
+  `python3 .github/workflows/tools/check_docstrings.py`, and `python3 .github/workflows/tools/check_dependency_audit.py`.
+- **Supply-chain gates** (EG / `DEV-50: repository contracts are met`, `DEV-50: Python contracts pass`, `DEV-50: PHP quality gates pass`): pinned install and
+  Docker image digest verification (COD-21), third-party license completeness across Python and PHP manifests (LAW-21), and dependency vulnerability audits with
+  known-unfixed state for both pip and Composer (SEC-32). Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification (all
+  commands run from the repository root): `python3 .github/workflows/tools/check_pinned_installs.py`,
+  `python3 .github/workflows/tools/check_third_party_licenses.py`, `python3 .github/workflows/tools/check_dependency_audit.py` (requires pip-audit from
+  requirements-ci.txt), and `python3 .github/workflows/tools/check_composer_audit.py` (requires Composer on PATH or a composer.phar).
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
 - **Repository contract and generic quality gates** (EG / `DEV-50: quality gates pass`, `DEV-50: repository contracts are met`,
   `DEV-31: PR type and label are set`): required files, SPDX headers, markdownlint, mdformat, commit messages, PR metadata, documentation links (DOC-32),
-  contributor completeness (LAW-20), secret scanning (SEC-10), and authorship placement (SEC-12). Owning issues:
-  [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7),
-  [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification: `python3 .github/workflows/tools/check_spdx_headers.py`,
-  `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`, `mdformat --check`, `check_doc_links.py`, `check_authors.py`,
-  `check_secrets.py`, and `check_authorship.py`.
+  contributor completeness (LAW-20), secret scanning (SEC-10), authorship placement (SEC-12), pinned installs and Docker image digests (COD-21), and third-party
+  license completeness (LAW-21). Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
+  [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
+  `python3 .github/workflows/tools/check_spdx_headers.py`, `.github/workflows/tools/lint-commit-messages.sh <rev-range>`, `markdownlint-cli2`,
+  `mdformat --check`, `check_doc_links.py`, `check_authors.py`, `check_secrets.py`, `check_authorship.py`, `check_pinned_installs.py`, and
+  `check_third_party_licenses.py`.
 - **Coding-direct checks** (Product / `product: PHP syntax and manifest are valid`, `product: pipeline tool tests pass`): PHP lint, info.xml validation, and
   pipeline-tool contract tests. Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
   [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification: `composer run lint`, `python3 -m unittest discover -s tests -p 'test_*.py'`.
