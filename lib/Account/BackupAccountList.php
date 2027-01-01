@@ -17,9 +17,8 @@ use OCP\IAppConfig;
  *
  * The account list is a JSON array stored under a single app config key. M1
  * ships with exactly one account, handle `backup` (lowercase); further accounts
- * are appended post-M1 without a model change (ADR-0003). This replaces the
- * transitional spike config keys `basic_auth_handle` and
- * `basic_auth_password_hash`.
+ * are appended post-M1 without a model change (ADR-0003). The list is the
+ * only persistent account model; no Nextcloud user backend is involved.
  *
  * @api Instantiated by the Nextcloud DI container.
  */
@@ -106,7 +105,7 @@ final class BackupAccountList {
     }
 
     /**
-     * Sets or rotates the password hash of the single M1 account.
+     * Sets or rotates the M1 account password and preserves other list entries.
      *
      * @param string $passwordHash New IHasher hash; plaintext passwords are never accepted here
      * @return BackupAccount Newly stored M1 account entry
@@ -114,7 +113,12 @@ final class BackupAccountList {
      */
     public function setPassword(string $passwordHash): BackupAccount {
         $account = new BackupAccount(self::M1_HANDLE, $passwordHash);
-        $this->save([$account]);
+        $accounts = array_values(array_filter(
+            $this->list(),
+            static fn (BackupAccount $existing): bool => !hash_equals($existing->handle, self::M1_HANDLE),
+        ));
+        $accounts[] = $account;
+        $this->save($accounts);
         return $account;
     }
 
@@ -125,13 +129,5 @@ final class BackupAccountList {
      */
     public function hasAccounts(): bool {
         return $this->list() !== [];
-    }
-
-    /**
-     * Removes the transitional spike keys after the M1 account model takes over.
-     */
-    public function removeSpikeKeys(): void {
-        $this->config->deleteKey(AppId::VALUE, 'basic_auth_handle');
-        $this->config->deleteKey(AppId::VALUE, 'basic_auth_password_hash');
     }
 }

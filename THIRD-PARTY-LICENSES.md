@@ -26,7 +26,8 @@ The human review uses these authoritative references; inclusion in a license lis
 | Component or license | Current use | Evidence and review boundary |
 |---|---|---|
 | MIT, BSD, Apache-2.0, PSF-2.0 | Composer/Python dependencies and adapted Engineering Guidelines source | Review the actual license texts, provenance, and notice obligations; no compatibility claim rests on the inventory alone. |
-| AGPL-3.0-only and AGPL-3.0-or-later | Nextcloud server and OCP | Both use the AGPLv3 family and the product's or-later grant includes v3; combined-work obligations still require human review. |
+| AGPL-3.0-only and AGPL-3.0-or-later | Nextcloud server, OCP and Vue components | Both use the AGPLv3 family and the product's or-later grant includes v3; combined-work obligations still require human review. |
+| GPL-3.0-or-later | Nextcloud axios, router and localization helper packages | Review the GPLv3/AGPLv3 combined-work boundary and retain the corresponding license notices; no blanket compatibility claim is made. |
 | PHP-3.01 | PHP runtime executing the app | GNU lists PHP-3.01 as GPL-incompatible because of derived-product naming restrictions. Do not claim blanket compatibility; assess the runtime/add-on boundary. |
 | LGPL-2.1-only | Semgrep as a CI executable | GNU lists LGPL-2.1 as compatible with GPLv2/GPLv3 and permitting linking. No Semgrep source is vendored or linked into the product; confirm the separate-tool boundary. |
 | GPL-2.0-only | MariaDB as a test service | GPLv2-only is not generally compatible with AGPLv3 for a combined work. Preserve the separate service/process boundary and have it reviewed. |
@@ -119,6 +120,25 @@ GPL-2.0-only; no blanket compatibility determination is made here.
 | theseer/tokenizer | 2.0.1 | BSD-3-Clause | [locked source](https://github.com/theseer/tokenizer.git) |
 | webmozart/assert | 2.6.0 | MIT | [locked source](https://github.com/webmozarts/assert.git) |
 
+## npm dependencies
+
+Direct frontend dependencies are listed below; the complete transitive dependency tree and its exact versions are locked in `package-lock.json`.
+
+| Dependency | Version | License | Provenance |
+|---|---|---|---|
+| @nextcloud/axios | 2.6.0 | GPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/axios/v/2.6.0) |
+| @nextcloud/browserslist-config | 3.1.2 | GPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/browserslist-config/v/3.1.2) |
+| @nextcloud/eslint-config | 9.1.0 | AGPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/eslint-config/v/9.1.0) |
+| @nextcloud/l10n | 3.5.0 | GPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/l10n/v/3.5.0) |
+| @nextcloud/router | 3.2.0 | GPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/router/v/3.2.0) |
+| @nextcloud/stylelint-config | 3.2.2 | AGPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/stylelint-config/v/3.2.2) |
+| @nextcloud/vite-config | 2.5.4 | AGPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/vite-config/v/2.5.4) |
+| @nextcloud/vue | 9.15.0 | AGPL-3.0-or-later | [exact package](https://www.npmjs.com/package/@nextcloud/vue/v/9.15.0) |
+| @playwright/test | 1.66.1 | Apache-2.0 | [exact package](https://www.npmjs.com/package/@playwright/test/v/1.66.1) |
+| eslint | 10.15.0 | MIT | [exact package](https://www.npmjs.com/package/eslint/v/10.15.0) |
+| vite | 7.3.8 | MIT | [exact package](https://www.npmjs.com/package/vite/v/7.3.8) |
+| vue | 3.5.49 | MIT | [exact package](https://www.npmjs.com/package/vue/v/3.5.49) |
+
 ## Workflow, runtime, and test-service sources
 
 | Dependency | Version | License | Provenance |
@@ -135,6 +155,7 @@ GPL-2.0-only; no blanket compatibility determination is made here.
 | nextcloud:34-apache | sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441 | AGPL-3.0-only | [source 1](https://github.com/nextcloud/docker) · [source 2](https://github.com/nextcloud/server/blob/stable34/COPYING) |
 | nextcloud:35-apache | sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc | AGPL-3.0-only | [source 1](https://github.com/nextcloud/docker) · [source 2](https://github.com/nextcloud/server/blob/stable35/COPYING) |
 | node | 22.24.0 | MIT | [source 1](https://github.com/nodejs/node/blob/v22.24.0/LICENSE) |
+| node | 24.13.0 | MIT | [source 1](https://github.com/nodejs/node/blob/v24.13.0/LICENSE) |
 | php | 8.3.16 | PHP-3.01 | [source 1](https://github.com/php/php-src/blob/PHP-8.3.16/LICENSE) |
 | python | 3.12.16 | PSF-2.0 | [source 1](https://github.com/python/cpython/blob/v3.12.16/LICENSE) |
 | rclone | 1.76.0 | MIT | [source 1](https://github.com/rclone/rclone/blob/v1.76.0/COPYING) |

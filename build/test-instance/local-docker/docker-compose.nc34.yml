@@ -104,14 +104,14 @@ services:
         # before this runs, so every start provisions a completely fresh instance:
         # fresh app clone, fresh certificate, fresh users and dummy files.
         # Mirrors build/test-instance/setup.sh and regression-test.sh.
-        set -u
+        set -eu
 
         occ() {
           runuser -u www-data -- php /var/www/html/occ "$$@"
         }
 
         log() { echo "[wdb-setup] $$*"; }
-        err() { echo "[wdb-setup] ERROR: $$*" >&2; }
+        err() { echo "[wdb-setup] ERROR: $$*" >&2; exit 1; }
 
         app_dir=/var/www/html/apps/webdavbackup
 
@@ -137,10 +137,11 @@ services:
         log "Nextcloud is installed"
 
         # --- 1. tools needed for provisioning ---
-        if ! command -v git >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
-          log "installing git/openssl (one time) ..."
-          if ! apt-get update -qq || ! apt-get install -y -qq --no-install-recommends git openssl ca-certificates; then
+        if ! command -v git >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || ! command -v xz >/dev/null 2>&1; then
+          log "installing git/openssl/curl/xz (one time) ..."
+          if ! apt-get update -qq || ! apt-get install -y -qq --no-install-recommends git openssl ca-certificates curl xz-utils; then
             err "apt-get failed - no internet access from the container?"
+            exit 1
           fi
           apt-get clean
           rm -rf /var/lib/apt/lists/*
@@ -149,26 +150,68 @@ services:
         # --- 2. install the webdavbackup app (skip if already present on the volume) ---
         if [ ! -f "$$app_dir/appinfo/info.xml" ]; then
           src=""
+          rm -rf /tmp/wdb-src
           if [ -n "$${APP_SOURCE_PATH:-}" ] && [ -f "$${APP_SOURCE_PATH}/appinfo/info.xml" ]; then
-            src="$$APP_SOURCE_PATH"
-            log "copying app from mounted source $$src"
+            log "copying app from mounted source $$APP_SOURCE_PATH"
+            mkdir -p /tmp/wdb-src
+            cp -a "$$APP_SOURCE_PATH/." /tmp/wdb-src/
+            src=/tmp/wdb-src
           else
             log "cloning app repo, branch $$APP_BRANCH ..."
-            rm -rf /tmp/wdb-src
-            git clone --depth 1 --branch "$$APP_BRANCH" \
-              https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src
+            if ! git clone --depth 1 --branch "$$APP_BRANCH" \
+              https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src; then
+              err "clone failed - check APP_BRANCH and repository visibility"
+            fi
             if [ -f /tmp/wdb-src/appinfo/info.xml ]; then
               src=/tmp/wdb-src
             else
               err "clone failed - check APP_BRANCH and repository visibility"
+              exit 1
             fi
           fi
           if [ -n "$$src" ]; then
+            # Git ignores generated assets. Build them in the writable temporary
+            # copy so read-only APP_SOURCE_PATH mounts remain supported.
+            if [ ! -f "$$src/js/webdavbackup-main.mjs" ] || [ ! -f "$$src/css/webdavbackup-main.css" ]; then
+              log "building frontend assets with pinned Node.js 24.13.0 ..."
+              node_arch=x64
+              node_sha256=e798599612f4bb71333a3397ab0d095fd62214e115aea45aa858a145fc72d67e
+              case "$$(uname -m)" in
+                x86_64|amd64) ;;
+                aarch64|arm64)
+                  node_arch=arm64
+                  node_sha256=aa881151bd0f9f154a0424dd60a72e9ce10672619121658c278a24327ef46831
+                  ;;
+                *)
+                  err "unsupported CPU architecture for Node.js: $$(uname -m)"
+                  exit 1
+                  ;;
+              esac
+              node_version=24.13.0
+              node_archive="/tmp/node-v$${node_version}-linux-$${node_arch}.tar.xz"
+              if ! curl -fsSL "https://nodejs.org/dist/v$${node_version}/node-v$${node_version}-linux-$${node_arch}.tar.xz" -o "$$node_archive" \
+                || ! echo "$${node_sha256}  $$node_archive" | sha256sum -c -; then
+                err "Node.js download or checksum verification failed"
+                exit 1
+              fi
+              rm -rf /tmp/wdb-node
+              mkdir -p /tmp/wdb-node
+              if ! tar -xJf "$$node_archive" -C /tmp/wdb-node --strip-components=1; then
+                err "Node.js extraction failed"
+                exit 1
+              fi
+              if ! (cd "$$src" && export PATH="/tmp/wdb-node/bin:$$PATH" && \
+                npm ci --no-audit --no-fund --include=dev && npm run build); then
+                err "frontend dependency install or build failed"
+                exit 1
+              fi
+              rm -rf /tmp/wdb-node "$$node_archive"
+            fi
             mkdir -p "$$app_dir"
-            cp -a "$$src/appinfo" "$$src/lib" "$$app_dir/"
+            cp -a "$$src/appinfo" "$$src/lib" "$$src/templates" "$$src/js" "$$src/css" "$$app_dir/"
             chown -R www-data:www-data "$$app_dir"
             rm -rf /tmp/wdb-src
-            log "app files installed"
+            log "app files and frontend assets installed"
           fi
         fi
 
@@ -216,8 +259,10 @@ services:
 
         # --- 5. M1 backup account (account list JSON + exposed homes) ---
         if [ -f "$$app_dir/appinfo/info.xml" ]; then
-          hash=$$(runuser -u www-data -- env WDB_PW="$$BACKUP_PASSWORD" php -r \
-            'require "/var/www/html/lib/base.php"; $$h = \OCP\Server::get(\OCP\Security\IHasher::class); echo $$h->hash(getenv("WDB_PW"));')
+          if ! hash=$$(runuser -u www-data -- env WDB_PW="$$BACKUP_PASSWORD" php -r \
+            'require "/var/www/html/lib/base.php"; $$h = \OCP\Server::get(\OCP\Security\IHasher::class); echo $$h->hash(getenv("WDB_PW"));'); then
+            err "could not hash the backup password"
+          fi
           if [ -n "$$hash" ]; then
             occ config:app:set webdavbackup accounts --value="[{\"handle\":\"$$BACKUP_HANDLE\",\"passwordHash\":\"$$hash\"}]"
             occ config:app:set webdavbackup exposed_home_users --value='["testuser1","testuser2","testuser3"]'
@@ -236,8 +281,9 @@ services:
           -out /etc/ssl/certs/ssl-cert-snakeoil.pem \
           -subj "/CN=example.com" \
           -addext "subjectAltName=DNS:example.com" 2>/tmp/wdb-openssl.log; then
-          err "certificate generation failed:"
-          cat /tmp/wdb-openssl.log
+          echo "[wdb-setup] ERROR: certificate generation failed:" >&2
+          cat /tmp/wdb-openssl.log >&2 || true
+          exit 1
         fi
         rm -f /tmp/wdb-openssl.log
         chmod 600 /etc/ssl/private/ssl-cert-snakeoil.key
@@ -285,10 +331,10 @@ services:
         if [ "$${NC_PERF_DATASET:-0}" = "1" ]; then
           perf_count="$${NC_PERF_FILE_COUNT:-1000}"
           perf_size_kb="$${NC_PERF_FILE_SIZE_KB:-4}"
-          log "generating performance dataset: $perf_count files a $perf_size_kb KiB for testuser1 ..."
+          log "generating performance dataset: $$perf_count files a $$perf_size_kb KiB for testuser1 ..."
           if ! runuser -u www-data -- env \
-            WDB_PERF_COUNT="$perf_count" \
-            WDB_PERF_SIZE_KB="$perf_size_kb" \
+            WDB_PERF_COUNT="$$perf_count" \
+            WDB_PERF_SIZE_KB="$$perf_size_kb" \
             php -r '
             require "/var/www/html/lib/base.php";
             $$root = \OCP\Server::get(\OCP\Files\IRootFolder::class);
@@ -327,7 +373,7 @@ services:
         [wdb-setup]   WebDAV Backup: https://<DOCKER-HOST>:$$NC_PORT/remote.php/webdavbackup/dav/
         [wdb-setup]                  Handle: $$BACKUP_HANDLE
         [wdb-setup]   Test users   : testuser1 .. testuser3
-$$perf_info[wdb-setup] Starting Apache now - the server answers within a few seconds.
+        $$perf_info[wdb-setup] Starting Apache now - the server answers within a few seconds.
         [wdb-setup] ============================================================
         EOF
 

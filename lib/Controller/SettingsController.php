@@ -60,7 +60,7 @@ final class SettingsController extends Controller {
 	public function status(): JSONResponse {
 		return new JSONResponse([
 			'handle' => BackupAccountList::M1_HANDLE,
-			'hasPassword' => $this->accountList->hasAccounts(),
+			'hasPassword' => $this->accountList->findByHandle(BackupAccountList::M1_HANDLE) !== null,
 		]);
 	}
 
@@ -89,7 +89,6 @@ final class SettingsController extends Controller {
 			);
 		}
 		$this->accountList->setPassword($this->hasher->hash($password));
-		$this->accountList->removeSpikeKeys();
 		return new JSONResponse([
 			'handle' => BackupAccountList::M1_HANDLE,
 			'password' => $password,
@@ -108,7 +107,6 @@ final class SettingsController extends Controller {
 	public function generatePassword(): JSONResponse {
 		$password = $this->passwordGenerator->generate();
 		$this->accountList->setPassword($this->hasher->hash($password));
-		$this->accountList->removeSpikeKeys();
 		return new JSONResponse([
 			'handle' => BackupAccountList::M1_HANDLE,
 			'password' => $password,

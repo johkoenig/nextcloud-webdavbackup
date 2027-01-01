@@ -9,7 +9,8 @@ Lines carrying the pragma ``pii-scan: allow`` are exempt for synthetic fixtures,
 and lines disclosing AI attribution (known AI tools, Co-Authored-By and
 Assisted-by trailers, EG-DEV-40) are exempt as well. Authorship information
 stays exempt (EG-SEC-12): for `composer.lock`, only email addresses inside
-third-party `authors` arrays and `support` objects are exempt; identical
+third-party `authors` arrays and `support` objects are exempt; for
+`package-lock.json`, only npm `deprecated` metadata is exempt. Identical
 addresses elsewhere and all other content remain scanned. Findings name file, line, and pattern only; the
 matched personal data is never printed (log hygiene).
 
@@ -78,23 +79,28 @@ def email_is_synthetic(email: str) -> bool:
 
 
 def third_party_contact_spans(text: str, name: str) -> list[tuple[int, int]]:
-    """Return character spans of third-party contact metadata in Composer locks.
+    """Return spans of third-party contact metadata in dependency lockfiles.
 
     Args:
         text (str): File content to inspect.
         name (str): Repository-relative POSIX path of the file.
 
     Returns:
-        list[tuple[int, int]]: Half-open spans of `authors` arrays and `support`
-            objects. Other files and malformed JSON return an empty list and
-            fail closed.
+        list[tuple[int, int]]: Half-open spans of Composer `authors`/`support`
+            objects or npm `deprecated` values. Other files and malformed JSON
+            return an empty list and fail closed.
     """
-    if name != "composer.lock":
+    if name not in {"composer.lock", "package-lock.json"}:
         return []
     try:
         json.loads(text)
     except json.JSONDecodeError:
         return []
+    if name == "package-lock.json":
+        return [
+            match.span()
+            for match in re.finditer(r'"deprecated"\s*:\s*"(?:\\.|[^"\\])*"', text)
+        ]
     spans: list[tuple[int, int]] = []
     for match in re.finditer(r'"(?:authors|support)"\s*:\s*[\[\{]', text):
         start = match.end() - 1

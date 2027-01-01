@@ -28,6 +28,8 @@ def required_ecosystems(root: Path) -> set[str]:
     required = {"github-actions"}
     if (root / "composer.json").is_file():
         required.add("composer")
+    if (root / "package.json").is_file():
+        required.add("npm")
     if list(root.glob("*requirements*.txt")):
         required.add("pip")
     compose_root = root / "build" / "test-instance"

@@ -165,7 +165,7 @@ class RepositoryContractTests(unittest.TestCase):
         updates = config.get("updates", [])
         by_ecosystem = {update.get("package-ecosystem"): update for update in updates}
         self.assertEqual(
-            {"github-actions", "composer", "docker", "pip"}, set(by_ecosystem)
+            {"github-actions", "composer", "docker", "npm", "pip"}, set(by_ecosystem)
         )
         for ecosystem, update in by_ecosystem.items():
             with self.subTest(ecosystem=ecosystem):

@@ -17,7 +17,7 @@
   links at the authoritative issue (EG-DEV-50).
 - Pipeline ownership: each of the 39 pipeline-enforced Engineering Guidelines rules has exactly one complete, exclusive owning job, enforced by
   `.github/workflows/tools/check_pipeline_ownership.py`. The only shared cases are the reference-required DEV-50 full and metadata aggregates and DEV-31's
-  separate blocking pull request and non-blocking issue metadata checks. PHPStan, coverage, dual-ecosystem dependency audits, Semgrep, and the PHP parser
+  separate blocking pull request and non-blocking issue metadata checks. PHPStan, coverage, multi-ecosystem dependency audits, Semgrep, and the PHP parser
   contracts run in their rule-owning jobs in `eg-pipeline.yml` (workflow `EG`). Pull request metadata has a dedicated blocking workflow, `eg-pr-metadata.yml`;
   issue metadata is handled independently by `eg-issue-metadata.yaml`. Coding-direct checks run in `ci.yml` (workflow `Product`), and product acceptance suites
   run in `nextcloud.yml` (workflow `Nextcloud`). Each merge-gate pipeline has exactly one aggregate required check; the ownership matrix and justified

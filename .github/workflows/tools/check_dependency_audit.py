@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
-"""Audit pip and Composer dependencies with state-based handling (EG-SEC-32).
+"""Audit pip, Composer and npm dependencies with state-based handling (EG-SEC-32).
 
 Fixable vulnerabilities must be handled by dependency updates. A vulnerability
 without a fixed release can be carried only by a known-unfixed.json entry that
@@ -20,7 +20,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ALLOWLIST_FILE = "known-unfixed.json"
-ECOSYSTEMS = frozenset({"pip", "composer"})
+ECOSYSTEMS = frozenset({"pip", "composer", "npm"})
 
 
 def run_process(command: list[str], root: Path) -> subprocess.CompletedProcess[str]:
@@ -198,6 +198,143 @@ def collect_composer_vulnerabilities(
     return records
 
 
+def npm_fix_versions(fix_available: Any) -> list[str]:
+    """Normalize npm's fix-availability marker.
+
+    Args:
+        fix_available (Any): Boolean or object from an npm audit vulnerability.
+
+    Returns:
+        list[str]: A target version, or an explicit update-available marker.
+
+    Raises:
+        ValueError: When the marker has an unsupported structure.
+    """
+    if fix_available is False:
+        return []
+    if fix_available is True:
+        return ["update available"]
+    if not isinstance(fix_available, dict):
+        raise ValueError("npm fixAvailable must be a boolean or object")
+    version = fix_available.get("version")
+    name = fix_available.get("name")
+    if not isinstance(version, str) or not version:
+        raise ValueError("npm fixAvailable object needs a non-empty version")
+    if name is not None and not isinstance(name, str):
+        raise ValueError("npm fixAvailable name must be a string")
+    if isinstance(name, str) and name:
+        return [f"{name}@{version}"]
+    return [version]
+
+
+def npm_locked_version(
+    packages: dict[str, Any], package: str, nodes: list[str]
+) -> str:
+    """Resolve the locked version of an npm audit package.
+
+    Args:
+        packages (dict[str, Any]): The packages map from package-lock.json.
+        package (str): Package name reported by npm audit.
+        nodes (list[str]): Lockfile paths reported for the vulnerability.
+
+    Returns:
+        str: The exact locked version.
+
+    Raises:
+        ValueError: When the package is missing or its version is ambiguous.
+    """
+    for node in nodes:
+        metadata = packages.get(node)
+        if isinstance(metadata, dict):
+            version = metadata.get("version")
+            if isinstance(version, str):
+                return version
+    candidates: set[str] = set()
+    for path, metadata in packages.items():
+        if not isinstance(path, str) or not isinstance(metadata, dict):
+            continue
+        version = metadata.get("version")
+        if path.rsplit("node_modules/", 1)[-1] == package and isinstance(version, str):
+            candidates.add(version)
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    if not candidates:
+        raise ValueError(f"npm audit package {package} is missing from package-lock.json")
+    raise ValueError(f"npm audit package {package} has ambiguous locked versions")
+
+
+def collect_npm_vulnerabilities(
+    audit: dict[str, Any], lock: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Normalize npm advisories and join them to locked versions.
+
+    String entries in npm's `via` arrays are references to another vulnerable
+    package. Their advisory details are normalized from the referenced entry;
+    an audit without any advisory details fails closed instead of passing.
+
+    Args:
+        audit (dict[str, Any]): Parsed npm audit JSON document.
+        lock (dict[str, Any]): Parsed package-lock.json document.
+
+    Returns:
+        list[dict[str, Any]]: Normalized npm vulnerability records.
+
+    Raises:
+        ValueError: When the audit or lock structure is invalid.
+    """
+    vulnerabilities = audit.get("vulnerabilities", {})
+    packages = lock.get("packages")
+    if not isinstance(vulnerabilities, dict):
+        raise ValueError("npm audit vulnerabilities must be an object")
+    if not isinstance(packages, dict):
+        raise ValueError("package-lock.json packages must be an object")
+    records: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for package, entry in vulnerabilities.items():
+        if not isinstance(package, str) or not isinstance(entry, dict):
+            raise ValueError("npm audit vulnerability entries must be objects")
+        via_entries = entry.get("via")
+        nodes = entry.get("nodes", [])
+        if not isinstance(via_entries, list):
+            raise ValueError("npm audit via entries must be a list")
+        if not isinstance(nodes, list) or not all(
+            isinstance(node, str) for node in nodes
+        ):
+            raise ValueError("npm audit nodes must be a list of paths")
+        if not all(isinstance(item, (dict, str)) for item in via_entries):
+            raise ValueError("npm audit via entries must be objects or strings")
+        if "fixAvailable" not in entry:
+            raise ValueError("npm audit vulnerability needs fixAvailable")
+        fix_versions = npm_fix_versions(entry["fixAvailable"])
+        for advisory in (item for item in via_entries if isinstance(item, dict)):
+            url = advisory.get("url")
+            source = advisory.get("source")
+            identifier = ""
+            if isinstance(url, str) and url:
+                identifier = url.rstrip("/").rsplit("/", 1)[-1]
+            elif source is not None:
+                identifier = str(source)
+            if not identifier:
+                raise ValueError("npm advisory needs a URL or source identifier")
+            version = npm_locked_version(packages, package, nodes)
+            key = (package, identifier, version)
+            if key in seen:
+                continue
+            seen.add(key)
+            records.append(
+                {
+                    "ecosystem": "npm",
+                    "package": package,
+                    "version": version,
+                    "id": identifier,
+                    "fix_versions": fix_versions,
+                }
+            )
+    if vulnerabilities and not records:
+        raise ValueError("npm audit reported vulnerabilities without advisory details")
+    return records
+
+
 def composer_fix_versions(
     record: dict[str, Any], versions: list[str], root: Path
 ) -> list[str]:
@@ -279,7 +416,7 @@ def audit_errors(
     """Return state-handling errors for normalized vulnerability records.
 
     Args:
-        vulnerabilities (list[dict[str, Any]]): Findings from both ecosystems.
+        vulnerabilities (list[dict[str, Any]]): Findings from all supported ecosystems.
         allowlist (list[dict[str, Any]]): Validated known-unfixed entries.
 
     Returns:
@@ -318,7 +455,7 @@ def audit_errors(
 
 
 def main() -> int:
-    """Run both dependency audits and evaluate their current fix state.
+    """Run all dependency audits and evaluate their current fix state.
 
     Returns:
         int: 0 when clean or correctly allowlisted, 1 on findings, 2 on scanner or data failure.
@@ -326,7 +463,7 @@ def main() -> int:
     root = REPO_ROOT
     try:
         listed = run_process(
-            ["git", "ls-files", "*requirements*.txt", "composer.lock"], root
+            ["git", "ls-files", "*requirements*.txt", "composer.lock", "package-lock.json"], root
         )
         if listed.returncode != 0:
             print(f"ERROR: git failed: {listed.stderr.strip()}")
@@ -334,7 +471,8 @@ def main() -> int:
         files = listed.stdout.split()
         requirements = [name for name in files if "requirements" in Path(name).name]
         has_composer = "composer.lock" in files
-        if not requirements and not has_composer:
+        has_npm = "package-lock.json" in files
+        if not requirements and not has_composer and not has_npm:
             print("SKIP: no supported dependency manifests found (EG-SEC-32).")
             return 0
         allowlist = load_allowlist(root)
@@ -366,6 +504,20 @@ def main() -> int:
             composer_findings = collect_composer_vulnerabilities(audit, lock)
             resolve_composer_fixes(composer_findings, root)
             findings.extend(composer_findings)
+        if has_npm:
+            npm = os.environ.get("NPM_BINARY", "npm")
+            result = run_process(
+                [npm, "audit", "--package-lock-only", "--json"], root
+            )
+            if result.returncode not in (0, 1):
+                print(f"ERROR: npm audit failed with exit {result.returncode}")
+                return 2
+            npm_audit = parse_object(result.stdout, "npm audit")
+            npm_lock = parse_object(
+                (root / "package-lock.json").read_text(encoding="utf-8"),
+                "package-lock.json",
+            )
+            findings.extend(collect_npm_vulnerabilities(npm_audit, npm_lock))
         errors = audit_errors(findings, allowlist)
     except (OSError, subprocess.TimeoutExpired, ValueError) as error:
         print(
@@ -378,7 +530,7 @@ def main() -> int:
         return 1
     print(
         f"Dependency audit clean: {len(findings)} findings, {len(allowlist)} known-unfixed entries "
-        f"across pip and Composer (EG-SEC-32)."
+        f"across pip, Composer and npm (EG-SEC-32)."
     )
     return 0
 
