@@ -208,7 +208,7 @@ services:
               rm -rf /tmp/wdb-node "$$node_archive"
             fi
             mkdir -p "$$app_dir"
-            cp -a "$$src/appinfo" "$$src/lib" "$$src/templates" "$$src/js" "$$src/css" "$$app_dir/"
+            cp -a "$$src/appinfo" "$$src/lib" "$$src/templates" "$$src/js" "$$src/css" "$$src/img" "$$app_dir/"
             chown -R www-data:www-data "$$app_dir"
             rm -rf /tmp/wdb-src
             log "app files and frontend assets installed"

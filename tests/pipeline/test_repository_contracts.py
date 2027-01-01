@@ -411,6 +411,29 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("PHP remains only", normalized_adr)
         self.assertIn("Composer constraint semantics", normalized_adr)
 
+    def test_local_docker_copies_all_runtime_app_directories(self) -> None:
+        """Local provisioning includes the icon and every other runtime asset."""
+        compose_root = REPOSITORY_ROOT / "build" / "test-instance" / "local-docker"
+        required_directories = ("appinfo", "lib", "templates", "js", "css", "img")
+        for filename in ("docker-compose.nc34.yml", "docker-compose.nc35.yml"):
+            compose = (compose_root / filename).read_text(encoding="utf-8")
+            normalized_compose = compose.replace("\\\r\n", " ").replace("\\\n", " ")
+            copy_commands = [
+                line.strip()
+                for line in normalized_compose.splitlines()
+                if "cp -a " in line and '"$$src/' in line
+            ]
+            self.assertTrue(copy_commands, filename)
+            for directory in required_directories:
+                with self.subTest(filename=filename, directory=directory):
+                    self.assertTrue(
+                        any(
+                            f'"$$src/{directory}"' in command
+                            for command in copy_commands
+                        ),
+                        f"{filename} does not copy {directory}",
+                    )
+
     def test_app_icon_is_monochrome(self) -> None:
         """The app icon uses only black and white instead of the old blue badge."""
         icon = (REPOSITORY_ROOT / "img" / "app.svg").read_text(encoding="utf-8")
