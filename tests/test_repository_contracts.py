@@ -262,6 +262,22 @@ class RepositoryContractTests(unittest.TestCase):
                 name = job.get("name", "") if isinstance(job, dict) else ""
                 self.assertRegex(str(name), r"^[A-Z]{3}-\d{2}: ")
 
+    def test_third_party_license_job_installs_its_pinned_toolchain(self) -> None:
+        """The YAML-reading license check installs its pinned Python dependencies."""
+        document = load_workflow("eg-pipeline.yml")
+        steps = job_mapping(document, "third-party-licenses").get("steps")
+        self.assertIsInstance(steps, list)
+        if not isinstance(steps, list):
+            self.fail("Third-party license steps are not a list")
+        commands = [
+            str(step.get("run", "")) for step in steps if isinstance(step, dict)
+        ]
+        install = commands.index("pip install -r requirements-ci.txt")
+        check = commands.index(
+            "python3 .github/workflows/tools/check_third_party_licenses.py"
+        )
+        self.assertLess(install, check)
+
     def test_aggregate_gates_cover_every_job_and_match_skip_allowlists(self) -> None:
         """Every aggregate covers all jobs and allowlists only actual PR-only jobs."""
         aggregates = {
