@@ -19,6 +19,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LICENSES_FILE = "THIRD-PARTY-LICENSES.md"
@@ -154,7 +155,14 @@ def workflow_dependencies(text: str) -> list[Dependency]:
     ):
         for match in re.finditer(pattern, text):
             add(name, match.group(1))
-    if "downloads.rclone.org" in text:
+    def has_trusted_rclone_download_host(raw_text: str) -> bool:
+        for candidate in re.findall(r"https?://[^\s\"'<>]+", raw_text):
+            host = urlparse(candidate).hostname
+            if host and (host == "downloads.rclone.org" or host.endswith(".downloads.rclone.org")):
+                return True
+        return False
+
+    if has_trusted_rclone_download_host(text):
         rclone_match = re.search(r"RCLONE_PINNED_VERSION:\s*[\"']([0-9.]+)[\"']", text)
         if rclone_match:
             add("rclone", rclone_match.group(1))
