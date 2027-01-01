@@ -4,7 +4,7 @@
 
 ## Summary
 
-Closes #<issue-number> (replace with the issue this pull request resolves, EG-DEV-30)
+Refs #<issue-number> (replace with the issue this pull request references, EG-DEV-30)
 
 <!-- Write for human readers: state the problem this PR solves, what changed at a
      high level, and how to verify the change. A reviewer who has not read the

@@ -8,14 +8,14 @@
 namespace OC\Hooks;
 
 /*
- * Psalm-only stub for the server-internal hook emitter interface, which
+ * Static-analysis stub for the server-internal hook emitter interface, which
  * OCP\Files\IRootFolder extends. The real interface lives in the private
  * server code and is not part of the nextcloud/ocp package. At runtime the
  * unit test bootstrap provides a synthetic stand-in; on a real Nextcloud
  * server the original interface is present.
  */
 /**
- * Psalm-only stand-in for the private server hook emitter interface.
+ * Static-analysis stand-in for the private server hook emitter interface.
  *
  * Runtime tests provide their own synthetic implementation.
  */

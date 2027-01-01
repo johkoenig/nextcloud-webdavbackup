@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Manifest;
 
@@ -80,7 +80,7 @@ final class ManifestGenerator {
      * Generates one application manifest from O(1) folder metadata.
      *
      * @param string $appId Technical application ID included in the manifest
-     * @param array<string, Folder> $userFolders User IDs mapped to Nextcloud folders
+     * @param array<int|string, Folder> $userFolders User IDs mapped to Nextcloud folders
      * @return string Pretty-printed application manifest JSON with a trailing newline
      * @throws UnsupportedEncryption When per-user encryption makes folder sizes unsafe
      * @throws ManifestEncodingException When the payload cannot be encoded as JSON

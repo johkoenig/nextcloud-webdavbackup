@@ -4,58 +4,130 @@
 
 # Third-party licenses
 
-External sources this repository draws on, listed with their licenses (EG-LAW-21).
+This inventory records every exact dependency and external source with its license and provenance (EG-LAW-21). Versions are exact pins, revisions, or image
+digests. Composer license expressions and source URLs come from `composer.lock`; Python package licenses were verified against the installed distributions.
 
-## Engineering Guidelines tools (MIT)
+## Compatibility review (EG-LAW-22)
 
-The following files originate from [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines) (tag `v2.0.0`), whose license is MIT.
-Verbatim copies retain their original MIT SPDX headers and Engineering Guidelines contributor attribution. Adapted files and repository-owned files carry
-`AGPL-3.0-or-later` and `WebDAV Backup contributors`. The original MIT copyright and permission notice is preserved in full below.
+The product license is `AGPL-3.0-or-later`. No third-party source is vendored except adapted Engineering Guidelines material under MIT, whose attribution and
+full notice appear below. Composer and Python packages are installed as separate dependencies; runtimes and test services execute as separate tools or
+processes. Psalm and its OSL-3.0 transitive dependency were removed, and the Redis test service remains on the BSD-licensed 7.2 line.
 
-Pipeline tools in `.github/workflows/tools/`, verbatim from the template unless noted:
+The reviewer must assess the independent-use boundary for PHP-3.01, LGPL-2.1-only, and GPL-2.0-only runtime/tool/service components. This inventory supplies
+provenance evidence and does not automate a legal compatibility determination.
 
-- `check_action_pins.py` (EG-SEC-21)
-- `check_ai_attribution.py` (EG-DEV-40)
-- `check_branch_name.py` (EG-DEV-21)
-- `check_changelog.py` (EG-DOC-41), adapted: the version heading pattern accepts SemVer pre-release suffixes such as `0.1.0-alpha.1`
-- `check_eg_config.py` and `eg_config.py` (ADR-0003)
-- `check_issue_metadata.py` (EG-DEV-31)
-- `check_pr_issue_ref.py` (EG-DEV-30)
-- `check_spdx_headers.py` (EG-LAW-11), adapted: the file classification is extended for this PHP/Nextcloud repository and unclassified tracked files are
-  reported instead of silently ignored; the header validation is unchanged
-- `check_strict_typing.py` (EG-COD-20)
-- `check_workflow_hygiene.py` (EG-SEC-22)
-- `compact_tables.py` (EG-DOC-31)
-- `issue_triage_bot.py` (EG-DEV-31)
+## Python dependencies
 
-Repository-specific tools derived from the same repository, with rule references remapped to the V2 catalog:
+| Dependency | Version | License | Provenance |
+|---|---|---|---|
+| jsonschema | 4.26.0 | MIT | [PyPI](https://pypi.org/project/jsonschema/4.26.0/) |
+| markdown-it-py | 4.4.0 | MIT | [PyPI](https://pypi.org/project/markdown-it-py/4.4.0/) |
+| mdformat | 1.0.0 | MIT | [PyPI](https://pypi.org/project/mdformat/1.0.0/) |
+| mdformat-frontmatter | 2.3.0 | MIT | [PyPI](https://pypi.org/project/mdformat-frontmatter/2.3.0/) |
+| mdformat-gfm | 1.0.0 | MIT | [PyPI](https://pypi.org/project/mdformat-gfm/1.0.0/) |
+| mdurl | 0.1.2 | MIT | [PyPI](https://pypi.org/project/mdurl/0.1.2/) |
+| mypy | 2.5.0 | MIT AND Apache-2.0 | [PyPI](https://pypi.org/project/mypy/2.5.0/) |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | [PyPI](https://pypi.org/project/packaging/26.4/) |
+| pip-audit | 2.10.1 | Apache-2.0 | [PyPI](https://pypi.org/project/pip-audit/2.10.1/) |
+| pydoclint | 0.12.1 | MIT | [PyPI](https://pypi.org/project/pydoclint/0.12.1/) |
+| pyyaml | 6.0.5 | MIT | [PyPI](https://pypi.org/project/pyyaml/6.0.5/) |
+| ruff | 0.17.8 | MIT | [PyPI](https://pypi.org/project/ruff/0.17.8/) |
+| semver | 3.2.2 | BSD-3-Clause | [PyPI](https://pypi.org/project/semver/3.2.2/) |
+| types-jsonschema | 4.26.0.20261224 | Apache-2.0 | [PyPI](https://pypi.org/project/types-jsonschema/4.26.0.20261224/) |
+| types-PyYAML | 6.0.12.20261229 | Apache-2.0 | [PyPI](https://pypi.org/project/types-PyYAML/6.0.12.20261229/) |
 
-- `aggregate_eval.py`, `check_workflow_aggregate.py`, `check_workflow_job_names.py` (EG-DEV-50)
+## Composer dependencies
 
-Root configuration, verbatim unless noted:
+| Dependency | Version | License | Provenance |
+|---|---|---|---|
+| composer/semver | 3.6.2 | MIT | [locked source](https://github.com/composer/semver.git) |
+| doctrine/deprecations | 1.2.0 | MIT | [locked source](https://github.com/doctrine/deprecations.git) |
+| nextcloud/ocp | dev-stable34 | AGPL-3.0-or-later | [locked source](https://github.com/nextcloud-deps/ocp.git) |
+| nikic/php-parser | v5.10.0 | BSD-3-Clause | [locked source](https://github.com/nikic/PHP-Parser.git) |
+| phar-io/manifest | 2.0.4 | BSD-3-Clause | [locked source](https://github.com/phar-io/manifest.git) |
+| phar-io/version | 3.2.1 | BSD-3-Clause | [locked source](https://github.com/phar-io/version.git) |
+| phpdocumentor/reflection-common | 2.2.1 | MIT | [locked source](https://github.com/phpDocumentor/ReflectionCommon.git) |
+| phpdocumentor/reflection-docblock | 6.0.3 | MIT | [locked source](https://github.com/phpDocumentor/ReflectionDocBlock.git) |
+| phpdocumentor/type-resolver | 2.1.1 | MIT | [locked source](https://github.com/phpDocumentor/TypeResolver.git) |
+| phpstan/phpdoc-parser | 2.6.1 | MIT | [locked source](https://github.com/phpstan/phpdoc-parser.git) |
+| phpstan/phpstan | 2.4.1 | MIT | [locked source](https://api.github.com/repos/phpstan/phpstan/zipball/bbf7021779e4d878e07921175373886dc8464944) |
+| phpstan/phpstan-strict-rules | 2.1.3 | MIT | [locked source](https://github.com/phpstan/phpstan-strict-rules.git) |
+| phpunit/php-code-coverage | 12.5.10 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/php-code-coverage.git) |
+| phpunit/php-file-iterator | 6.0.2 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/php-file-iterator.git) |
+| phpunit/php-invoker | 6.0.0 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/php-invoker.git) |
+| phpunit/php-text-template | 5.0.1 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/php-text-template.git) |
+| phpunit/php-timer | 8.0.0 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/php-timer.git) |
+| phpunit/phpunit | 12.5.50 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/phpunit.git) |
+| psr/clock | 1.0.0 | MIT | [locked source](https://github.com/php-fig/clock.git) |
+| psr/container | 2.0.2 | MIT | [locked source](https://github.com/php-fig/container.git) |
+| psr/event-dispatcher | 1.0.0 | MIT | [locked source](https://github.com/php-fig/event-dispatcher.git) |
+| psr/http-client | 1.0.3 | MIT | [locked source](https://github.com/php-fig/http-client.git) |
+| psr/http-message | 2.0 | MIT | [locked source](https://github.com/php-fig/http-message.git) |
+| psr/log | 3.0.2 | MIT | [locked source](https://github.com/php-fig/log.git) |
+| sabre/dav | 4.7.1 | BSD-3-Clause | [locked source](https://github.com/sabre-io/dav.git) |
+| sabre/event | 5.1.9 | BSD-3-Clause | [locked source](https://github.com/sabre-io/event.git) |
+| sabre/http | 5.1.13 | BSD-3-Clause | [locked source](https://github.com/sabre-io/http.git) |
+| sabre/uri | 2.3.4 | BSD-3-Clause | [locked source](https://github.com/sabre-io/uri.git) |
+| sabre/vobject | 4.6.1 | BSD-3-Clause | [locked source](https://github.com/sabre-io/vobject.git) |
+| sabre/xml | 2.2.11 | BSD-3-Clause | [locked source](https://github.com/sabre-io/xml.git) |
+| sebastian/cli-parser | 4.2.1 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/cli-parser.git) |
+| sebastian/comparator | 7.1.9 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/comparator.git) |
+| sebastian/complexity | 5.0.1 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/complexity.git) |
+| sebastian/diff | 7.0.2 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/diff.git) |
+| sebastian/environment | 8.1.2 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/environment.git) |
+| sebastian/exporter | 7.0.3 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/exporter.git) |
+| sebastian/global-state | 8.0.3 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/global-state.git) |
+| sebastian/lines-of-code | 4.0.1 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/lines-of-code.git) |
+| sebastian/object-enumerator | 7.0.0 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/object-enumerator.git) |
+| sebastian/object-reflector | 5.0.0 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/object-reflector.git) |
+| sebastian/recursion-context | 7.0.1 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/recursion-context.git) |
+| sebastian/type | 6.0.4 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/type.git) |
+| sebastian/version | 6.0.2 | BSD-3-Clause | [locked source](https://github.com/sebastianbergmann/version.git) |
+| staabm/side-effects-detector | 1.0.5 | MIT | [locked source](https://github.com/staabm/side-effects-detector.git) |
+| symfony/deprecation-contracts | v3.8.1 | MIT | [locked source](https://github.com/symfony/deprecation-contracts.git) |
+| symfony/polyfill-ctype | v1.37.0 | MIT | [locked source](https://github.com/symfony/polyfill-ctype.git) |
+| symfony/polyfill-intl-normalizer | v1.43.0 | MIT | [locked source](https://github.com/symfony/polyfill-intl-normalizer.git) |
+| symfony/polyfill-php83 | v1.44.1 | MIT | [locked source](https://github.com/symfony/polyfill-php83.git) |
+| symfony/polyfill-php84 | v1.43.0 | MIT | [locked source](https://github.com/symfony/polyfill-php84.git) |
+| symfony/polyfill-php85 | v1.44.0 | MIT | [locked source](https://github.com/symfony/polyfill-php85.git) |
+| symfony/yaml | v7.4.27 | MIT | [locked source](https://github.com/symfony/yaml.git) |
+| theseer/tokenizer | 2.0.1 | BSD-3-Clause | [locked source](https://github.com/theseer/tokenizer.git) |
+| webmozart/assert | 2.6.0 | MIT | [locked source](https://github.com/webmozarts/assert.git) |
 
-- `.eg.yaml` (ADR-0003), adapted: consumer comments name this repository
-- `eg.schema.json` (ADR-0003)
-- `requirements-ci.txt` (EG-COD-21)
+## Workflow, runtime, and test-service sources
 
-Test suite in `tests/`, from the same repository's `tests/` directory:
+| Dependency | Version | License | Provenance |
+|---|---|---|---|
+| actions/checkout | 3d3c42e5aac5ba805825da76410c181273ba90b1 | MIT | [source 1](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1) |
+| actions/setup-node | 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce | MIT | [source 1](https://github.com/actions/setup-node/tree/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce) |
+| actions/setup-python | 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 | MIT | [source 1](https://github.com/actions/setup-python/tree/6d4fd22b20465ccc0f7354476588e8df7c9ca0e0) |
+| composer | 2.11.4 | MIT | [source 1](https://github.com/composer/composer/blob/2.11.4/LICENSE) |
+| mariadb:11 | sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8 | GPL-2.0-only | [source 1](https://github.com/MariaDB/mariadb-docker) · [source 2](https://github.com/MariaDB/server/blob/mariadb-11.8.10/COPYING) |
+| markdownlint-cli2 | 0.25.0 | MIT | [source 1](https://www.npmjs.com/package/markdownlint-cli2/v/0.25.0) |
+| nextcloud/server | stable34 | AGPL-3.0-only | [source 1](https://github.com/nextcloud/server/tree/stable34) |
+| nextcloud/server | stable35 | AGPL-3.0-only | [source 1](https://github.com/nextcloud/server/tree/stable35) |
+| nextcloud:34-apache | sha256:36d602920e7bea51b323869acfd1ea0293d9813b15496eab8ccbcb5ff21ae441 | AGPL-3.0-only | [source 1](https://github.com/nextcloud/docker) · [source 2](https://github.com/nextcloud/server/blob/stable34/COPYING) |
+| nextcloud:35-apache | sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc | AGPL-3.0-only | [source 1](https://github.com/nextcloud/docker) · [source 2](https://github.com/nextcloud/server/blob/stable35/COPYING) |
+| node | 22.24.0 | MIT | [source 1](https://github.com/nodejs/node/blob/v22.24.0/LICENSE) |
+| php | 8.3.16 | PHP-3.01 | [source 1](https://github.com/php/php-src/blob/PHP-8.3.16/LICENSE) |
+| python | 3.12.16 | PSF-2.0 | [source 1](https://github.com/python/cpython/blob/v3.12.16/LICENSE) |
+| rclone | 1.76.0 | MIT | [source 1](https://github.com/rclone/rclone/blob/v1.76.0/COPYING) |
+| redis:7.2-alpine | sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335 | BSD-3-Clause | [source 1](https://github.com/redis/redis/blob/7.2.17/COPYING) · [source 2](https://github.com/redis/docker-library-redis) |
+| semgrep | 1.190.0 | LGPL-2.1-only | [source 1](https://github.com/semgrep/semgrep/blob/v1.190.0/LICENSE) |
+| shivammathur/setup-php | c91f2a269170e088f7ac26baf75b2ed61772ce8a | MIT | [source 1](https://github.com/shivammathur/setup-php/tree/c91f2a269170e088f7ac26baf75b2ed61772ce8a) |
+| ubuntu | 24.04 | Various open-source licenses | [source 1](https://ubuntu.com/licensing) |
 
-- `support.py`, `test_check_action_pins.py`, `test_check_ai_attribution.py`, `test_check_branch_name.py`, `test_check_changelog.py`, `test_check_eg_config.py`,
-  `test_eg_config.py`, `test_check_issue_metadata.py`, `test_check_pr_issue_ref.py`, `test_check_strict_typing.py`, `test_check_workflow_hygiene.py`,
-  `test_compact_tables.py`, `test_issue_triage_bot.py`, verbatim
-- `test_check_spdx_headers.py` (EG-LAW-11), adapted to the extended file classification of `check_spdx_headers.py`
+## Adapted Engineering Guidelines source
 
-`.github/workflows/issue.yaml` is adapted from the same repository (`.github/workflows/issue.yaml`, MIT license); the adaptation uses this repository's pinned
-action SHA and the runner's preinstalled python3 instead of a setup-python step.
-
-`.github/workflows/eg.yml` is adapted from the same repository's `template/.github/workflows/eg.yml` (MIT license). It keeps the template workflow and job names
-and contains every repository-defined EG-rule check, including production-code scans. Coding-direct checks are separated into `ci.yml`, and the aggregate uses
-this repository's tested `aggregate_eval.py` plus the block-style `needs:` list required by its aggregate contract check.
+| Dependency | Version | License | Provenance |
+|---|---|---|---|
+| engineering-guidelines | 4700bda754352cef41e367c4b711a5838c90b0cf | MIT | [exact source](https://github.com/johkoenig/engineering-guidelines/tree/4700bda754352cef41e367c4b711a5838c90b0cf/rules) |
+| engineering-guidelines | 69865bed83935bbd68cbbe30dd1b7929dc44bd7a | MIT | [exact source](https://github.com/johkoenig/engineering-guidelines/tree/69865bed83935bbd68cbbe30dd1b7929dc44bd7a/rules) |
 
 ## MIT license notice (Engineering Guidelines)
 
-The original license text is also available at
-[johkoenig/engineering-guidelines/LICENSE](https://github.com/johkoenig/engineering-guidelines/blob/main/LICENSE).
+The adapted files originate from [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines) under MIT. Verbatim copies retain their
+original MIT SPDX headers and contributor attribution. Adapted files identify their changes in the surrounding repository documentation.
 
 MIT License
 

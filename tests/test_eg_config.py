@@ -357,10 +357,10 @@ class ConfigErrorsTests(unittest.TestCase):
             self.assertTrue(any("pinned rule catalog is required" in error for error in errors))
 
     def test_repository_projection_is_current(self) -> None:
-        """The real consumer pin, projection, and four deviations validate."""
+        """The real consumer pin and 43-rule projection validate without deviations."""
         errors = eg_config.config_errors(REPO_ROOT, date(2026, 12, 25))
         self.assertEqual(errors, [])
-        self.assertEqual(len(eg_config.known_rule_ids(REPO_ROOT)), 46)
+        self.assertEqual(len(eg_config.known_rule_ids(REPO_ROOT)), 43)
 
     def test_malformed_yaml_raises(self) -> None:
         """Malformed .eg.yaml raises ConfigError."""

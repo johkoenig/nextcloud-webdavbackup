@@ -9,9 +9,9 @@ reviewers. This check parses .github/workflows/*.yml with a minimal
 indentation-based scan (no YAML dependency) and fails if any job lacks a
 job-level `name:` line.
 
-Rule-coded job or step names are accepted only in eg.yml. Other workflows are
-coding-direct pipelines or non-blocking utilities and must not present
-EG-rule checks under this repository's pipeline-ownership contract.
+Rule-coded job or step names are accepted only in the dedicated EG workflows.
+Other workflows are coding-direct pipelines or non-blocking utilities and must
+not present EG-rule checks under this repository's pipeline-ownership contract.
 
 Usage:
     python3 .github/workflows/tools/check_workflow_job_names.py
@@ -22,6 +22,9 @@ import re
 import sys
 
 WORKFLOWS_DIR = ".github/workflows"
+RULE_CODED_WORKFLOWS = frozenset(
+    {"eg-pipeline.yml", "eg-pr-metadata.yml", "eg-issue-metadata.yaml"}
+)
 
 # A job ID line: exactly two spaces of indentation, then the key.
 JOB_ID_PATTERN = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
@@ -97,8 +100,8 @@ def main() -> int:
 
     Returns:
         int: 0 when every job has an explicit name and rule-coded checks
-            stay in eg.yml or the workflows directory is missing, 1 on
-            violations.
+            stay in dedicated EG workflows or the workflows directory is
+            missing, 1 on violations.
     """
     if not os.path.isdir(WORKFLOWS_DIR):
         print(f"SKIP: {WORKFLOWS_DIR} not found.")
@@ -113,12 +116,14 @@ def main() -> int:
             content = f.read()
         missing = jobs_without_name(content)
         for job_id in missing:
-            print(f"ERROR: {fname}: job '{job_id}' has no explicit 'name:' attribute (EG-DEV-50).")
+            print(
+                f"ERROR: {fname}: job '{job_id}' has no explicit 'name:' attribute (EG-DEV-50)."
+            )
             errors += 1
-        if fname != "eg.yml":
+        if fname not in RULE_CODED_WORKFLOWS:
             for code in rule_codes_in_names(content):
                 print(
-                    f"ERROR: {fname}: rule-coded check name '{code}' is outside eg.yml "
+                    f"ERROR: {fname}: rule-coded check name '{code}' is outside the dedicated EG workflows "
                     "(pipeline ownership, EG-DEV-50)."
                 )
                 errors += 1
@@ -127,7 +132,9 @@ def main() -> int:
         print(f"\n{errors} workflow job-name error(s) found. See EG-DEV-50.")
         return 1
 
-    print("All workflow jobs set an explicit name and rule-coded checks stay in eg.yml (EG-DEV-50).")
+    print(
+        "All workflow jobs set an explicit name and rule-coded checks stay in dedicated EG workflows (EG-DEV-50)."
+    )
     return 0
 
 

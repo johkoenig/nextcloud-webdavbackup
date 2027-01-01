@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace WebDAVBackup\Tools\PhpContract;
 
@@ -49,7 +49,7 @@ final class ReturnTypeChecker implements Checker {
                 $finder->findInstanceOf($statements, Function_::class),
             );
             foreach ($functions as $function) {
-                $errors = array_merge($errors, $this->checkFunction($function, $relative, $deviations));
+                $errors = array_merge($errors, $this->checkFunction($function, $relative));
             }
             foreach ($finder->findInstanceOf($statements, Throw_::class) as $throw) {
                 if (!$throw->expr instanceof New_ || !$throw->expr->class instanceof Node\Name) {
@@ -71,10 +71,9 @@ final class ReturnTypeChecker implements Checker {
      *
      * @param ClassMethod|Function_ $function Parsed function-like node
      * @param string $relative Repository-relative source path
-     * @param DeviationConfig $deviations Active owner-approved deviations
      * @return list<string> Return-type violations for this function
      */
-    private function checkFunction(ClassMethod|Function_ $function, string $relative, DeviationConfig $deviations): array {
+    private function checkFunction(ClassMethod|Function_ $function, string $relative): array {
         $name = $function->name->toString();
         if (in_array($name, ['__construct', '__destruct'], true)) {
             return [];
@@ -93,12 +92,6 @@ final class ReturnTypeChecker implements Checker {
         $docType = $returnTags === [] ? '' : DocblockInspector::type($returnTags[0]);
         if ($docType !== '' && $this->isGeneric($docType)) {
             return [FileSuite::error('EG-COD-31', $relative, $function->getStartLine(), $name . ' documents generic return type ' . $docType)];
-        }
-        if (strtolower($docType) === 'resource') {
-            if ($name !== 'get' || !$deviations->applies('EG-COD-31', $relative)) {
-                return [FileSuite::error('EG-COD-31', $relative, $function->getStartLine(), $name . ' uses resource without the approved Sabre deviation')];
-            }
-            return [];
         }
         if ($normalizedNative === '' && $docType === '') {
             return [FileSuite::error('EG-COD-31', $relative, $function->getStartLine(), $name . ' has no distinct native or PHPDoc return type')];

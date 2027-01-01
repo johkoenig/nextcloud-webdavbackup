@@ -1,18 +1,18 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Auth;
 
 /**
  * Parses HTTP Basic Auth Authorization headers.
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class BasicAuthParser {
     /** Case-sensitive Basic scheme prefix required by the authentication contract. */

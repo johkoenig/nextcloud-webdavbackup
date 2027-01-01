@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Account;
 
@@ -21,7 +21,7 @@ use OCP\IAppConfig;
  * transitional spike config keys `basic_auth_handle` and
  * `basic_auth_password_hash`.
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class BackupAccountList {
     /** Application configuration key containing the JSON account list. */

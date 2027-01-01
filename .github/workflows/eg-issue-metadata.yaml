@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+
+name: EG Issue Metadata
+
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, typed, untyped]
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    name: "EG-DEV-31: untriaged issues are labeled"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: Triage issue metadata (EG-DEV-31)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_ACTION: ${{ github.event.action }}
+          TRIAGE_DELAY_SECONDS: "30"
+        run: python3 .github/workflows/tools/issue_triage_bot.py

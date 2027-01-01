@@ -19,23 +19,23 @@ Two principles guided the resolution:
 
 1. **No false information.** `Content-Length` and `ETag` must always reflect the actual payload. Placeholder values (e.g. `Content-Length: 0`) are not
    acceptable.
-1. **No expensive unnecessary information.** The manifest must not contain data whose computation cost exceeds its value for backup clients.
+2. **No expensive unnecessary information.** The manifest must not contain data whose computation cost exceeds its value for backup clients.
 
 ## Decision
 
 1. **Manifest version 2 contains only O(1) metadata** from the Nextcloud file cache. `Folder::getSize()` and `Folder::getMTime()` are single indexed database
    lookups against `oc_filecache`; they do not walk the tree or read file content.
-1. **The per-user `files` array is removed entirely.** No detailed mode is offered. Backup clients verify integrity through ETags during file transfer (standard
+2. **The per-user `files` array is removed entirely.** No detailed mode is offered. Backup clients verify integrity through ETags during file transfer (standard
    WebDAV/rclone behavior), not through manifest-embedded hashes.
-1. **`totalFiles` is removed** from the app manifest. A recursive file count is not available in O(1) from the file cache and is not needed for incremental
+3. **`totalFiles` is removed** from the app manifest. A recursive file count is not available in O(1) from the file cache and is not needed for incremental
    backup decisions.
-1. **User manifest v2 fields:** `version`, `generated`, `user`, `totalBytes`, `lastModified`.
-1. **App manifest v2 fields:** `version`, `generated`, `app`, `users`, `totalBytes`.
-1. **Global manifest v2 fields:** `version`, `generated`, `apps`, `appCount` (unchanged from v1 except the version number).
-1. **Encryption refusal is preserved.** When server-side encryption is enabled with per-user keys, app and user manifests are refused with 403
+4. **User manifest v2 fields:** `version`, `generated`, `user`, `totalBytes`, `lastModified`.
+5. **App manifest v2 fields:** `version`, `generated`, `app`, `users`, `totalBytes`.
+6. **Global manifest v2 fields:** `version`, `generated`, `apps`, `appCount` (unchanged from v1 except the version number).
+7. **Encryption refusal is preserved.** When server-side encryption is enabled with per-user keys, app and user manifests are refused with 403
    `unsupported-encryption` because folder sizes then reflect ciphertext bytes. The global manifest remains readable. This check is now a single evaluation per
    request instead of a per-file check.
-1. **`ManifestNode` is unchanged.** Because generation is now O(1), `getSize()` and `getETag()` may safely trigger it; the existing per-instance memoization
+8. **`ManifestNode` is unchanged.** Because generation is now O(1), `getSize()` and `getETag()` may safely trigger it; the existing per-instance memoization
    keeps headers and body consistent within a request.
 
 ## Consequences

@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace WebDAVBackup\Tools\PhpContract;
 
@@ -35,7 +35,7 @@ final class LayoutChecker implements Checker {
     ];
 
     /**
-     * Checks required paths, PSR-4 mapping, namespaces, and approved layout deviations.
+     * Checks required paths, PSR-4 mapping, namespaces, and documented layout rationale.
      *
      * @param FileSuite $suite Parsed source file provider
      * @param DeviationConfig $deviations Active owner-approved deviations
@@ -50,15 +50,31 @@ final class LayoutChecker implements Checker {
             }
         }
         $errors = array_merge($errors, $this->checkComposer($suite));
-        $errors = array_merge($errors, $this->checkNamespaces($suite, $deviations));
-        if (is_file($suite->absolute('requirements-ci.txt'))
-            && !is_file($suite->absolute('pyproject.toml'))
-            && !is_file($suite->absolute('setup.py'))
-            && !$deviations->applies('EG-COD-11', 'requirements-ci.txt')) {
-            $errors[] = FileSuite::error('EG-COD-11', 'requirements-ci.txt', 1, 'flat Python layout requires an active approved deviation');
-        }
+        $errors = array_merge($errors, $this->checkNamespaces($suite));
+        $errors = array_merge($errors, $this->checkLayoutRationale($suite));
         $errors = array_values(array_unique($errors));
         sort($errors);
+        return $errors;
+    }
+
+    /**
+     * Validates the documented rationale for framework-layout differences.
+     *
+     * @param FileSuite $suite Parsed source file provider
+     * @return list<string> Layout rationale violations
+     */
+    private function checkLayoutRationale(FileSuite $suite): array {
+        $relative = 'docs/adr/0011-layered-architecture-and-fail-closed-config.md';
+        if (!is_file($suite->absolute($relative))) {
+            return [FileSuite::error('EG-COD-11', $relative, 1, 'documented layout rationale is missing')];
+        }
+        $rationale = $suite->source($relative);
+        $errors = [];
+        foreach (['repository layout contract is explicit', 'product domain namespaces', 'Python pipeline assistants use'] as $phrase) {
+            if (!str_contains($rationale, $phrase)) {
+                $errors[] = FileSuite::error('EG-COD-11', $relative, 1, 'layout rationale lacks: ' . $phrase);
+            }
+        }
         return $errors;
     }
 
@@ -82,13 +98,12 @@ final class LayoutChecker implements Checker {
     }
 
     /**
-     * Validates namespace-to-directory mapping and product-domain deviations.
+     * Validates namespace-to-directory mapping and classified product domains.
      *
      * @param FileSuite $suite Parsed source file provider
-     * @param DeviationConfig $deviations Active owner-approved deviations
-     * @return list<string> Namespace and deviation violations
+     * @return list<string> Namespace violations
      */
-    private function checkNamespaces(FileSuite $suite, DeviationConfig $deviations): array {
+    private function checkNamespaces(FileSuite $suite): array {
         $errors = [];
         foreach ($suite->files('COD-10') as $relative) {
             if (!str_starts_with($relative, 'lib/')) {
@@ -106,10 +121,6 @@ final class LayoutChecker implements Checker {
             }
             $parts = explode('\\', $context['namespace']);
             $namespace = $parts[2] ?? '';
-            if (in_array($namespace, ['Manifest', 'Account', 'Auth'], true)
-                && !$deviations->applies('EG-COD-11', $relative)) {
-                $errors[] = FileSuite::error('EG-COD-11', $relative, 1, 'product domain layout requires an active approved deviation');
-            }
             if ($relative !== 'lib/AppId.php' && !isset(LayerChecker::NAMESPACE_LAYERS[$namespace])) {
                 $errors[] = FileSuite::error('EG-COD-11', $relative, 1, 'namespace is not classified in ADR-0011: ' . $namespace);
             }

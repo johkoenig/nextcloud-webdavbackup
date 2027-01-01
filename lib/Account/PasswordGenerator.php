@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Account;
 
@@ -19,7 +19,7 @@ use OCP\Security\ISecureRandom;
  * it is the Basic Auth credential separator; a password containing it could
  * not be presented back by clients.
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class PasswordGenerator {
     /** Required number of characters in every generated password. */

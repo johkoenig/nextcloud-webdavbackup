@@ -30,9 +30,7 @@ class ParseJobsTests(unittest.TestCase):
 
     def test_parses_single_job(self) -> None:
         content = make_workflow(
-            "  build:\n"
-            "    name: build\n"
-            "    runs-on: ubuntu-latest\n"
+            "  build:\n    name: build\n    runs-on: ubuntu-latest\n"
         )
         jobs = check_workflow_aggregate.parse_jobs(content)
         self.assertEqual(1, len(jobs))
@@ -62,6 +60,23 @@ class ParseJobsTests(unittest.TestCase):
         self.assertTrue(agg["if_always"])
         self.assertEqual(["job_a", "job_b"], agg["needs"])
 
+    def test_parses_inline_needs(self) -> None:
+        """An inline needs list is parsed without losing job IDs."""
+        content = make_workflow(
+            "  aggregate:\n"
+            "    if: always()\n"
+            "    needs: [job_a, job_b]\n"
+            "    runs-on: ubuntu-24.04\n"
+            "  job_a:\n"
+            "    runs-on: ubuntu-24.04\n"
+            "  job_b:\n"
+            "    runs-on: ubuntu-24.04\n"
+        )
+        jobs = check_workflow_aggregate.parse_jobs(content)
+        aggregate = next(job for job in jobs if job["id"] == "aggregate")
+        self.assertEqual(["job_a", "job_b"], aggregate["needs"])
+        self.assertEqual([], check_workflow_aggregate.aggregate_errors(content))
+
     def test_needs_list_ends_at_next_job_level_key(self) -> None:
         content = make_workflow(
             "  aggregate:\n"
@@ -78,10 +93,7 @@ class ParseJobsTests(unittest.TestCase):
 
     def test_top_level_key_ends_jobs_section(self) -> None:
         content = make_workflow(
-            "  build:\n"
-            "    runs-on: ubuntu-latest\n"
-            "permissions:\n"
-            "  contents: read\n"
+            "  build:\n    runs-on: ubuntu-latest\npermissions:\n  contents: read\n"
         )
         jobs = check_workflow_aggregate.parse_jobs(content)
         self.assertEqual(1, len(jobs))
@@ -92,10 +104,7 @@ class AggregateContractTests(unittest.TestCase):
 
     def test_single_job_workflow_passes(self) -> None:
         """A workflow with one job needs no aggregate."""
-        content = make_workflow(
-            "  build:\n"
-            "    runs-on: ubuntu-latest\n"
-        )
+        content = make_workflow("  build:\n    runs-on: ubuntu-latest\n")
         self.assertEqual([], check_workflow_aggregate.aggregate_errors(content))
 
     def test_empty_workflow_passes(self) -> None:

@@ -104,13 +104,13 @@ class JobNameTests(unittest.TestCase):
         content = "jobs:\n  triage:\n    name: EG-DEV-31: triage\n    runs-on: linux\n"
         with (
             patch.object(os.path, "isdir", return_value=True),
-            patch.object(os, "listdir", return_value=["issue.yaml"]),
+            patch.object(os, "listdir", return_value=["ci.yml"]),
             patch("builtins.open", mock_open(read_data=content)),
             redirect_stdout(output),
         ):
             status = check_workflow_job_names.main()
         self.assertEqual(1, status)
-        self.assertIn("outside eg.yml", output.getvalue())
+        self.assertIn("outside the dedicated EG workflows", output.getvalue())
 
     def test_main_allows_rule_coded_names_in_eg(self) -> None:
         """The EG pipeline may anchor its job and step names with rule codes."""
@@ -125,7 +125,7 @@ class JobNameTests(unittest.TestCase):
         )
         with (
             patch.object(os.path, "isdir", return_value=True),
-            patch.object(os, "listdir", return_value=["eg.yml"]),
+            patch.object(os, "listdir", return_value=["eg-pipeline.yml"]),
             patch("builtins.open", mock_open(read_data=content)),
             redirect_stdout(output),
         ):
@@ -149,7 +149,10 @@ class JobNameTests(unittest.TestCase):
                 "listdir",
                 return_value=["ci.yml"],
             ),
-            patch("builtins.open", mock_open(read_data="jobs:\n  x:\n    runs-on: linux\n")),
+            patch(
+                "builtins.open",
+                mock_open(read_data="jobs:\n  x:\n    runs-on: linux\n"),
+            ),
             redirect_stdout(output),
         ):
             status = check_workflow_job_names.main()

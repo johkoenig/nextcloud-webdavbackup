@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
@@ -96,20 +96,20 @@ final class ManifestNode extends DAV\File {
     /**
      * Returns the SHA-256 entity tag of the memoized manifest.
      *
-     * @return string|null Hex-encoded SHA-256 hash of the manifest payload
+     * @return string Hex-encoded SHA-256 hash of the manifest payload
      */
     #[\Override]
-    public function getETag(): ?string {
+    public function getETag(): string {
         return hash('sha256', $this->payload());
     }
 
     /**
      * Returns the manifest media type.
      *
-     * @return string|null JSON media type for the manifest payload
+     * @return string JSON media type for the manifest payload
      */
     #[\Override]
-    public function getContentType(): ?string {
+    public function getContentType(): string {
         return 'application/json';
     }
 

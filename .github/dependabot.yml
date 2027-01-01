@@ -26,3 +26,11 @@ updates:
     groups:
       minor-patch:
         update-types: ["minor", "patch"]
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    rebase-strategy: "auto"
+    groups:
+      minor-patch:
+        update-types: ["minor", "patch"]

@@ -41,12 +41,15 @@ class JobInfo(TypedDict):
     needs: list[str]
     if_always: bool
 
+
 # A job ID line: exactly two spaces of indentation, then the key.
 JOB_ID_PATTERN = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
 # A job-level `if: always()` line.
 IF_ALWAYS_PATTERN = re.compile(r"^    if:\s*always\(\)\s*$")
 # A `needs:` line at job level.
 NEEDS_PATTERN = re.compile(r"^    needs:\s*$")
+# An inline `needs:` list at job level.
+NEEDS_INLINE_PATTERN = re.compile(r"^    needs:\s*\[([A-Za-z0-9_,\s-]*)\]\s*$")
 # A list item under `needs:` (six spaces of indentation).
 NEEDS_ITEM_PATTERN = re.compile(r"^      -\s+([A-Za-z0-9_-]+)\s*$")
 # A job-level `name:` line.
@@ -94,6 +97,15 @@ def parse_jobs(content: str) -> list[JobInfo]:
             continue
         if IF_ALWAYS_PATTERN.match(line):
             current_job["if_always"] = True
+            in_needs = False
+            continue
+        inline_needs = NEEDS_INLINE_PATTERN.match(line)
+        if inline_needs:
+            current_job["needs"] = [
+                item.strip()
+                for item in inline_needs.group(1).split(",")
+                if item.strip()
+            ]
             in_needs = False
             continue
         if NEEDS_PATTERN.match(line):

@@ -18,5 +18,11 @@
         <include>
             <directory suffix=".php">../lib</directory>
         </include>
+        <exclude>
+            <directory suffix=".php">../tests</directory>
+            <directory suffix=".php">../.github</directory>
+            <directory suffix=".php">../build</directory>
+            <directory suffix=".php">../vendor</directory>
+        </exclude>
     </source>
 </phpunit>

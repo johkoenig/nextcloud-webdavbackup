@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
@@ -19,7 +19,7 @@ use Sabre\HTTP\Request as SabreRequest;
  * data instead of the SAPI globals, so the endpoint behaves identically
  * behind index.php and pretty URLs and stays unit-testable.
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class DavServerFactory {
     /**

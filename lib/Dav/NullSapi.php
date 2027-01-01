@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
@@ -20,7 +20,7 @@ use Sabre\HTTP\Sapi;
  * response itself through the DavResponseEmitter, so this stand-in suppresses
  * every direct emission by the Sabre server.
  *
- * @psalm-api Instantiated by the DAV server factory.
+ * @api Instantiated by the DAV server factory.
  */
 final class NullSapi extends Sapi {
     /**

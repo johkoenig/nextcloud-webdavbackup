@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Routing;
 
@@ -20,7 +20,7 @@ namespace OCA\WebdavBackup\Routing;
  * delimiters and Unicode names reach Sabre unchanged; encoded lookalikes of
  * the /dav/ segment therefore do not match and fail closed with 404.
  *
- * @psalm-api Instantiated by the DAV entry point (appinfo/v1/dav.php) and its
+ * @api Instantiated by the DAV entry point (appinfo/v1/dav.php) and its
  * tests.
  */
 final class ServiceRouter {

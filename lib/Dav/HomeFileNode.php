@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
@@ -19,7 +19,7 @@ use Sabre\DAV;
  * Write access is refused by the Sabre base classes (put, delete and
  * setName throw Forbidden); only read methods are implemented here.
  *
- * @psalm-api Instantiated by the DAV tree, not by the DI container.
+ * @api Instantiated by the DAV tree, not by the DI container.
  */
 final class HomeFileNode extends DAV\File {
     /**
@@ -74,22 +74,22 @@ final class HomeFileNode extends DAV\File {
     }
 
     /**
-     * Returns the Nextcloud entity tag when one is available.
+     * Returns the Nextcloud entity tag.
      *
-     * @return string|null Entity tag or null when the file cache has none
+     * @return string Entity tag supplied by the file cache
      */
     #[\Override]
-    public function getETag(): ?string {
+    public function getETag(): string {
         return $this->file->getEtag();
     }
 
     /**
-     * Returns the Nextcloud MIME type when one is available.
+     * Returns the Nextcloud MIME type.
      *
-     * @return string|null MIME type or null when the file cache has none
+     * @return string MIME type supplied by the file cache
      */
     #[\Override]
-    public function getContentType(): ?string {
+    public function getContentType(): string {
         return $this->file->getMimeType();
     }
 

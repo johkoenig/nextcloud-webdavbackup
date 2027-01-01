@@ -26,7 +26,9 @@ class CompactTests(unittest.TestCase):
         """mdformat-gfm dash-padding collapses to three dashes per column."""
         self.assertEqual(
             "|---|---|",
-            compact_tables.compact("|-------------------|------------------------------------------|"),
+            compact_tables.compact(
+                "|-------------------|------------------------------------------|"
+            ),
         )
 
     def test_padded_data_row_is_compacted(self) -> None:
@@ -45,6 +47,48 @@ class CompactTests(unittest.TestCase):
         for line in ("prose | with | pipes", "", "|---|---|", "no table at all"):
             with self.subTest(line=line):
                 self.assertEqual(line, compact_tables.compact(line))
+
+
+class FenceTests(unittest.TestCase):
+    """Tables inside fenced code blocks are literals and stay unchanged."""
+
+    def test_aligned_table_inside_fence_is_unchanged(self) -> None:
+        """The aligned bad-table example keeps its authored form."""
+        lines = [
+            "```markdown\n",
+            "| Name        | Value             |\n",
+            "|-------------|-------------------|\n",
+            "| foo         | bar               |\n",
+            "```\n",
+        ]
+        self.assertEqual(lines, compact_tables.compact_lines(lines))
+
+    def test_table_outside_fence_is_compacted(self) -> None:
+        """Compaction still applies to tables outside fenced code blocks."""
+        lines = [
+            "| a    | b |\n",
+            "| --- | --- |\n",
+            "```text\n",
+            "| x    | y |\n",
+            "```\n",
+            "| c    | d |\n",
+        ]
+        self.assertEqual(
+            [
+                "| a | b |\n",
+                "|---|---|\n",
+                "```text\n",
+                "| x    | y |\n",
+                "```\n",
+                "| c | d |\n",
+            ],
+            compact_tables.compact_lines(lines),
+        )
+
+    def test_unclosed_fence_skips_to_end_of_file(self) -> None:
+        """An unclosed fence swallows the rest of the file, as in CommonMark."""
+        lines = ["```python\n", "| a    | b |\n"]
+        self.assertEqual(lines, compact_tables.compact_lines(lines))
 
 
 class MainTests(unittest.TestCase):

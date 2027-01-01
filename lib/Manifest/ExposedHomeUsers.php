@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Manifest;
 
@@ -52,7 +52,6 @@ final class ExposedHomeUsers {
             throw new InvalidExposedHomeUsersConfig('expected a JSON list');
         }
         $uids = [];
-        /** @psalm-suppress MixedAssignment JSON entries are mixed until validated below. */
         foreach ($decoded as $entry) {
             if (!is_string($entry) || $entry === '') {
                 throw new InvalidExposedHomeUsersConfig('expected only non-empty string user IDs');
