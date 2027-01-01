@@ -87,9 +87,7 @@ def validate_labels(item: dict[str, Any]) -> list[str]:
         list[str]: One error when no such label is present, else empty.
     """
     if not label_names(item) - TRIAGE_LABELS:
-        return [
-            f"at least one label other than the triage markers {sorted(TRIAGE_LABELS)} is required (EG-DEV-31)"
-        ]
+        return [f"at least one label other than the triage markers {sorted(TRIAGE_LABELS)} is required (EG-DEV-31)"]
     return []
 
 

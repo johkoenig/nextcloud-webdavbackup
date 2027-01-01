@@ -31,7 +31,6 @@ final class LayoutChecker implements Checker {
         'composer.lock' => false,
         'requirements-ci.txt' => false,
         '.eg.yaml' => false,
-        'eg-rules.json' => false,
     ];
 
     /**

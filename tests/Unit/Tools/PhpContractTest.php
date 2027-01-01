@@ -402,7 +402,6 @@ PHP;
         $this->write('composer.json', '{"autoload":{"psr-4":{"OCA\\\\WebdavBackup\\\\":"lib/"}}}');
         $this->write('composer.lock', '{}');
         $this->write('requirements-ci.txt', '');
-        $this->write('eg-rules.json', '{}');
         $this->write('.eg.yaml', "deviations: []\n");
         $this->write(
             'docs/adr/0011-layered-architecture-and-fail-closed-config.md',

@@ -1,8 +1,36 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
 
 name: EG
 
+# Quality gates for pull requests in this repository. KISS structure (owner
+# decision), three workflow files: this eg-pipeline.yml gates pull requests,
+# eg-pr-metadata.yml gates pull request metadata (EG-DEV-30, EG-DEV-31) in the
+# separate EG PR Metadata workflow, eg-issue-metadata.yaml assists issue triage.
+# - Pull request metadata jobs live in eg-pr-metadata.yml: label events
+#   (`labeled`/`unlabeled`) trigger only that workflow, never this one, so
+#   late label changes revalidate the metadata without rerunning the full EG
+#   pipeline (EG-DEV-31, #163).
+# - Many small, fast, parallel jobs instead of one monolith.
+# - Job names state what the job ensures (definition of done) as a verb phrase
+#   and reference the enforced guideline rule ID without the `EG-` prefix,
+#   followed by a colon where one exists, for example `DEV-40: AI contributions
+#   are attributed`.
+#   The workflow name `EG` already forms the top level in the pull request
+#   checks list (`EG / <job name>`), so job names do not repeat it. Inner job
+#   names are display labels, never pinned — renaming them is a pure display
+#   change.
+# - Exactly one aggregate job named `DEV-50: all checks are green before
+#   merge` (first job below) is pinned as the required check for this workflow
+#   in the branch protection ruleset. It runs on every event and fails when any
+#   job in this file is not green. Evaluation is event-aware via
+#   tools/check_aggregate_gate.py: on pull requests every needed job must
+#   report "success"; on pushes "skipped" is tolerated only for the explicitly
+#   allowlisted pull-request-only job IDs, so the pin effectively covers this
+#   whole file. The pull request metadata gates have their own aggregate in
+#   eg-pr-metadata.yml (`DEV-50: metadata checks are green before merge`), which
+#   is pinned as a separate required check. The pin blocks only
+#   pull request merges and is required on pushes to main.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -17,17 +45,29 @@ permissions:
   contents: read
 
 jobs:
+  # Single pinned gate (EG-DEV-50): the ruleset requires
+  # exactly this check context on pull requests. Do not rename without
+  # updating the ruleset in the same change. Inner job renames only touch
+  # the needs: list below. The gate runs on every event (if: always(), so it
+  # also evaluates failed needs) and is the signal for the release automation
+  # on pushes. tools/check_aggregate_gate.py evaluates the needs context
+  # event-aware: on pull requests only "success" passes; on pushes "skipped"
+  # passes only for the pull-request-only job IDs allowlisted in
+  # PR_ONLY_JOB_IDS below (must match the jobs guarded by
+  # `if: github.event_name == 'pull_request'`, enforced by a contract test).
+  # Pull request metadata (DEV-30, DEV-31) is gated in the separate EG PR Metadata
+  # workflow (eg-pr-metadata.yml) with its own required aggregate.
   eg:
     name: "DEV-50: all checks are green before merge"
     if: always()
-    needs: [tool-tests, python-contracts, repository-contracts, markdown, doc-language, spdx-headers, branch-name, ai-attribution, commit-messages, doc-links, pinned-installs, third-party-licenses, dependency-audit, security-scans, authors, workflow-contracts, changelog, version-history, eg-config, php-quality, semgrep]
+    needs: [tool-tests, test-assertions, markdownlint, doc-language, mdformat, spdx-headers, branch-name, ai-attribution, doc-links, pinned-installs, third-party-licenses, dependency-audit, secrets-scan, pii-scan, authors, authorship-scan, strict-typing, docstrings, return-types, exception-handling, layer-structure, php-contracts, semgrep, commit-messages, workflow-permissions, changelog, coverage, action-pins, version-history, eg-config]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify all gates green (DEV-50)
+      - name: Verify all gates green
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
@@ -37,24 +77,23 @@ jobs:
   tool-tests:
     name: "DEV-50: tool contract tests pass"
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
+      - name: Install pinned CI toolchain
         run: pip install -r requirements-ci.txt
-      - name: Tool contract tests (DEV-50)
+      - name: Tool contract tests
         run: python3 -m unittest discover -s tests -p 'test_*.py'
 
-  python-contracts:
-    name: "COD-20: Python contracts pass"
+  test-assertions:
+    name: "COD-52: tests assert defined expectations"
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,63 +101,22 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
-      - name: Check Python strict typing (COD-20)
-        run: python3 .github/workflows/tools/check_strict_typing.py
-      - name: Check Python return types (COD-31)
-        run: python3 .github/workflows/tools/check_return_types.py
-      - name: Check Python exception handling (COD-40)
-        run: python3 .github/workflows/tools/check_exception_handling.py
-      - name: Check Python code documentation (COD-60)
-        run: python3 .github/workflows/tools/check_docstrings.py
-      - name: Check test assertions (COD-52)
+      - name: Test assertion check (COD-52)
         run: python3 .github/workflows/tools/check_test_assertions.py
 
-  repository-contracts:
-    name: "COD-11: repository contracts are explicit"
+  markdownlint:
+    name: "DOC-30: markdown files are lint-clean"
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
-      - name: Check repository and layout contracts (COD-10, COD-11, DEV-50)
-        run: python3 -m unittest discover -s tests -p 'test_repository_contracts.py' -v
-      - name: Check productive coverage scope (COD-51)
-        run: python3 -m unittest discover -s tests -p 'test_coverage_scope.py' -v
-
-  markdown:
-    name: "DOC-30: Markdown lint and formatting are canonical"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.24.0"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
-      - name: Markdown lint (DOC-30)
-        run: npx --yes markdownlint-cli2@0.25.0
-      - name: Markdown formatting and compact tables (DOC-30, DOC-31)
-        run: |
-          FILES=$(git ls-files '*.md' | grep -v -e '^\.github/' -e '^CHANGELOG.md$')
-          mdformat --wrap 160 --number $FILES
-          mdformat --wrap keep --end-of-line keep --number CHANGELOG.md
-          python3 .github/workflows/tools/compact_tables.py $FILES
-          git diff --exit-code
+      - name: markdownlint
+        run: npx --yes markdownlint-cli2@0.25.0 --config .markdownlint.yaml "**/*.md"
 
   doc-language:
     name: "DOC-11: developer documentation defaults to English"
@@ -134,8 +132,8 @@ jobs:
       - name: Documentation language check (DOC-11)
         run: python3 .github/workflows/tools/check_doc_language.py
 
-  spdx-headers:
-    name: "LAW-11: SPDX headers are present and well formed"
+  mdformat:
+    name: "DOC-30: markdown formatting is canonical"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -145,7 +143,32 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - name: SPDX header check (LAW-11)
+      - name: Install mdformat
+        run: pip install -r requirements-ci.txt
+      - name: mdformat + compact tables, then fail on diff
+        # SKILL.md frontmatter and .github templates are not mdformat-managed.
+        # CHANGELOG.md is formatted separately without wrapping:
+        # EG-DOC-41 requires one physical line per entry, even when an invisible URL
+        # makes the raw source line longer than 160 characters.
+        run: |
+          FILES=$(git ls-files '*.md' | grep -v -e '/.github/' -e '^.github/' -e 'SKILL.md' -e '^rules/index.md$' -e '^CHANGELOG.md$')
+          mdformat --wrap 160 --number $FILES
+          mdformat --wrap keep --end-of-line keep --number CHANGELOG.md
+          python3 .github/workflows/tools/compact_tables.py $FILES
+          git diff --exit-code
+
+  spdx-headers:
+    name: "LAW-11: SPDX headers are present"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: SPDX headers
         run: python3 .github/workflows/tools/check_spdx_headers.py
 
   branch-name:
@@ -177,20 +200,8 @@ jobs:
         with:
           python-version: "3.12.16"
       - name: AI attribution check (DEV-40)
-        run: python3 .github/workflows/tools/check_ai_attribution.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
-
-  commit-messages:
-    name: "DEV-10: commit messages are conventional"
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Commit message lint (DEV-10)
-        run: .github/workflows/tools/lint-commit-messages.sh "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+        run: |
+          python3 .github/workflows/tools/check_ai_attribution.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
 
   doc-links:
     name: "DOC-32: documentation links are valid"
@@ -231,8 +242,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
       - name: Third-party license completeness check (LAW-21)
         run: python3 .github/workflows/tools/check_third_party_licenses.py
 
@@ -250,33 +259,41 @@ jobs:
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: "8.3.16"
-          coverage: none
           tools: composer:2.11.4
-      - name: Install pinned CI toolchain (COD-21)
+      - name: Install pinned CI toolchain
         run: pip install -r requirements-ci.txt
       - name: Install locked Composer dependencies (COD-21)
         run: composer install --no-interaction --no-progress --prefer-dist
-      - name: Python and Composer vulnerability audit (SEC-32)
+      - name: Dependency vulnerability audit (SEC-32)
         run: python3 .github/workflows/tools/check_dependency_audit.py
 
-  security-scans:
-    name: "SEC-10: repository security scans are green"
+  secrets-scan:
+    name: "SEC-10: no secrets are stored in the repository"
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
       - name: Secrets scan (SEC-10)
         run: python3 .github/workflows/tools/check_secrets.py
+
+  pii-scan:
+    name: "SEC-11: only synthetic data is used"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
       - name: Personal data scan (SEC-11)
         run: python3 .github/workflows/tools/check_pii.py
-      - name: Authorship scan (SEC-12)
-        run: python3 .github/workflows/tools/check_authorship.py
 
   authors:
     name: "LAW-20: AUTHORS.md names every contributor"
@@ -293,51 +310,10 @@ jobs:
       - name: Authors-vs-git-history check (LAW-20)
         run: python3 .github/workflows/tools/check_authors.py
 
-  workflow-contracts:
-    name: "DEV-50: workflow contracts are enforced"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
-      - name: Every job sets an explicit name (DEV-50)
-        run: python3 .github/workflows/tools/check_workflow_job_names.py
-      - name: Workflow aggregate contract (DEV-50)
-        run: python3 .github/workflows/tools/check_workflow_aggregate.py
-      - name: Check action pins (SEC-21)
-        run: python3 .github/workflows/tools/check_action_pins.py
-      - name: Check workflow permissions (SEC-22)
-        run: python3 .github/workflows/tools/check_workflow_hygiene.py --check permissions
-      - name: Deployment trigger hygiene (DEV-11)
-        run: python3 .github/workflows/tools/check_workflow_deployments.py
-
-  changelog:
-    name: "DOC-41: changelog follows Keep a Changelog"
+  authorship-scan:
+    name: "SEC-12: authorship appears only in allowed places"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
-      - name: Changelog structure (DOC-41)
-        run: python3 .github/workflows/tools/check_changelog.py
-
-  version-history:
-    name: "DEV-12: versions never decrease and releases are unique"
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -346,13 +322,43 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
-      - name: Version history integrity check (DEV-12)
-        run: python3 .github/workflows/tools/check_version_history.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+      - name: Authorship scan (SEC-12)
+        run: python3 .github/workflows/tools/check_authorship.py
 
-  eg-config:
-    name: "DEV-24: EG configuration and deviations are valid"
+  strict-typing:
+    name: "COD-20: strict typing is enforced"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: Strict typing over root tools (COD-20)
+        run: python3 .github/workflows/tools/check_strict_typing.py
+
+  docstrings:
+    name: "COD-60: code is fully documented at every level"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: Code documentation over root tools (COD-60)
+        run: python3 .github/workflows/tools/check_docstrings.py
+
+  return-types:
+    name: "COD-31: return values use distinct types"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -362,13 +368,44 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - name: Install pinned CI toolchain (COD-21)
-        run: pip install -r requirements-ci.txt
-      - name: EG config check (DEV-24)
-        run: python3 .github/workflows/tools/check_eg_config.py
+      - name: Return type distinctness over root tools (COD-31)
+        run: python3 .github/workflows/tools/check_return_types.py
 
-  php-quality:
-    name: "COD-51: PHP quality and productive coverage pass"
+  exception-handling:
+    name: "COD-40: exceptions are never swallowed"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: Exception safety over root tools (COD-40)
+        run: python3 .github/workflows/tools/check_exception_handling.py
+
+  layer-structure:
+    name: "COD-10: code is organized in clear layers"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          tools: composer:2.11.4
+      - name: Install locked Composer dependencies (COD-21)
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Layer structure over root tools (COD-10)
+        run: php .github/workflows/tools/check_php_contracts.php COD-10
+
+  php-contracts:
+    name: "COD-20: PHP static analysis and contracts pass"
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -378,14 +415,11 @@ jobs:
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: "8.3.16"
-          coverage: pcov
           tools: composer:2.11.4
       - name: Composer manifest valid and lockfile in sync (COD-21)
         run: composer validate --no-check-publish
-      - name: Install dependencies exclusively from the lockfile (COD-21)
+      - name: Install locked Composer dependencies (COD-21)
         run: composer install --no-interaction --no-progress --prefer-dist
-      - name: Check PHP layer architecture (COD-10)
-        run: php .github/workflows/tools/check_php_contracts.php COD-10
       - name: Check PHP repository layout (COD-11)
         run: php .github/workflows/tools/check_php_contracts.php COD-11
       - name: Check PHP return types (COD-31)
@@ -396,10 +430,6 @@ jobs:
         run: php .github/workflows/tools/check_php_contracts.php COD-60
       - name: PHPStan strict type check (COD-20)
         run: vendor/bin/phpstan analyse --no-progress
-      - name: PHPUnit unit tests with productive coverage floor (COD-51)
-        run: |
-          php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
-          php .github/workflows/tools/check-coverage-floor.php build/coverage/clover.xml 80
 
   semgrep:
     name: "SEC-20: Semgrep PHP SAST gate is green"
@@ -417,3 +447,118 @@ jobs:
           python -m venv "$RUNNER_TEMP/semgrep-venv"
           "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
           "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --metrics=off --config .semgrep/rules.yml --error $(git ls-files '*.php')
+
+  commit-messages:
+    name: "DEV-10: commit messages are conventional"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.24.0"
+      - name: Commitlint (DEV-10)
+        run: npx --yes @commitlint/cli@19.8.1 --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
+
+  workflow-permissions:
+    name: "SEC-22: workflow permissions are least-privilege"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Workflow permission hygiene (SEC-22)
+        run: python3 .github/workflows/tools/check_workflow_hygiene.py --check permissions
+
+  changelog:
+    name: "DOC-41: changelog follows Keep a Changelog"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Changelog structure (DOC-41)
+        run: python3 .github/workflows/tools/check_changelog.py
+
+  coverage:
+    name: "COD-51: productive code coverage meets floor"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          coverage: pcov
+          tools: composer:2.11.4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install locked Composer dependencies (COD-21)
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Productive code coverage floor 80 percent (COD-51)
+        run: |
+          php -d pcov.directory=lib vendor/bin/phpunit --configuration tests/phpunit.unit.xml --coverage-clover build/coverage/clover.xml
+          python3 .github/workflows/tools/check_coverage_floor.py build/coverage/clover.xml 80
+
+  action-pins:
+    name: "SEC-21: actions are pinned to commit SHAs"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Action pinning (SEC-21)
+        run: python3 .github/workflows/tools/check_action_pins.py
+
+  version-history:
+    name: "DEV-12: versions never decrease and releases are unique in history"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: Version history integrity check (EG-DEV-12)
+        run: python3 .github/workflows/tools/check_version_history.py "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+
+  eg-config:
+    name: "DEV-24: .eg.yaml configuration and deviations are valid"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: EG config check (ADR-0003)
+        run: python3 .github/workflows/tools/check_eg_config.py

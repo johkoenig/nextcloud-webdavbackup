@@ -18,11 +18,7 @@ class IsHumanAuthorTests(unittest.TestCase):
         self.assertTrue(authors.is_human_author("Jane Doe", "jane@example.com"))
 
     def test_bot_filtered(self) -> None:
-        self.assertFalse(
-            authors.is_human_author(
-                "dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com"
-            )
-        )
+        self.assertFalse(authors.is_human_author("dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com"))
 
     def test_ai_tool_name_filtered(self) -> None:
         self.assertFalse(authors.is_human_author("Mistral Vibe", "someone@example.com"))
@@ -35,9 +31,7 @@ class DeriveHandleTests(unittest.TestCase):
     """GitHub handles are derived offline from both noreply email formats."""
 
     def test_id_plus_handle_format(self) -> None:
-        self.assertEqual(
-            "maxm", authors.derive_handle("12345+maxm@users.noreply.github.com")
-        )
+        self.assertEqual("maxm", authors.derive_handle("12345+maxm@users.noreply.github.com"))
 
     def test_handle_only_format(self) -> None:
         self.assertEqual("maxm", authors.derive_handle("maxm@users.noreply.github.com"))
@@ -46,9 +40,7 @@ class DeriveHandleTests(unittest.TestCase):
         self.assertIsNone(authors.derive_handle("jane@example.com"))
 
     def test_case_preserved(self) -> None:
-        self.assertEqual(
-            "JohnDoe", authors.derive_handle("123+JohnDoe@users.noreply.github.com")
-        )
+        self.assertEqual("JohnDoe", authors.derive_handle("123+JohnDoe@users.noreply.github.com"))
 
 
 class ParseAuthorsMdTests(unittest.TestCase):
@@ -70,9 +62,7 @@ class ParseAuthorsMdTests(unittest.TestCase):
         self.assertEqual([("Jane Doe", "jane"), ("John Smith", None)], entries)
 
     def test_non_entry_lines_ignored(self) -> None:
-        text = (
-            "# Authors\n\nSome prose.\n- Jane Doe ([@jane](https://github.com/jane))\n"
-        )
+        text = "# Authors\n\nSome prose.\n- Jane Doe ([@jane](https://github.com/jane))\n"
         entries = authors.parse_authors_md(text)
         self.assertEqual([("Jane Doe", "jane")], entries)
 
@@ -148,49 +138,37 @@ class ResolveIdentityTests(unittest.TestCase):
 
     def test_stage2_exact_name(self) -> None:
         entries = [("Jane Doe", None)]
-        stage, matched, _ = authors.resolve_identity(
-            "Jane Doe", "jane@example.com", entries
-        )
+        stage, matched, _ = authors.resolve_identity("Jane Doe", "jane@example.com", entries)
         self.assertEqual("exact", stage)
         self.assertEqual(("Jane Doe", None), matched)
 
     def test_stage2_exact_ambiguous(self) -> None:
         entries = [("Jane Doe", None), ("Jane Doe", "jane")]
-        stage, _matched, candidates = authors.resolve_identity(
-            "Jane Doe", "jane@example.com", entries
-        )
+        stage, matched, candidates = authors.resolve_identity("Jane Doe", "jane@example.com", entries)
         self.assertEqual("exact-ambiguous", stage)
         self.assertEqual(2, len(candidates))
 
     def test_stage3_casefold(self) -> None:
         entries = [("Jane Doe", None)]
-        stage, matched, _ = authors.resolve_identity(
-            "JANE DOE", "jane@example.com", entries
-        )
+        stage, matched, _ = authors.resolve_identity("JANE DOE", "jane@example.com", entries)
         self.assertEqual("casefold", stage)
         self.assertEqual(("Jane Doe", None), matched)
 
     def test_stage3_casefold_ambiguous(self) -> None:
         entries = [("Jane Doe", None), ("JANE DOE", None)]
-        stage, _matched, candidates = authors.resolve_identity(
-            "jane doe", "jane@example.com", entries
-        )
+        stage, matched, candidates = authors.resolve_identity("jane doe", "jane@example.com", entries)
         self.assertEqual("casefold-ambiguous", stage)
         self.assertEqual(2, len(candidates))
 
     def test_stage4_umlaut(self) -> None:
         entries = [("Erika Mueller", None)]
-        stage, matched, _ = authors.resolve_identity(
-            "Erika Müller", "erika@example.com", entries
-        )
+        stage, matched, _ = authors.resolve_identity("Erika Müller", "erika@example.com", entries)
         self.assertEqual("umlaut", stage)
         self.assertEqual(("Erika Mueller", None), matched)
 
     def test_stage4_umlaut_reverse(self) -> None:
         entries = [("Erika Müller", None)]
-        stage, _matched, _ = authors.resolve_identity(
-            "Erika Mueller", "erika@example.com", entries
-        )
+        stage, matched, _ = authors.resolve_identity("Erika Mueller", "erika@example.com", entries)
         self.assertEqual("umlaut", stage)
 
     def test_stage4_eszett_not_normalized(self) -> None:
@@ -202,32 +180,26 @@ class ResolveIdentityTests(unittest.TestCase):
 
     def test_stage4_umlaut_ambiguous(self) -> None:
         entries = [("Erika Mueller", None), ("Erika Müller", None)]
-        stage, _matched, _candidates = authors.resolve_identity(
-            "Erika Müller", "erika@example.com", entries
-        )
+        stage, matched, candidates = authors.resolve_identity("Erika Müller", "erika@example.com", entries)
         # Exact stage matches "Erika Müller" uniquely, so this is exact, not umlaut-ambiguous
         self.assertEqual("exact", stage)
 
     def test_stage5_unresolved(self) -> None:
         entries = [("Someone Else", None)]
-        stage, matched, _ = authors.resolve_identity(
-            "Jane Doe", "jane@example.com", entries
-        )
+        stage, matched, _ = authors.resolve_identity("Jane Doe", "jane@example.com", entries)
         self.assertEqual("unresolved", stage)
         self.assertIsNone(matched)
 
     def test_no_weaker_stage_after_ambiguity(self) -> None:
         # Two exact matches: must fail at exact stage, not continue to casefold
         entries = [("Jane Doe", None), ("Jane Doe", None)]
-        stage, _matched, _ = authors.resolve_identity(
-            "Jane Doe", "jane@example.com", entries
-        )
+        stage, matched, _ = authors.resolve_identity("Jane Doe", "jane@example.com", entries)
         self.assertEqual("exact-ambiguous", stage)
 
     def test_distinct_handles_stay_distinct(self) -> None:
         # Same display name, different handles: each needs its own entry
         entries = [("Jane Doe", "jane1")]
-        stage, _matched, _ = authors.resolve_identity(
+        stage, matched, _ = authors.resolve_identity(
             "Jane Doe", "123+jane2@users.noreply.github.com", entries
         )
         self.assertEqual("handle-unknown", stage)

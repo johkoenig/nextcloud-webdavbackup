@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+import yaml
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LICENSES_FILE = "THIRD-PARTY-LICENSES.md"
 
@@ -116,6 +118,25 @@ def composer_dependencies(lock: dict[str, Any]) -> list[Dependency]:
     return dependencies
 
 
+def has_trusted_rclone_download_host(raw_text: str) -> bool:
+    """Return whether a URL uses the exact rclone download host or its subdomain.
+
+    Args:
+        raw_text (str): Workflow or Compose text containing possible download URLs.
+
+    Returns:
+        bool: True only for `downloads.rclone.org` or a true subdomain of it.
+    """
+    for candidate in re.findall(r"https?://[^\s\"'<>]+", raw_text):
+        host = urlparse(candidate).hostname
+        if host and (
+            host == "downloads.rclone.org"
+            or host.endswith(".downloads.rclone.org")
+        ):
+            return True
+    return False
+
+
 def workflow_dependencies(text: str) -> list[Dependency]:
     """Extract pinned external sources used by workflows and Compose files.
 
@@ -124,6 +145,9 @@ def workflow_dependencies(text: str) -> list[Dependency]:
 
     Returns:
         list[Dependency]: Unique exact action, runtime, tool, image, and source pins.
+
+    Raises:
+        ValueError: When an rclone download has no exact pinned version.
     """
     found: dict[tuple[str, str], Dependency] = {}
 
@@ -155,17 +179,13 @@ def workflow_dependencies(text: str) -> list[Dependency]:
     ):
         for match in re.finditer(pattern, text):
             add(name, match.group(1))
-    def has_trusted_rclone_download_host(raw_text: str) -> bool:
-        for candidate in re.findall(r"https?://[^\s\"'<>]+", raw_text):
-            host = urlparse(candidate).hostname
-            if host and (host == "downloads.rclone.org" or host.endswith(".downloads.rclone.org")):
-                return True
-        return False
-
     if has_trusted_rclone_download_host(text):
-        rclone_match = re.search(r"RCLONE_PINNED_VERSION:\s*[\"']([0-9.]+)[\"']", text)
-        if rclone_match:
-            add("rclone", rclone_match.group(1))
+        rclone_match = re.search(
+            r"RCLONE_PINNED_VERSION:\s*[\"']([0-9.]+)[\"']", text
+        )
+        if rclone_match is None:
+            raise ValueError("rclone downloads require RCLONE_PINNED_VERSION")
+        add("rclone", rclone_match.group(1))
     return sorted(
         found.values(),
         key=lambda dependency: (dependency.name.lower(), dependency.version),
@@ -173,29 +193,30 @@ def workflow_dependencies(text: str) -> list[Dependency]:
 
 
 def engineering_guidelines_dependency(config: dict[str, Any]) -> Dependency:
-    """Read the pinned adapted-source revision from the offline catalog.
+    """Derive the adapted-source tag from the authoritative consumer config.
 
     Args:
-        config (dict[str, Any]): Parsed eg-rules.json document.
+        config (dict[str, Any]): Parsed .eg.yaml document.
 
     Returns:
-        Dependency: Engineering Guidelines source with its exact commit and MIT license.
+        Dependency: Engineering Guidelines version tag with its MIT license and source.
 
     Raises:
-        ValueError: When the catalog source is not an exact commit permalink.
+        ValueError: When the repository URL or semantic version is missing or invalid.
     """
-    source = config.get("source")
-    if not isinstance(source, str):
-        raise ValueError("eg-rules.json source must be a string")
-    match = re.fullmatch(
-        r"https://github\.com/johkoenig/engineering-guidelines/tree/([0-9a-f]{40})/rules",
-        source,
-    )
-    if match is None:
-        raise ValueError(
-            "eg-rules.json source must pin a full Engineering Guidelines commit"
-        )
-    return Dependency("engineering-guidelines", match.group(1), "MIT", source)
+    repository = config.get("guidelines_repository")
+    raw_version = config.get("guidelines_version")
+    if not isinstance(repository, str) or re.fullmatch(
+        r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository
+    ) is None:
+        raise ValueError("guidelines_repository must be an exact GitHub repository URL")
+    if not isinstance(raw_version, str):
+        raise ValueError("guidelines_version must be a string")
+    version = raw_version.removeprefix("v")
+    if re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version) is None:
+        raise ValueError("guidelines_version must be an exact semantic version")
+    source = f"{repository}/tree/v{version}/rules"
+    return Dependency("engineering-guidelines", version, "MIT", source)
 
 
 def normalize_cell(text: str) -> str:
@@ -314,7 +335,7 @@ def main() -> int:
                 ".github/workflows/*.yaml",
                 "build/test-instance/*.yml",
                 "build/test-instance/local-docker/*.yml",
-                "eg-rules.json",
+                ".eg.yaml",
             ],
             capture_output=True,
             text=True,
@@ -341,15 +362,19 @@ def main() -> int:
                 dependencies.extend(declared_dependencies(text))
             elif name == "composer.lock":
                 dependencies.extend(composer_dependencies(json.loads(text)))
-            elif name == "eg-rules.json":
-                dependencies.append(engineering_guidelines_dependency(json.loads(text)))
+            elif name == ".eg.yaml":
+                config = yaml.safe_load(text)
+                if not isinstance(config, dict):
+                    print("ERROR: cannot evaluate third-party inventory: .eg.yaml root must be a mapping")
+                    return 2
+                dependencies.append(engineering_guidelines_dependency(config))
             elif path.suffix in (".yml", ".yaml"):
                 dependencies.extend(workflow_dependencies(text))
         unique = list(
             {(item.name.lower(), item.version): item for item in dependencies}.values()
         )
         errors = license_errors(unique, licenses_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, yaml.YAMLError) as error:
         print(
             f"ERROR: cannot evaluate third-party inventory: {type(error).__name__}: {error}"
         )

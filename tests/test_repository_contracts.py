@@ -13,52 +13,6 @@ import yaml
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = REPOSITORY_ROOT / ".github" / "workflows"
-EG_SOURCE = "https://github.com/johkoenig/engineering-guidelines/tree/69865bed83935bbd68cbbe30dd1b7929dc44bd7a/rules"
-EXPECTED_RULES = (
-    "EG-COD-10",
-    "EG-COD-11",
-    "EG-COD-20",
-    "EG-COD-21",
-    "EG-COD-31",
-    "EG-COD-40",
-    "EG-COD-51",
-    "EG-COD-52",
-    "EG-COD-60",
-    "EG-DEV-10",
-    "EG-DEV-11",
-    "EG-DEV-12",
-    "EG-DEV-20",
-    "EG-DEV-21",
-    "EG-DEV-22",
-    "EG-DEV-23",
-    "EG-DEV-24",
-    "EG-DEV-30",
-    "EG-DEV-31",
-    "EG-DEV-40",
-    "EG-DEV-50",
-    "EG-DEV-51",
-    "EG-DOC-10",
-    "EG-DOC-11",
-    "EG-DOC-20",
-    "EG-DOC-30",
-    "EG-DOC-31",
-    "EG-DOC-32",
-    "EG-DOC-41",
-    "EG-LAW-10",
-    "EG-LAW-11",
-    "EG-LAW-20",
-    "EG-LAW-21",
-    "EG-LAW-22",
-    "EG-SEC-10",
-    "EG-SEC-11",
-    "EG-SEC-12",
-    "EG-SEC-20",
-    "EG-SEC-21",
-    "EG-SEC-22",
-    "EG-SEC-30",
-    "EG-SEC-31",
-    "EG-SEC-32",
-)
 
 
 def load_workflow(name: str) -> dict[str, object]:
@@ -175,7 +129,6 @@ class RepositoryContractTests(unittest.TestCase):
         "THIRD-PARTY-LICENSES.md",
         "SECURITY.md",
         ".eg.yaml",
-        "eg-rules.json",
         "eg.schema.json",
         "known-unfixed.json",
         "composer.json",
@@ -415,13 +368,57 @@ class RepositoryContractTests(unittest.TestCase):
     def test_redis_test_service_stays_on_the_bsd_line(self) -> None:
         """The moving Redis 7 tag cannot silently reintroduce RSALv2 or SSPLv1."""
         expected = "redis:7.2-alpine@sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335"
-        for filename in ("docker-compose.yml", "docker-compose.nc35.yml"):
+        compose_root = REPOSITORY_ROOT / "build" / "test-instance"
+        self.assertFalse((compose_root / "docker-compose.yml").exists())
+        for filename in ("docker-compose.nc34.yml", "docker-compose.nc35.yml"):
             with self.subTest(filename=filename):
-                compose = (
-                    REPOSITORY_ROOT / "build" / "test-instance" / filename
-                ).read_text(encoding="utf-8")
+                compose = (compose_root / filename).read_text(encoding="utf-8")
                 self.assertIn(expected, compose)
                 self.assertNotIn("redis:7-alpine", compose)
+
+    def test_pipeline_helpers_are_python_with_narrow_php_exceptions(self) -> None:
+        """PHP remains limited to AST contracts and Composer constraint semantics."""
+        tools = WORKFLOWS / "tools"
+        allowed_entrypoints = {
+            "check_php_contracts.php",
+            "composer_fix_versions.php",
+        }
+        php_files = {
+            str(path.relative_to(tools)) for path in tools.rglob("*.php")
+        }
+        self.assertTrue(allowed_entrypoints <= php_files)
+        for relative in sorted(php_files - allowed_entrypoints):
+            with self.subTest(file=relative):
+                self.assertEqual("PhpContract", Path(relative).parts[0])
+        adr = (
+            REPOSITORY_ROOT
+            / "docs"
+            / "adr"
+            / "0011-layered-architecture-and-fail-closed-config.md"
+        ).read_text(encoding="utf-8")
+        normalized_adr = " ".join(adr.split())
+        self.assertIn("PHP remains only", normalized_adr)
+        self.assertIn("Composer constraint semantics", normalized_adr)
+
+    def test_app_icon_is_monochrome(self) -> None:
+        """The app icon uses only black and white instead of the old blue badge."""
+        icon = (REPOSITORY_ROOT / "img" / "app.svg").read_text(encoding="utf-8")
+        self.assertEqual({"#000", "#fff"}, set(re.findall(r"#[0-9A-Fa-f]+", icon)))
+        self.assertNotIn("#0082c9", icon)
+
+    def test_engineering_guidelines_inventory_has_one_current_row(self) -> None:
+        """The adapted-source inventory has one row derived from the EG 3.0 tag."""
+        inventory = (REPOSITORY_ROOT / "THIRD-PARTY-LICENSES.md").read_text(
+            encoding="utf-8"
+        )
+        rows = [
+            line
+            for line in inventory.splitlines()
+            if line.startswith("| engineering-guidelines |")
+        ]
+        self.assertEqual(1, len(rows))
+        self.assertIn("| engineering-guidelines | 3.0.0 | MIT |", rows[0])
+        self.assertIn("/tree/v3.0.0/rules", rows[0])
 
     def test_strict_php_analysis_uses_compatible_dependencies(self) -> None:
         """PHPStan strict analysis replaces the OSL-transitive Psalm toolchain."""
@@ -453,15 +450,9 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("vendor/bin/phpstan analyse --no-progress", workflow)
         self.assertFalse((REPOSITORY_ROOT / "psalm.xml").exists())
 
-    def test_offline_catalog_and_final_pin_are_eg_3(self) -> None:
-        """The offline catalog contains exactly 43 rules and the final pin has no deviations."""
-        catalog = json.loads(
-            (REPOSITORY_ROOT / "eg-rules.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual("3.0.0", catalog.get("guidelines_version"))
-        self.assertEqual(EG_SOURCE, catalog.get("source"))
-        self.assertEqual(list(EXPECTED_RULES), catalog.get("rules"))
-        self.assertEqual(43, len(EXPECTED_RULES))
+    def test_final_pin_is_eg_3_without_deviations_or_catalog(self) -> None:
+        """The authoritative config enforces EG 3.0 without a duplicated catalog."""
+        self.assertFalse((REPOSITORY_ROOT / "eg-rules.json").exists())
         config = yaml.safe_load(
             (REPOSITORY_ROOT / ".eg.yaml").read_text(encoding="utf-8")
         )

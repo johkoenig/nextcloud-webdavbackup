@@ -20,9 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = (
-    Path(__file__).resolve().parents[3]
-)  # .github/workflows/tools/<file>.py -> repository root
+REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
 WORD = re.compile(r"[A-Za-zÄÖÜäöüß]+")
 TRANSLATION_SUFFIX = re.compile(r"\.[a-z]{2}\.md$")
 MIN_WORDS = 20
@@ -30,95 +28,18 @@ MIN_GERMAN_MARKERS = 3
 
 EN_MARKERS = frozenset(
     {
-        "the",
-        "and",
-        "is",
-        "are",
-        "was",
-        "were",
-        "be",
-        "been",
-        "to",
-        "of",
-        "for",
-        "with",
-        "this",
-        "that",
-        "these",
-        "those",
-        "it",
-        "its",
-        "not",
-        "but",
-        "can",
-        "must",
-        "should",
-        "each",
-        "every",
-        "all",
-        "any",
-        "into",
-        "over",
-        "under",
-        "between",
-        "about",
-        "from",
-        "has",
-        "have",
-        "had",
-        "will",
-        "would",
-        "shall",
-        "may",
-        "do",
-        "does",
-        "did",
+        "the", "and", "is", "are", "was", "were", "be", "been", "to", "of", "for", "with", "this", "that",
+        "these", "those", "it", "its", "not", "but", "can", "must", "should", "each", "every", "all", "any",
+        "into", "over", "under", "between", "about", "from", "has", "have", "had", "will", "would", "shall",
+        "may", "do", "does", "did",
     }
 )
 DE_MARKERS = frozenset(
     {
-        "der",
-        "die",
-        "das",
-        "den",
-        "dem",
-        "des",
-        "und",
-        "ist",
-        "sind",
-        "war",
-        "waren",
-        "mit",
-        "für",
-        "von",
-        "zu",
-        "im",
-        "am",
-        "ein",
-        "eine",
-        "einer",
-        "einen",
-        "einem",
-        "eines",
-        "nicht",
-        "auch",
-        "sich",
-        "wird",
-        "werden",
-        "hat",
-        "haben",
-        "als",
-        "bei",
-        "nach",
-        "über",
-        "unter",
-        "zwischen",
-        "dieser",
-        "diese",
-        "dieses",
-        "sowie",
-        "bzw",
-        "außerdem",
+        "der", "die", "das", "den", "dem", "des", "und", "ist", "sind", "war", "waren", "mit", "für", "von",
+        "zu", "im", "am", "ein", "eine", "einer", "einen", "einem", "eines", "nicht", "auch", "sich", "wird",
+        "werden", "hat", "haben", "als", "bei", "nach", "über", "unter", "zwischen", "dieser", "diese",
+        "dieses", "sowie", "bzw", "außerdem",
     }
 )
 
@@ -188,9 +109,7 @@ def main() -> int:
         int: 0 when no authoritative document is clearly non-English, 1 on
             findings, 2 on git failure.
     """
-    result = subprocess.run(
-        ["git", "ls-files", "*.md"], capture_output=True, text=True, cwd=REPO_ROOT
-    )
+    result = subprocess.run(["git", "ls-files", "*.md"], capture_output=True, text=True, cwd=REPO_ROOT)
     if result.returncode != 0:
         print(f"ERROR: git failed: {result.stderr.strip()}")
         return 2
@@ -202,9 +121,7 @@ def main() -> int:
         text = (REPO_ROOT / name).read_text(encoding="utf-8")
         scanned += 1
         if is_clearly_non_english(text):
-            print(
-                f"ERROR: {name}: authoritative document appears non-English (EG-DOC-11)"
-            )
+            print(f"ERROR: {name}: authoritative document appears non-English (EG-DOC-11)")
             failures += 1
     if failures:
         return 1

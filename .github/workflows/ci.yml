@@ -22,9 +22,7 @@ jobs:
   ci:
     name: "product: coding checks are green before merge"
     if: always()
-    needs:
-      - php-syntax
-      - tool-tests
+    needs: [php-syntax]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -57,19 +55,3 @@ jobs:
       - name: info.xml well-formed
         run: |
           php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
-
-  tool-tests:
-    name: "product: pipeline tool tests pass"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
-      - name: Install pinned Python toolchain
-        run: python3 -m pip install -r requirements-ci.txt
-      - name: Tool contract tests
-        run: python3 -m unittest discover -s tests -p 'test_*.py'

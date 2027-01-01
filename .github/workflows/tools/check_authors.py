@@ -35,9 +35,7 @@ import unicodedata
 from collections.abc import Sequence
 from pathlib import Path
 
-REPO_ROOT = (
-    Path(__file__).resolve().parents[3]
-)  # .github/workflows/tools/<file>.py -> repository root
+REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
 AUTHORS_FILE = "AUTHORS.md"
 AI_TOOL_NAMES = frozenset({"Mistral Vibe", "Vibe Nuage Agent"})
 AI_TOOL_EMAIL_DOMAIN = "@mistral.ai"
@@ -46,14 +44,8 @@ AI_TOOL_EMAIL_DOMAIN = "@mistral.ai"
 #   {id}+{handle}@users.noreply.github.com
 #   {handle}@users.noreply.github.com
 NOREPLY_PATTERNS = [
-    re.compile(
-        r"^\d+\+([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)@users\.noreply\.github\.com$",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)@users\.noreply\.github\.com$",
-        re.IGNORECASE,
-    ),
+    re.compile(r"^\d+\+([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)@users\.noreply\.github\.com$", re.IGNORECASE),
+    re.compile(r"^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)@users\.noreply\.github\.com$", re.IGNORECASE),
 ]
 
 # AUTHORS.md entry: `- Display Name ([@handle](https://github.com/handle))` or `- Display Name`
@@ -76,7 +68,9 @@ def is_human_author(name: str, email: str) -> bool:
     """
     if "[bot]" in name:
         return False
-    return not (name in AI_TOOL_NAMES or email.lower().endswith(AI_TOOL_EMAIL_DOMAIN))
+    if name in AI_TOOL_NAMES or email.lower().endswith(AI_TOOL_EMAIL_DOMAIN):
+        return False
+    return True
 
 
 def git_authors(root: Path) -> list[tuple[str, str]]:
@@ -196,9 +190,7 @@ def resolve_identity(
     # Stage 1: GitHub handle (case-insensitive)
     if handle is not None:
         handle_lower = handle.casefold()
-        candidates = [
-            e for e in entries if e[1] is not None and e[1].casefold() == handle_lower
-        ]
+        candidates = [e for e in entries if e[1] is not None and e[1].casefold() == handle_lower]
         if len(candidates) == 1:
             return ("handle", candidates[0], [])
         if len(candidates) > 1:
@@ -315,15 +307,13 @@ def main() -> int:
         print(f"ERROR: git failed: {error}")
         return 2
     entries = parse_authors_md(authors_path.read_text(encoding="utf-8"))
-    errors, _resolved = check_identities(authors, entries)
+    errors, resolved = check_identities(authors, entries)
     for err in errors:
         print(err)
     if errors:
         return 1
     human_count = sum(1 for name, email in authors if is_human_author(name, email))
-    print(
-        f"All {human_count} human contributor(s) are named in {AUTHORS_FILE} (EG-LAW-20)."
-    )
+    print(f"All {human_count} human contributor(s) are named in {AUTHORS_FILE} (EG-LAW-20).")
     return 0
 
 

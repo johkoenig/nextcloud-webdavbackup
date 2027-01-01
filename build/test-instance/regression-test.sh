@@ -35,7 +35,7 @@
 # Usage: ./regression-test.sh [compose-project] [compose-file] [port] [mode]
 #   compose-project: compose project name (default: test-instance, matching
 #                    the directory name Compose uses when -p is omitted)
-#   compose-file:    docker-compose.yml or docker-compose.nc35.yml
+#   compose-file:    docker-compose.nc34.yml or docker-compose.nc35.yml
 #   port:            host port of the instance (default: 8080)
 #   encryption-mode: none, master (default), or per-user; recorded in results
 #
@@ -47,7 +47,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 project="${1:-test-instance}"
-file="${2:-docker-compose.yml}"
+file="${2:-docker-compose.nc34.yml}"
 port="${3:-8080}"
 encryption_mode="${4:-master}"
 repo_root="$(cd ../.. && pwd)"

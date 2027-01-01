@@ -39,13 +39,15 @@ The existing code coupled domain classes to `AppInfo\Application` for the app ID
    valid-configuration acceptance check continues to forbid 5xx; the invalid-configuration test is a separate explicit negative control.
 6. **The repository layout contract is explicit.** Nextcloud uses `appinfo/`, PSR-4 `lib/`, root `tests/`, and `composer.json`, with product domain namespaces
    instead of artificial `Service` or `Db` directories. Python pipeline assistants use `.github/workflows/tools/`, root `tests/`, and `requirements-ci.txt`;
-   every tool module has a matching test and no test module lives below `.github`.
+   every tool module has a matching test and no test module lives below `.github`. Python is the default for pipeline helpers. PHP remains only in
+   `check_php_contracts.php` and `PhpContract/` for AST contracts using `nikic/php-parser`, and in `composer_fix_versions.php` for Composer constraint semantics
+   using `composer/semver`; no general-purpose PHP pipeline helper is introduced.
 7. **PHP documentation uses idiomatic complete forms.** Every own class, method, constant, and property has a useful docblock. Parameters, non-void returns, and
    explicit throws carry complete tags. Promoted properties are documented by constructor `@param` tags. This ADR is the namespace/package contract instead of
    artificial package docblocks; procedural entry points carry behavior docblocks. Only `test*` methods are exempt from docblock presence.
-8. **Accompanying code is excluded from productive-code contracts.** Python pipeline assistants are repository-local automation, not distributable product
-   source; they are exempt from the PHP layer map and the productive-code coverage denominator. Their layout and test contracts remain enforced. PHP `lib/` is
-   the complete productive source scope for the 80% coverage floor, with tests, CI definitions, and generated code explicitly excluded.
+8. **Accompanying code is excluded from productive-code contracts.** Pipeline assistants are repository-local automation, not distributable product source; they
+   are exempt from the PHP layer map and the productive-code coverage denominator. Their layout and test contracts remain enforced. PHP `lib/` is the complete
+   productive source scope for the 80% coverage floor, with tests, CI definitions, and generated code explicitly excluded.
 
 ## Consequences
 
@@ -62,4 +64,5 @@ The existing code coupled domain classes to `AppInfo\Application` for the app ID
 - Returning HTTP 403 for invalid server configuration was rejected because it misclassifies a server-side configuration defect as a client authorization failure
   merely to satisfy an existing test expectation.
 - Silently returning an empty user list was rejected because it can produce a successful but incomplete backup.
-- Fetching the rule catalog live during CI was rejected in favor of a pinned, reviewable offline projection.
+- A consumer-local rule catalog was rejected as a duplicate source of truth. `.eg.yaml` and its upstream version tag are authoritative; with `deviations: []` no
+  local rule catalog is needed, and any future deviation fails closed as unknown.

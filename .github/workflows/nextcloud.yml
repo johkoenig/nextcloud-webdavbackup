@@ -393,7 +393,7 @@ jobs:
       matrix:
         include:
           - nc: '34'
-            compose_file: docker-compose.yml
+            compose_file: docker-compose.nc34.yml
             port: 8080
           - nc: '35'
             compose_file: docker-compose.nc35.yml

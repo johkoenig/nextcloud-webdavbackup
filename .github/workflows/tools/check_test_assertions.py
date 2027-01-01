@@ -21,19 +21,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = (
-    Path(__file__).resolve().parents[3]
-)  # .github/workflows/tools/<file>.py -> repository root
-STRONG_OPERATORS = (
-    ast.Eq,
-    ast.NotEq,
-    ast.Lt,
-    ast.LtE,
-    ast.Gt,
-    ast.GtE,
-    ast.In,
-    ast.NotIn,
-)
+REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
+STRONG_OPERATORS = (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn)
 
 
 def comparison_is_defined(operator: ast.cmpop, comparator: ast.expr) -> bool:
@@ -53,7 +42,9 @@ def comparison_is_defined(operator: ast.cmpop, comparator: ast.expr) -> bool:
     if isinstance(operator, (ast.Is, ast.IsNot)):
         if isinstance(comparator, ast.Constant) and comparator.value is None:
             return isinstance(operator, ast.Is)
-        return not (isinstance(comparator, ast.Name) and comparator.id == "NaN")
+        if isinstance(comparator, ast.Name) and comparator.id == "NaN":
+            return False
+        return True
     return False
 
 
@@ -68,9 +59,7 @@ def assertion_is_defined(assert_node: ast.Assert) -> bool:
             False for truthy-only asserts and asserts holding only weak negative
             comparisons.
     """
-    compares = [
-        node for node in ast.walk(assert_node.test) if isinstance(node, ast.Compare)
-    ]
+    compares = [node for node in ast.walk(assert_node.test) if isinstance(node, ast.Compare)]
     if not compares:
         return False
     for compare in compares:
@@ -97,9 +86,7 @@ def find_weak_assertions(path: Path) -> list[str]:
     findings = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Assert) and not assertion_is_defined(node):
-            findings.append(
-                f"{path}:{node.lineno}: assert without concrete expectation (EG-COD-52)"
-            )
+            findings.append(f"{path}:{node.lineno}: assert without concrete expectation (EG-COD-52)")
     return findings
 
 
@@ -110,12 +97,7 @@ def main() -> int:
         int: 0 when every bare assert states a concrete expectation, 1 on
             findings, 2 on git failure.
     """
-    result = subprocess.run(
-        ["git", "ls-files", "tests/test_*.py"],
-        capture_output=True,
-        text=True,
-        cwd=REPO_ROOT,
-    )
+    result = subprocess.run(["git", "ls-files", "tests/test_*.py"], capture_output=True, text=True, cwd=REPO_ROOT)
     if result.returncode != 0:
         print(f"ERROR: git failed: {result.stderr.strip()}")
         return 2

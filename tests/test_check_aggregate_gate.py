@@ -44,9 +44,7 @@ class ParseAllowlistTests(unittest.TestCase):
         """Comma-separated job IDs are trimmed and duplicates collapse."""
         self.assertEqual(
             frozenset({"branch-name", "ai-attribution"}),
-            check_aggregate_gate.parse_allowlist(
-                "branch-name, ai-attribution,branch-name,, "
-            ),
+            check_aggregate_gate.parse_allowlist("branch-name, ai-attribution,branch-name,, "),
         )
 
 
@@ -56,9 +54,7 @@ class LoadNeedsTests(unittest.TestCase):
     def test_valid_needs_are_loaded(self) -> None:
         """A JSON object with string results is returned as a dict."""
         raw = json.dumps(make_needs({"tool-tests": "success"}))
-        self.assertEqual(
-            "success", check_aggregate_gate.load_needs(raw)["tool-tests"]["result"]
-        )
+        self.assertEqual("success", check_aggregate_gate.load_needs(raw)["tool-tests"]["result"])
 
     def test_invalid_json_raises(self) -> None:
         """Malformed JSON raises RuntimeError (fail closed)."""
@@ -87,91 +83,55 @@ class EvaluateGateTests(unittest.TestCase):
     def test_pull_request_with_all_success_is_green(self) -> None:
         """A pull request context with only successful jobs remains green (AG-04)."""
         needs = make_needs({"tool-tests": "success", "branch-name": "success"})
-        self.assertEqual(
-            [],
-            check_aggregate_gate.evaluate_gate(
-                needs, "pull_request", PULL_REQUEST_ONLY_JOBS
-            ),
-        )
+        self.assertEqual([], check_aggregate_gate.evaluate_gate(needs, "pull_request", PULL_REQUEST_ONLY_JOBS))
 
     def test_pull_request_with_skipped_job_fails(self) -> None:
         """A skipped required job fails the pull request gate (AG-01 negative control)."""
         needs = make_needs({"tool-tests": "success", "branch-name": "skipped"})
         self.assertEqual(
             ["branch-name=skipped"],
-            check_aggregate_gate.evaluate_gate(
-                needs, "pull_request", PULL_REQUEST_ONLY_JOBS
-            ),
+            check_aggregate_gate.evaluate_gate(needs, "pull_request", PULL_REQUEST_ONLY_JOBS),
         )
 
     def test_pull_request_with_failed_job_fails(self) -> None:
         """A failed job fails the pull request gate."""
         needs = make_needs({"tool-tests": "failure"})
-        self.assertEqual(
-            ["tool-tests=failure"],
-            check_aggregate_gate.evaluate_gate(needs, "pull_request", frozenset()),
-        )
+        self.assertEqual(["tool-tests=failure"], check_aggregate_gate.evaluate_gate(needs, "pull_request", frozenset()))
 
     def test_pull_request_with_cancelled_job_fails(self) -> None:
         """A cancelled job fails the pull request gate."""
         needs = make_needs({"tool-tests": "cancelled"})
-        self.assertEqual(
-            ["tool-tests=cancelled"],
-            check_aggregate_gate.evaluate_gate(needs, "pull_request", frozenset()),
-        )
+        self.assertEqual(["tool-tests=cancelled"], check_aggregate_gate.evaluate_gate(needs, "pull_request", frozenset()))
 
     def test_push_with_all_success_is_green(self) -> None:
         """A push context with only successful jobs remains green (AG-04)."""
         needs = make_needs({"tool-tests": "success", "branch-name": "success"})
-        self.assertEqual(
-            [],
-            check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS),
-        )
+        self.assertEqual([], check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS))
 
     def test_push_with_only_allowlisted_skips_is_green(self) -> None:
         """Expected pull-request-only skips keep a push run green (AG-02, AG-04)."""
-        needs = make_needs(
-            {
-                "tool-tests": "success",
-                "branch-name": "skipped",
-                "ai-attribution": "skipped",
-            }
-        )
-        self.assertEqual(
-            [],
-            check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS),
-        )
+        needs = make_needs({"tool-tests": "success", "branch-name": "skipped", "ai-attribution": "skipped"})
+        self.assertEqual([], check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS))
 
     def test_push_with_unexpected_skip_fails(self) -> None:
         """A skipped job outside the allowlist fails the push gate (AG-02 negative control)."""
         needs = make_needs({"tool-tests": "skipped", "branch-name": "skipped"})
-        self.assertEqual(
-            ["tool-tests=skipped"],
-            check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS),
-        )
+        self.assertEqual(["tool-tests=skipped"], check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS))
 
     def test_push_with_failed_allowlisted_job_fails(self) -> None:
         """A failed job fails the push gate even when its ID is allowlisted (AG-02)."""
         needs = make_needs({"branch-name": "failure"})
-        self.assertEqual(
-            ["branch-name=failure"],
-            check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS),
-        )
+        self.assertEqual(["branch-name=failure"], check_aggregate_gate.evaluate_gate(needs, "push", PULL_REQUEST_ONLY_JOBS))
 
     def test_push_without_allowlist_rejects_skips(self) -> None:
         """An empty allowlist rejects every skipped job on push (EG PR Metadata shape)."""
         needs = make_needs({"pr-metadata": "skipped"})
-        self.assertEqual(
-            ["pr-metadata=skipped"],
-            check_aggregate_gate.evaluate_gate(needs, "push", frozenset()),
-        )
+        self.assertEqual(["pr-metadata=skipped"], check_aggregate_gate.evaluate_gate(needs, "push", frozenset()))
 
     def test_unknown_event_raises(self) -> None:
         """An unknown event name raises RuntimeError (fail closed)."""
         with self.assertRaises(RuntimeError):
-            check_aggregate_gate.evaluate_gate(
-                make_needs({}), "workflow_dispatch", frozenset()
-            )
+            check_aggregate_gate.evaluate_gate(make_needs({}), "workflow_dispatch", frozenset())
 
 
 class MainTests(unittest.TestCase):
@@ -187,10 +147,7 @@ class MainTests(unittest.TestCase):
             tuple[int, str]: Exit code and captured standard output.
         """
         output = io.StringIO()
-        with (
-            mock.patch.dict(os.environ, environment, clear=True),
-            redirect_stdout(output),
-        ):
+        with mock.patch.dict(os.environ, environment, clear=True), redirect_stdout(output):
             exit_code = check_aggregate_gate.main()
         return exit_code, output.getvalue()
 
@@ -211,27 +168,19 @@ class MainTests(unittest.TestCase):
 
     def test_unknown_event_returns_config_error(self) -> None:
         """An unknown event name returns exit code 2 (fail closed)."""
-        exit_code, _ = self.run_main(
-            {"EVENT_NAME": "workflow_dispatch", "NEEDS_JSON": "{}"}
-        )
+        exit_code, _ = self.run_main({"EVENT_NAME": "workflow_dispatch", "NEEDS_JSON": "{}"})
         self.assertEqual(2, exit_code)
 
     def test_violations_return_exit_code_one(self) -> None:
         """Gate violations return exit code 1 and name the jobs."""
-        needs = json.dumps(
-            make_needs({"tool-tests": "success", "branch-name": "skipped"})
-        )
-        exit_code, output = self.run_main(
-            {"EVENT_NAME": "pull_request", "NEEDS_JSON": needs}
-        )
+        needs = json.dumps(make_needs({"tool-tests": "success", "branch-name": "skipped"}))
+        exit_code, output = self.run_main({"EVENT_NAME": "pull_request", "NEEDS_JSON": needs})
         self.assertEqual(1, exit_code)
         self.assertIn("branch-name=skipped", output)
 
     def test_green_gate_returns_exit_code_zero(self) -> None:
         """A green gate returns exit code 0."""
-        needs = json.dumps(
-            make_needs({"tool-tests": "success", "branch-name": "skipped"})
-        )
+        needs = json.dumps(make_needs({"tool-tests": "success", "branch-name": "skipped"}))
         environment = {
             "EVENT_NAME": "push",
             "NEEDS_JSON": needs,

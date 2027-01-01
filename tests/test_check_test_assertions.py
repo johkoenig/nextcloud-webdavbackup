@@ -36,46 +36,28 @@ class AssertionDefinitionTests(unittest.TestCase):
     """Bare asserts are classified by their comparisons."""
 
     def test_equality_comparison_is_defined(self) -> None:
-        self.assertTrue(
-            assertions.assertion_is_defined(first_assert("assert result == 35.70\n"))
-        )
+        self.assertTrue(assertions.assertion_is_defined(first_assert("assert result == 35.70\n")))
 
     def test_ordering_comparison_is_defined(self) -> None:
-        self.assertTrue(
-            assertions.assertion_is_defined(
-                first_assert("assert abs(a - b) < epsilon\n")
-            )
-        )
+        self.assertTrue(assertions.assertion_is_defined(first_assert("assert abs(a - b) < epsilon\n")))
 
     def test_membership_comparison_is_defined(self) -> None:
-        self.assertTrue(
-            assertions.assertion_is_defined(first_assert("assert item in items\n"))
-        )
+        self.assertTrue(assertions.assertion_is_defined(first_assert("assert item in items\n")))
 
     def test_identity_with_none_is_defined(self) -> None:
-        self.assertTrue(
-            assertions.assertion_is_defined(first_assert("assert result is None\n"))
-        )
+        self.assertTrue(assertions.assertion_is_defined(first_assert("assert result is None\n")))
 
     def test_truthy_only_assert_is_not_defined(self) -> None:
-        self.assertFalse(
-            assertions.assertion_is_defined(first_assert("assert result\n"))
-        )
+        self.assertFalse(assertions.assertion_is_defined(first_assert("assert result\n")))
 
     def test_call_only_assert_is_not_defined(self) -> None:
-        self.assertFalse(
-            assertions.assertion_is_defined(first_assert("assert validate(result)\n"))
-        )
+        self.assertFalse(assertions.assertion_is_defined(first_assert("assert validate(result)\n")))
 
     def test_is_not_none_is_not_defined(self) -> None:
-        self.assertFalse(
-            assertions.assertion_is_defined(first_assert("assert result is not None\n"))
-        )
+        self.assertFalse(assertions.assertion_is_defined(first_assert("assert result is not None\n")))
 
     def test_is_not_nan_is_not_defined(self) -> None:
-        self.assertFalse(
-            assertions.assertion_is_defined(first_assert("assert result is not NaN\n"))
-        )
+        self.assertFalse(assertions.assertion_is_defined(first_assert("assert result is not NaN\n")))
 
     def test_weak_and_strong_comparison_is_defined(self) -> None:
         source = "assert result is not None and count == 3\n"
@@ -88,10 +70,7 @@ class FindWeakAssertionsTests(unittest.TestCase):
     def test_weak_assert_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "test_sample.py"
-            path.write_text(
-                "def test_x():\n    assert result\n    assert count == 3\n",
-                encoding="utf-8",
-            )
+            path.write_text("def test_x():\n    assert result\n    assert count == 3\n", encoding="utf-8")
             findings = assertions.find_weak_assertions(path)
         self.assertEqual(1, len(findings))
         self.assertIn("test_sample.py:2", findings[0])

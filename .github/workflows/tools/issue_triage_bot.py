@@ -42,8 +42,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
-from typing import Any
+from typing import Any, Callable
 
 NATIVE_TYPES = frozenset({"Bug", "Feature", "Task"})
 TYPE_LABEL = "needs-type"
@@ -66,12 +65,8 @@ LABEL_COMMENT = (
     "than the triage markers. Until a maintainer sets one, this issue carries the `needs-label` "
     "label; it is removed automatically once a label is set.\n\n" + LABEL_MARKER
 )
-TYPE_COMPLETION_COMMENT = (
-    "Native type set - `needs-type` has been removed automatically. (EG-DEV-31)"
-)
-LABEL_COMPLETION_COMMENT = (
-    "Label set - `needs-label` has been removed automatically. (EG-DEV-31)"
-)
+TYPE_COMPLETION_COMMENT = "Native type set - `needs-type` has been removed automatically. (EG-DEV-31)"
+LABEL_COMPLETION_COMMENT = "Label set - `needs-label` has been removed automatically. (EG-DEV-31)"
 
 ASPECT_CONFIG: dict[str, dict[str, Any]] = {
     "type": {
@@ -194,9 +189,7 @@ def plan(issue: dict[str, Any], aspects: tuple[str, ...]) -> dict[str, str]:
     return {aspect: plan_aspect(issue, aspect) for aspect in aspects}
 
 
-def api(
-    method: str, path: str, token: str, repo: str, payload: dict[str, Any] | None = None
-) -> object | None:
+def api(method: str, path: str, token: str, repo: str, payload: dict[str, Any] | None = None) -> object | None:
     """Call the GitHub REST API; returns the parsed body and raises on HTTP errors.
 
     Args:
@@ -227,9 +220,7 @@ def api(
     return json.loads(body) if body else None
 
 
-def rewrite_completion_comments(
-    number: int, token: str, repo: str, aspect: str
-) -> None:
+def rewrite_completion_comments(number: int, token: str, repo: str, aspect: str) -> None:
     """Rewrite marked guidance comments of one aspect into its completion notice.
 
     Lists the issue comments and updates each comment written by this bot that
@@ -258,26 +249,11 @@ def rewrite_completion_comments(
             login = user.get("login") if isinstance(user, dict) else None
             body = entry.get("body")
             comment_id = entry.get("id")
-            if (
-                login == BOT_LOGIN
-                and isinstance(body, str)
-                and marker in body
-                and isinstance(comment_id, int)
-            ):
-                api(
-                    "PATCH",
-                    f"/issues/comments/{comment_id}",
-                    token,
-                    repo,
-                    {"body": completion},
-                )
-                print(
-                    f"Rewrote guidance comment {comment_id} on issue #{number}: {aspect} aspect complete."
-                )
+            if login == BOT_LOGIN and isinstance(body, str) and marker in body and isinstance(comment_id, int):
+                api("PATCH", f"/issues/comments/{comment_id}", token, repo, {"body": completion})
+                print(f"Rewrote guidance comment {comment_id} on issue #{number}: {aspect} aspect complete.")
     except Exception as error:  # noqa: BLE001 - trust boundary: report and never fail the workflow
-        print(
-            f"WARNING: could not rewrite guidance comment on issue #{number}: {type(error).__name__}: {error}"
-        )
+        print(f"WARNING: could not rewrite guidance comment on issue #{number}: {type(error).__name__}: {error}")
 
 
 def ensure_label(token: str, repo: str, label: str, description: str) -> None:
@@ -294,13 +270,7 @@ def ensure_label(token: str, repo: str, label: str, description: str) -> None:
             than 422 (label already exists).
     """
     try:
-        api(
-            "POST",
-            "/labels",
-            token,
-            repo,
-            {"name": label, "color": "fbca04", "description": description},
-        )
+        api("POST", "/labels", token, repo, {"name": label, "color": "fbca04", "description": description})
     except urllib.error.HTTPError as error:
         if error.code != 422:  # 422: label already exists
             raise
@@ -325,9 +295,7 @@ def main() -> int:
         )
         return 2
     if not event_path:
-        print(
-            "ERROR: GITHUB_EVENT_PATH is not set; run this bot from a GitHub Actions issues event."
-        )
+        print("ERROR: GITHUB_EVENT_PATH is not set; run this bot from a GitHub Actions issues event.")
         return 2
     delay_raw = os.environ.get("TRIAGE_DELAY_SECONDS", "0")
     try:
@@ -371,35 +339,19 @@ def main() -> int:
             triage_label: str = config["label"]
             if label_action == "add":
                 ensure_label(token, repo, triage_label, config["description"])
-                api(
-                    "POST",
-                    f"/issues/{number}/labels",
-                    token,
-                    repo,
-                    {"labels": [triage_label]},
-                )
+                api("POST", f"/issues/{number}/labels", token, repo, {"labels": [triage_label]})
                 print(f"Added '{triage_label}' to issue #{number}.")
-                api(
-                    "POST",
-                    f"/issues/{number}/comments",
-                    token,
-                    repo,
-                    {"body": config["comment"]},
-                )
+                api("POST", f"/issues/{number}/comments", token, repo, {"body": config["comment"]})
                 print(f"Posted {aspect} triage guidance comment on issue #{number}.")
             else:
                 # Idempotent order (#166): rewrite the marked comment first, then
                 # delete the label, so a cancelled run can be retried safely.
                 rewrite_completion_comments(number, token, repo, aspect)
                 api("DELETE", f"/issues/{number}/labels/{triage_label}", token, repo)
-                print(
-                    f"Removed '{triage_label}' from issue #{number}: {aspect} aspect complete."
-                )
+                print(f"Removed '{triage_label}' from issue #{number}: {aspect} aspect complete.")
         return 0
     except Exception as error:  # noqa: BLE001 - trust boundary: report and never fail the workflow
-        print(
-            f"WARNING: triage bot could not complete: {type(error).__name__}: {error}"
-        )
+        print(f"WARNING: triage bot could not complete: {type(error).__name__}: {error}")
         return 0
 
 

@@ -98,6 +98,7 @@ provenance evidence and does not automate a legal compatibility determination.
 
 | Dependency | Version | License | Provenance |
 |---|---|---|---|
+| @commitlint/cli | 19.8.1 | MIT | [exact package](https://www.npmjs.com/package/@commitlint/cli/v/19.8.1) |
 | actions/checkout | 3d3c42e5aac5ba805825da76410c181273ba90b1 | MIT | [source 1](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1) |
 | actions/setup-node | 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce | MIT | [source 1](https://github.com/actions/setup-node/tree/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce) |
 | actions/setup-python | 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 | MIT | [source 1](https://github.com/actions/setup-python/tree/6d4fd22b20465ccc0f7354476588e8df7c9ca0e0) |
@@ -121,8 +122,7 @@ provenance evidence and does not automate a legal compatibility determination.
 
 | Dependency | Version | License | Provenance |
 |---|---|---|---|
-| engineering-guidelines | 4700bda754352cef41e367c4b711a5838c90b0cf | MIT | [exact source](https://github.com/johkoenig/engineering-guidelines/tree/4700bda754352cef41e367c4b711a5838c90b0cf/rules) |
-| engineering-guidelines | 69865bed83935bbd68cbbe30dd1b7929dc44bd7a | MIT | [exact source](https://github.com/johkoenig/engineering-guidelines/tree/69865bed83935bbd68cbbe30dd1b7929dc44bd7a/rules) |
+| engineering-guidelines | 3.0.0 | MIT | [exact source](https://github.com/johkoenig/engineering-guidelines/tree/v3.0.0/rules) |
 
 ## MIT license notice (Engineering Guidelines)
 

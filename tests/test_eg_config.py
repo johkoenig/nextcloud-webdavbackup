@@ -1,8 +1,7 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
-# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
 """Tests for the shared .eg.yaml helpers (ADR-0003)."""
 
-import json
 import tempfile
 import unittest
 from datetime import date
@@ -45,30 +44,6 @@ def make_root(tmp: Path, config_text: str | None) -> Path:
     if config_text is not None:
         (tmp / ".eg.yaml").write_text(config_text, encoding="utf-8")
     return tmp
-
-
-def make_projection_root(tmp: Path, config_text: str | None, version: str = "2.0.0-dev.0") -> Path:
-    """Create a repository root that uses eg-rules.json instead of rules/.
-
-    Args:
-        tmp (Path): Temporary directory to populate.
-        config_text (str | None): YAML content for .eg.yaml, or None to omit it.
-        version (str): Guidelines version stored in the JSON projection.
-
-    Returns:
-        Path: The populated temporary repository root.
-    """
-    root = make_root(tmp, config_text)
-    for path in (root / "rules").iterdir():
-        path.unlink()
-    (root / "rules").rmdir()
-    projection = {
-        "guidelines_version": version,
-        "source": "https://example.invalid/rules",
-        "rules": ["EG-DEV-20"],
-    }
-    (root / eg_config.RULE_CATALOG_FILE).write_text(json.dumps(projection), encoding="utf-8")
-    return root
 
 
 def valid_config() -> dict[str, Any]:
@@ -180,12 +155,6 @@ class KnownRuleIdsTests(unittest.TestCase):
             (root / "rules" / "README.md").write_text("# not a rule\n", encoding="utf-8")
             self.assertEqual(eg_config.known_rule_ids(root), {"EG-DEV-20", "EG-DOC-10"})
 
-    def test_reads_projection_without_local_catalog(self) -> None:
-        """Rule IDs are read from eg-rules.json when rules/ is absent."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = make_projection_root(Path(tmp), None)
-            self.assertEqual(eg_config.known_rule_ids(root), {"EG-DEV-20"})
-
 
 class SemanticErrorsTests(unittest.TestCase):
     """semantic_errors enforces known rules and date semantics."""
@@ -282,37 +251,15 @@ class SemanticErrorsTests(unittest.TestCase):
         self.assertEqual(self.check(config), [])
 
 
-class DeviationAppliesTests(unittest.TestCase):
-    """deviation_applies enforces rule, path, status, and review scope."""
-
-    def test_matching_rule_and_path_apply(self) -> None:
-        """An active path-scoped deviation covers only its rule and glob."""
-        config = valid_config()
-        deviation = config["deviations"][0]
-        deviation["status"] = "standing"
-        deviation["paths"] = ["lib/**.php"]
-        self.assertTrue(eg_config.deviation_applies(config, "EG-DEV-20", "lib/Dav/Node.php", TODAY))
-        self.assertTrue(eg_config.deviation_applies(config, "EG-DEV-20", "lib\\Dav\\Node.php", TODAY))
-        self.assertFalse(eg_config.deviation_applies(config, "EG-DEV-20", "tests/test_node.py", TODAY))
-        self.assertFalse(eg_config.deviation_applies(config, "EG-COD-31", "lib/Dav/Node.php", TODAY))
-
-    def test_repository_wide_deviation_applies(self) -> None:
-        """A deviation without paths covers every repository path."""
-        config = valid_config()
-        self.assertTrue(eg_config.deviation_applies(config, "EG-DEV-20", "README.md", TODAY))
-
-    def test_expired_or_open_deviation_does_not_apply(self) -> None:
-        """Expired and unapproved deviations never exempt a gate finding."""
-        config = valid_config()
-        config["deviations"][0]["review_by"] = "2026-01-01"
-        self.assertFalse(eg_config.deviation_applies(config, "EG-DEV-20", "README.md", TODAY))
-        config["deviations"][0]["review_by"] = "2099-01-02"
-        config["deviations"][0]["status"] = "open"
-        self.assertFalse(eg_config.deviation_applies(config, "EG-DEV-20", "README.md", TODAY))
-
-
 class ConfigErrorsTests(unittest.TestCase):
     """config_errors validates a complete repository root."""
+
+    def test_real_zero_deviation_consumer_needs_no_rule_catalog(self) -> None:
+        """The real EG 3.0 consumer passes without local rules or a JSON catalog."""
+        self.assertFalse((REPO_ROOT / "rules").exists())
+        self.assertFalse((REPO_ROOT / "eg-rules.json").exists())
+        self.assertEqual(set(), eg_config.known_rule_ids(REPO_ROOT))
+        self.assertEqual(eg_config.config_errors(REPO_ROOT, TODAY), [])
 
     def test_missing_config_passes(self) -> None:
         """A repository without .eg.yaml is not forced to adopt the file."""
@@ -332,35 +279,6 @@ class ConfigErrorsTests(unittest.TestCase):
             root = make_root(Path(tmp), VALID_YAML.replace("EG-DEV-20", "EG-DEV-99"))
             errors = eg_config.config_errors(root, TODAY)
             self.assertTrue(any("unknown rule ID" in error for error in errors))
-
-    def test_projection_config_passes(self) -> None:
-        """A matching JSON projection validates a consumer deviation."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = make_projection_root(Path(tmp), VALID_YAML)
-            self.assertEqual(eg_config.config_errors(root, TODAY), [])
-
-    def test_projection_version_mismatch_fails(self) -> None:
-        """A stale JSON projection cannot validate a newer consumer pin."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = make_projection_root(Path(tmp), VALID_YAML, version="9.9.9")
-            errors = eg_config.config_errors(root, TODAY)
-            self.assertTrue(any("does not match" in error for error in errors))
-
-    def test_deviations_without_any_catalog_fail(self) -> None:
-        """Deviations are rejected when no pinned rule catalog is available."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = make_root(Path(tmp), VALID_YAML)
-            for path in (root / "rules").iterdir():
-                path.unlink()
-            (root / "rules").rmdir()
-            errors = eg_config.config_errors(root, TODAY)
-            self.assertTrue(any("pinned rule catalog is required" in error for error in errors))
-
-    def test_repository_projection_is_current(self) -> None:
-        """The real consumer pin and 43-rule projection validate without deviations."""
-        errors = eg_config.config_errors(REPO_ROOT, date(2026, 12, 25))
-        self.assertEqual(errors, [])
-        self.assertEqual(len(eg_config.known_rule_ids(REPO_ROOT)), 43)
 
     def test_malformed_yaml_raises(self) -> None:
         """Malformed .eg.yaml raises ConfigError."""

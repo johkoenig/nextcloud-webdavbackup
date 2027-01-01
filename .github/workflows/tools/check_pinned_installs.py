@@ -17,9 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = (
-    Path(__file__).resolve().parents[3]
-)  # .github/workflows/tools/<file>.py -> repository root
+REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
 PIP_INSTALL = re.compile(r"\bpip(?:3)?\s+install\s+(?P<args>[^&|]+)")
 NPX_INSTALL = re.compile(r"\bnpx\s+--yes\s+(?P<pkg>\S+)")
 PINNED_NPX = re.compile(r".+@[0-9A-Za-z][0-9A-Za-z.\-]*$")

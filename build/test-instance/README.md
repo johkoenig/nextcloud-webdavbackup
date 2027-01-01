@@ -10,9 +10,9 @@ are pinned by digest.
 
 ## Pipeline and development harness
 
-The pipeline uses `docker-compose.yml` for NC 34 on port 8080 and `docker-compose.nc35.yml` for NC 35 on port 8081. Workflows copy these files from the revision
-pinned in `PINNED_HARNESS_SHA`; rename them only together with a coordinated pin update. The harness also contains `setup.sh`, `regression-test.sh`, and
-`print-sanitized-log.sh`.
+The pipeline uses `docker-compose.nc34.yml` for NC 34 on port 8080 and `docker-compose.nc35.yml` for NC 35 on port 8081. Workflows copy these files from the
+revision pinned in `PINNED_HARNESS_SHA`; rename them only together with a coordinated pin update. The harness also contains `setup.sh`, `regression-test.sh`,
+and `print-sanitized-log.sh`.
 
 ### Usage
 
@@ -35,8 +35,8 @@ docker compose -p test-instance-nc35 -f docker-compose.nc35.yml up -d
 - Web UI: `http://localhost:8080` or `http://localhost:8081` (admin / admin)
 - Test users: `testuser1` .. `testuser3`, password `testuserN-pass`
 - The setup defaults to master-key encryption. Use `NC_ENCRYPTION_MODE=none` for the Nextcloud default without SSE. For the per-user-key measurement, start a
-  fresh instance and run `NC_ENCRYPTION_MODE=per-user ./setup.sh test-instance docker-compose.yml 8080` before
-  `./regression-test.sh test-instance docker-compose.yml 8080 per-user`.
+  fresh instance and run `NC_ENCRYPTION_MODE=per-user ./setup.sh test-instance docker-compose.nc34.yml 8080` before
+  `./regression-test.sh test-instance docker-compose.nc34.yml 8080 per-user`.
 - All fixtures are written through each synthetic user's real WebDAV endpoint. Unencrypted and master-key reads verify the expected bytes; per-user reads verify
   the documented 403 refusal and `unsupported-encryption` header instead of claiming decryption support.
 - The regression script checks every write method, exact root/app/user child sets including all manifests, byte identity, owner metadata, deleted homes, and

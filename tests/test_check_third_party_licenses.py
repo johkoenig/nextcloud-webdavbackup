@@ -139,26 +139,72 @@ jobs:
             )
         )
 
+    def test_rclone_host_validation_accepts_only_true_subdomains(self) -> None:
+        """Exact and subdomain hosts pass; lookalike suffixes do not."""
+        for url, expected in (
+            ("https://downloads.rclone.org/v1.76.0/rclone.zip", True),
+            ("https://mirror.downloads.rclone.org/v1.76.0/rclone.zip", True),
+            ("https://downloads.rclone.org.example.invalid/rclone.zip", False),
+            ("https://example.invalid/downloads.rclone.org/rclone.zip", False),
+            ("https://notdownloads.rclone.org/rclone.zip", False),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(
+                    expected, tpl.has_trusted_rclone_download_host(url)
+                )
+
+    def test_trusted_rclone_download_requires_a_version_pin(self) -> None:
+        """A trusted download without its exact version fails closed."""
+        with self.assertRaisesRegex(ValueError, "RCLONE_PINNED_VERSION"):
+            tpl.workflow_dependencies(
+                "run: curl https://downloads.rclone.org/v1.76.0/rclone.zip"
+            )
+
 
 class EngineeringGuidelinesDependencyTests(unittest.TestCase):
-    """Validate the adapted-source permalink."""
+    """Derive the adapted-source permalink from .eg.yaml."""
 
-    def test_exact_commit_source_is_accepted(self) -> None:
-        """A full commit source retains its revision and MIT license."""
-        source = "https://github.com/johkoenig/engineering-guidelines/tree/69865bed83935bbd68cbbe30dd1b7929dc44bd7a/rules"
-        dependency = tpl.engineering_guidelines_dependency({"source": source})
-        self.assertEqual("69865bed83935bbd68cbbe30dd1b7929dc44bd7a", dependency.version)
+    def test_version_and_repository_define_the_source_tag(self) -> None:
+        """The consumer config retains its exact version and MIT license."""
+        dependency = tpl.engineering_guidelines_dependency(
+            {
+                "guidelines_version": "3.0.0",
+                "guidelines_repository": "https://github.com/johkoenig/engineering-guidelines",
+            }
+        )
+        self.assertEqual("3.0.0", dependency.version)
         self.assertEqual("MIT", dependency.license)
-        self.assertEqual(source, dependency.provenance)
+        self.assertEqual(
+            "https://github.com/johkoenig/engineering-guidelines/tree/v3.0.0/rules",
+            dependency.provenance,
+        )
 
-    def test_mutable_source_fails(self) -> None:
-        """A branch name cannot prove adapted-source provenance."""
-        with self.assertRaises(ValueError):
-            tpl.engineering_guidelines_dependency(
-                {
-                    "source": "https://github.com/johkoenig/engineering-guidelines/tree/main/rules"
-                }
-            )
+    def test_v_prefixed_version_is_normalized(self) -> None:
+        """An optional leading v does not change the dependency identity."""
+        dependency = tpl.engineering_guidelines_dependency(
+            {
+                "guidelines_version": "v3.0.0",
+                "guidelines_repository": "https://github.com/johkoenig/engineering-guidelines",
+            }
+        )
+        self.assertEqual("3.0.0", dependency.version)
+
+    def test_missing_or_mutable_source_fails(self) -> None:
+        """Incomplete config and non-repository URLs are rejected."""
+        for config in (
+            {"guidelines_version": "3.0.0"},
+            {
+                "guidelines_version": "main",
+                "guidelines_repository": "https://github.com/johkoenig/engineering-guidelines",
+            },
+            {
+                "guidelines_version": "3.0.0",
+                "guidelines_repository": "https://example.invalid/engineering-guidelines",
+            },
+        ):
+            with self.subTest(config=config):
+                with self.assertRaises(ValueError):
+                    tpl.engineering_guidelines_dependency(config)
 
 
 class LicenseErrorsTests(unittest.TestCase):

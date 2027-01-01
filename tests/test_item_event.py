@@ -15,9 +15,7 @@ import support  # noqa: F401  # puts .github/workflows/tools on sys.path for too
 import item_event
 
 
-def make_event(
-    action: str = "opened", number: int = 42, body: str = "snapshot"
-) -> dict[str, object]:
+def make_event(action: str = "opened", number: int = 42, body: str = "snapshot") -> dict[str, object]:
     """Build a synthetic pull request event payload.
 
     Args:
@@ -114,9 +112,7 @@ class CurrentPullRequestTests(unittest.TestCase):
         fresh = {"number": 42, "body": "Closes #7"}
         sleeps: list[float] = []
         with (
-            patch.object(
-                time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)
-            ),
+            patch.object(time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)),
             patch.object(item_event, "fetch_pull_request", return_value=fresh) as fetch,
         ):
             result = item_event.current_pull_request(event, "fake", "owner/repo", "30")
@@ -130,9 +126,7 @@ class CurrentPullRequestTests(unittest.TestCase):
         fresh = {"number": 42, "body": "Closes #7"}
         sleeps: list[float] = []
         with (
-            patch.object(
-                time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)
-            ),
+            patch.object(time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)),
             patch.object(item_event, "fetch_pull_request", return_value=fresh) as fetch,
         ):
             result = item_event.current_pull_request(event, "fake", "owner/repo", "30")
@@ -149,9 +143,7 @@ class CurrentPullRequestTests(unittest.TestCase):
                     patch.object(time, "sleep") as sleep,
                     patch.object(item_event, "fetch_pull_request") as fetch,
                 ):
-                    result = item_event.current_pull_request(
-                        event, "fake", "owner/repo", "30"
-                    )
+                    result = item_event.current_pull_request(event, "fake", "owner/repo", "30")
                 sleep.assert_not_called()
                 fetch.assert_not_called()
                 self.assertIs(event["pull_request"], result)
@@ -197,22 +189,15 @@ class CurrentPullRequestTests(unittest.TestCase):
                 event = make_event(action)
                 with (
                     patch.object(time, "sleep"),
-                    patch.object(
-                        item_event,
-                        "fetch_pull_request",
-                        side_effect=RuntimeError("boom"),
-                    ),self.assertRaises(RuntimeError)
+                    patch.object(item_event, "fetch_pull_request", side_effect=RuntimeError("boom")),
                 ):
-                    item_event.current_pull_request(
-                        event, "fake", "owner/repo", "30"
-                    )
+                    with self.assertRaises(RuntimeError):
+                        item_event.current_pull_request(event, "fake", "owner/repo", "30")
 
     def test_event_without_pull_request_raises(self) -> None:
         """An event without a pull request raises RuntimeError."""
         with self.assertRaises(RuntimeError):
-            item_event.current_pull_request(
-                {"action": "opened"}, "fake", "owner/repo", "0"
-            )
+            item_event.current_pull_request({"action": "opened"}, "fake", "owner/repo", "0")
 
 
 if __name__ == "__main__":

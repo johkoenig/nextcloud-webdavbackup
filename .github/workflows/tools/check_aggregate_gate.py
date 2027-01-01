@@ -7,8 +7,8 @@ The aggregate jobs of the root workflows (``eg-pipeline.yml`` and
 ``eg-pr-metadata.yml``) are the pinned required checks. Their evaluation fails
 closed: on ``pull_request`` events every needed job must report ``success``; an
 unexpectedly ``skipped`` required job must not leave the aggregate green. On
-``push`` events (``eg-pipeline.yml`` only) ``skipped`` is tolerated exclusively for the explicitly
-allowlisted pull-request-only job IDs — jobs guarded by
+``push`` events (``eg-pipeline.yml`` only) ``skipped`` is tolerated exclusively
+for the explicitly allowlisted pull-request-only job IDs — jobs guarded by
 ``if: github.event_name == 'pull_request'`` legitimately report ``skipped``
 there. ``eg-pr-metadata.yml`` has no push trigger and no pull-request-only jobs,
 so only ``success`` passes there. Any other event name is a configuration
@@ -77,22 +77,16 @@ def load_needs(raw: str) -> dict[str, Any]:
     try:
         needs = json.loads(raw)
     except json.JSONDecodeError as error:
-        raise RuntimeError(
-            f"NEEDS_JSON is not valid JSON: {type(error).__name__}"
-        ) from error
+        raise RuntimeError(f"NEEDS_JSON is not valid JSON: {type(error).__name__}") from error
     if not isinstance(needs, dict):
         raise RuntimeError("NEEDS_JSON is not a JSON object")
     for job_id, entry in needs.items():
         if not isinstance(entry, dict) or not isinstance(entry.get("result"), str):
-            raise RuntimeError(
-                f"NEEDS_JSON entry {job_id!r} has no string 'result' field"
-            )
+            raise RuntimeError(f"NEEDS_JSON entry {job_id!r} has no string 'result' field")
     return needs
 
 
-def evaluate_gate(
-    needs: dict[str, Any], event_name: str, pull_request_only_jobs: frozenset[str]
-) -> list[str]:
+def evaluate_gate(needs: dict[str, Any], event_name: str, pull_request_only_jobs: frozenset[str]) -> list[str]:
     """Evaluate one aggregate needs context for the given event.
 
     On ``pull_request`` every needed job must report ``success``. On ``push``
@@ -118,11 +112,7 @@ def evaluate_gate(
         result = entry["result"]
         if result == RESULT_SUCCESS:
             continue
-        if (
-            event_name == EVENT_PUSH
-            and result == RESULT_SKIPPED
-            and job_id in pull_request_only_jobs
-        ):
+        if event_name == EVENT_PUSH and result == RESULT_SKIPPED and job_id in pull_request_only_jobs:
             continue
         violations.append(f"{job_id}={result}")
     return violations
@@ -138,15 +128,11 @@ def main() -> int:
     event_name = os.environ.get("EVENT_NAME")
     needs_raw = os.environ.get("NEEDS_JSON")
     if not event_name or needs_raw is None:
-        print(
-            'Usage: EVENT_NAME=<event> NEEDS_JSON=<needs-json> [PR_ONLY_JOB_IDS="a,b"] check_aggregate_gate.py'
-        )
+        print("Usage: EVENT_NAME=<event> NEEDS_JSON=<needs-json> [PR_ONLY_JOB_IDS=\"a,b\"] check_aggregate_gate.py")
         return 2
     try:
         needs = load_needs(needs_raw)
-        violations = evaluate_gate(
-            needs, event_name, parse_allowlist(os.environ.get("PR_ONLY_JOB_IDS"))
-        )
+        violations = evaluate_gate(needs, event_name, parse_allowlist(os.environ.get("PR_ONLY_JOB_IDS")))
     except RuntimeError as error:
         print(f"ERROR: {error}")
         return 2

@@ -46,9 +46,7 @@ class ClearlyNonEnglishTests(unittest.TestCase):
         self.assertFalse(language.is_clearly_non_english(ENGLISH_TEXT))
 
     def test_short_german_text_is_not_flagged(self) -> None:
-        self.assertFalse(
-            language.is_clearly_non_english("Der Hund und die Katze sind im Haus.")
-        )
+        self.assertFalse(language.is_clearly_non_english("Der Hund und die Katze sind im Haus."))
 
 
 class NameClassificationTests(unittest.TestCase):
@@ -61,9 +59,7 @@ class NameClassificationTests(unittest.TestCase):
 
     def test_authoritative_scope(self) -> None:
         self.assertTrue(language.in_authoritative_scope("README.md"))
-        self.assertTrue(
-            language.in_authoritative_scope("docs/adr/0001-rule-catalog-v2.md")
-        )
+        self.assertTrue(language.in_authoritative_scope("docs/adr/0001-rule-catalog-v2.md"))
         self.assertFalse(language.in_authoritative_scope("rules/EG-DOC-11.md"))
 
 

@@ -54,9 +54,7 @@ def load_event(event_path: str) -> dict[str, Any]:
         with open(event_path, encoding="utf-8") as event_file:
             event = json.load(event_file)
     except (OSError, json.JSONDecodeError) as error:
-        raise RuntimeError(
-            f"Unable to read event payload: {type(error).__name__}"
-        ) from error
+        raise RuntimeError(f"Unable to read event payload: {type(error).__name__}") from error
     if not isinstance(event, dict):
         raise RuntimeError("Event payload is not a JSON object")
     return event
@@ -79,13 +77,9 @@ def settle_delay_seconds(raw: str | None) -> float:
     try:
         delay = float(raw)
     except ValueError as error:
-        raise RuntimeError(
-            f"ITEM_SETTLE_DELAY_SECONDS must be a number, got {raw!r}"
-        ) from error
+        raise RuntimeError(f"ITEM_SETTLE_DELAY_SECONDS must be a number, got {raw!r}") from error
     if delay < 0:
-        raise RuntimeError(
-            f"ITEM_SETTLE_DELAY_SECONDS must not be negative, got {raw!r}"
-        )
+        raise RuntimeError(f"ITEM_SETTLE_DELAY_SECONDS must not be negative, got {raw!r}")
     return delay
 
 
@@ -116,17 +110,13 @@ def fetch_pull_request(number: int, token: str, repo: str) -> dict[str, Any]:
         with urllib.request.urlopen(request, timeout=API_TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode())
     except (urllib.error.URLError, json.JSONDecodeError) as error:
-        raise RuntimeError(
-            f"Unable to re-fetch pull request #{number}: {type(error).__name__}"
-        ) from error
+        raise RuntimeError(f"Unable to re-fetch pull request #{number}: {type(error).__name__}") from error
     if not isinstance(payload, dict):
         raise RuntimeError(f"Re-fetched pull request #{number} is not a JSON object")
     return payload
 
 
-def current_pull_request(
-    event: dict[str, Any], token: str, repo: str, delay_raw: str | None
-) -> dict[str, Any]:
+def current_pull_request(event: dict[str, Any], token: str, repo: str, delay_raw: str | None) -> dict[str, Any]:
     """Return the pull request to validate, settling `opened` and `unlabeled` events.
 
     On `opened` and `unlabeled` events with a positive delay, sleeps and

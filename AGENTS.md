@@ -58,6 +58,8 @@ authoritative Nextcloud location; this section only references it and states the
 
 ## Implementation principles
 
+- Pipeline helpers in `.github/workflows/tools/` use Python by default. PHP remains only for the parser-based contracts in `check_php_contracts.php` and
+  `PhpContract/` and for Composer constraint semantics in `composer_fix_versions.php`; ADR-0011 records why these exceptions are technically necessary.
 - Prefer supported Nextcloud `OCP` interfaces and existing Sabre/DAV components over custom routines. Whenever a suitable Nextcloud API is available for every
   supported server version, use it instead of implementing the behavior yourself (EG-COD-13).
 - Use `OCP\Security\IHasher` for password hashing instead of direct PHP hashing or a custom hasher.

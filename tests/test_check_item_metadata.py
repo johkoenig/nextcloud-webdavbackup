@@ -44,16 +44,10 @@ def make_pr(labels: tuple[str, ...], body: str = "Closes #1") -> dict[str, objec
     Returns:
         dict[str, object]: Synthetic payload with labels and body keys.
     """
-    return {
-        "labels": [{"name": label} for label in labels],
-        "body": body,
-        "user": {"login": "johkoenig"},
-    }
+    return {"labels": [{"name": label} for label in labels], "body": body, "user": {"login": "johkoenig"}}
 
 
-def run_main_event(
-    payload: dict[str, object], env_extra: dict[str, str] | None = None
-) -> tuple[int, str]:
+def run_main_event(payload: dict[str, object], env_extra: dict[str, str] | None = None) -> tuple[int, str]:
     """Run main() on a synthetic event payload.
 
     Args:
@@ -133,9 +127,7 @@ class LabelValidationTests(unittest.TestCase):
 
     def test_dependabot_pull_request_labels_pass(self) -> None:
         """Automated dependency updates carry the dependencies label (EG-DEV-31)."""
-        self.assertEqual(
-            [], validate_labels(make_pr(("dependencies", "github_actions")))
-        )
+        self.assertEqual([], validate_labels(make_pr(("dependencies", "github_actions"))))
 
 
 class DispatchTests(unittest.TestCase):
@@ -148,9 +140,7 @@ class DispatchTests(unittest.TestCase):
 
     def test_typed_event_fails_on_missing_type(self) -> None:
         """A typed event fails when the native type is missing."""
-        code, output = run_main_event(
-            {"action": "typed", "issue": make_issue(None, ("bug",))}
-        )
+        code, output = run_main_event({"action": "typed", "issue": make_issue(None, ("bug",))})
         self.assertEqual(1, code)
         self.assertIn("native issue type", output)
 
@@ -161,54 +151,40 @@ class DispatchTests(unittest.TestCase):
 
     def test_labeled_event_validates_only_the_labels(self) -> None:
         """A labeled event passes with a content label even when the type is missing."""
-        code, _ = run_main_event(
-            {"action": "labeled", "issue": make_issue(None, ("enhancement",))}
-        )
+        code, _ = run_main_event({"action": "labeled", "issue": make_issue(None, ("enhancement",))})
         self.assertEqual(0, code)
 
     def test_labeled_event_fails_on_missing_labels(self) -> None:
         """A labeled event fails when no content label is attached."""
-        code, output = run_main_event(
-            {"action": "labeled", "issue": make_issue("Bug", ())}
-        )
+        code, output = run_main_event({"action": "labeled", "issue": make_issue("Bug", ())})
         self.assertEqual(1, code)
         self.assertIn("label", output)
 
     def test_unlabeled_event_validates_only_the_labels(self) -> None:
         """An unlabeled event ignores a missing type and validates only the labels."""
-        code, _ = run_main_event(
-            {"action": "unlabeled", "issue": make_issue(None, ("bug",))}
-        )
+        code, _ = run_main_event({"action": "unlabeled", "issue": make_issue(None, ("bug",))})
         self.assertEqual(0, code)
 
     def test_opened_event_validates_both_aspects(self) -> None:
         """An opened event validates type and labels together."""
-        code, output = run_main_event(
-            {"action": "opened", "issue": make_issue(None, ())}
-        )
+        code, output = run_main_event({"action": "opened", "issue": make_issue(None, ())})
         self.assertEqual(1, code)
         self.assertIn("native issue type", output)
         self.assertIn("label", output)
 
     def test_opened_event_passes_with_complete_metadata(self) -> None:
         """An opened event passes when type and a content label are set."""
-        code, _ = run_main_event(
-            {"action": "opened", "issue": make_issue("Feature", ("enhancement",))}
-        )
+        code, _ = run_main_event({"action": "opened", "issue": make_issue("Feature", ("enhancement",))})
         self.assertEqual(0, code)
 
     def test_edited_event_validates_both_aspects(self) -> None:
         """An edited event validates both aspects like an opened event."""
-        code, _ = run_main_event(
-            {"action": "edited", "issue": make_issue("Task", ("documentation",))}
-        )
+        code, _ = run_main_event({"action": "edited", "issue": make_issue("Task", ("documentation",))})
         self.assertEqual(0, code)
 
     def test_main_accepts_a_dependabot_pull_request_event(self) -> None:
         """The workflow entry point accepts dependabot pull request labels."""
-        code, _ = run_main_event(
-            {"pull_request": make_pr(("dependencies", "github_actions"))}
-        )
+        code, _ = run_main_event({"pull_request": make_pr(("dependencies", "github_actions"))})
         self.assertEqual(0, code)
 
     def test_main_validates_a_pull_request_event(self) -> None:
@@ -226,12 +202,7 @@ class DispatchTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             event_path = Path(directory) / "event.json"
             event_path.write_text("{", encoding="utf-8")
-            with (
-                patch.dict(
-                    os.environ, {"GITHUB_EVENT_PATH": str(event_path)}, clear=True
-                ),
-                redirect_stdout(io.StringIO()),
-            ):
+            with patch.dict(os.environ, {"GITHUB_EVENT_PATH": str(event_path)}, clear=True), redirect_stdout(io.StringIO()):
                 self.assertEqual(2, main())
 
     def test_main_rejects_event_without_subject(self) -> None:
@@ -241,9 +212,7 @@ class DispatchTests(unittest.TestCase):
 
     def test_main_reports_invalid_metadata(self) -> None:
         """Invalid issue metadata is printed as a structured validation error."""
-        code, output = run_main_event(
-            {"action": "opened", "issue": make_issue("Task", ())}
-        )
+        code, output = run_main_event({"action": "opened", "issue": make_issue("Task", ())})
         self.assertEqual(1, code)
         self.assertIn("label", output)
 
@@ -251,12 +220,7 @@ class DispatchTests(unittest.TestCase):
 class SettlingTests(unittest.TestCase):
     """Opened and unlabeled pull request events are settled and re-fetched before validation."""
 
-    def run_settled_main(
-        self,
-        action: str,
-        snapshot_labels: tuple[str, ...],
-        fresh_labels: tuple[str, ...],
-    ) -> tuple[int, list[float]]:
+    def run_settled_main(self, action: str, snapshot_labels: tuple[str, ...], fresh_labels: tuple[str, ...]) -> tuple[int, list[float]]:
         """Run main() on an opened event with a mocked re-fetch.
 
         Args:
@@ -269,10 +233,7 @@ class SettlingTests(unittest.TestCase):
         """
         with TemporaryDirectory() as directory:
             event_path = Path(directory) / "event.json"
-            event = {
-                "action": action,
-                "pull_request": dict(make_pr(snapshot_labels), number=42),
-            }
+            event = {"action": action, "pull_request": dict(make_pr(snapshot_labels), number=42)}
             event_path.write_text(json.dumps(event), encoding="utf-8")
             env = {
                 "GITHUB_EVENT_PATH": str(event_path),
@@ -283,12 +244,8 @@ class SettlingTests(unittest.TestCase):
             sleeps: list[float] = []
             with (
                 patch.dict(os.environ, env, clear=True),
-                patch.object(
-                    time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)
-                ),
-                patch.object(
-                    item_event, "fetch_pull_request", return_value=make_pr(fresh_labels)
-                ),
+                patch.object(time, "sleep", side_effect=lambda seconds: sleeps.append(seconds)),
+                patch.object(item_event, "fetch_pull_request", return_value=make_pr(fresh_labels)),
                 redirect_stdout(io.StringIO()),
             ):
                 code = main()
@@ -334,9 +291,7 @@ class SettlingTests(unittest.TestCase):
             with (
                 patch.dict(os.environ, env, clear=True),
                 patch.object(time, "sleep"),
-                patch.object(
-                    item_event, "fetch_pull_request", side_effect=RuntimeError("boom")
-                ),
+                patch.object(item_event, "fetch_pull_request", side_effect=RuntimeError("boom")),
                 redirect_stdout(io.StringIO()),
             ):
                 self.assertEqual(2, main())

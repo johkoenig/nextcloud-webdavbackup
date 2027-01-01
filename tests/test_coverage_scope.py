@@ -30,13 +30,13 @@ class ProductiveCoverageScopeTests(unittest.TestCase):
         workflow = (
             REPOSITORY_ROOT / ".github" / "workflows" / "eg-pipeline.yml"
         ).read_text(encoding="utf-8")
-        self.assertIn("COD-51: PHP quality and productive coverage pass", workflow)
+        self.assertIn("COD-51: productive code coverage meets floor", workflow)
         self.assertIn("php -d pcov.directory=lib vendor/bin/phpunit", workflow)
-        self.assertIn("check-coverage-floor.php build/coverage/clover.xml 80", workflow)
+        self.assertIn("check_coverage_floor.py build/coverage/clover.xml 80", workflow)
 
     def test_python_accompanying_code_has_no_coverage_floor(self) -> None:
         """Repository-local Python automation is not misclassified as product source."""
-        self.assertFalse(
+        self.assertTrue(
             (
                 REPOSITORY_ROOT
                 / ".github"
@@ -45,8 +45,17 @@ class ProductiveCoverageScopeTests(unittest.TestCase):
                 / "check_coverage_floor.py"
             ).exists()
         )
-        self.assertFalse(
+        self.assertTrue(
             (REPOSITORY_ROOT / "tests" / "test_check_coverage_floor.py").exists()
+        )
+        self.assertFalse(
+            (
+                REPOSITORY_ROOT
+                / ".github"
+                / "workflows"
+                / "tools"
+                / "check-coverage-floor.php"
+            ).exists()
         )
         requirements = (REPOSITORY_ROOT / "requirements-ci.txt").read_text(
             encoding="utf-8"
