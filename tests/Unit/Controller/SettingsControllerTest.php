@@ -78,6 +78,17 @@ final class SettingsControllerTest extends TestCase {
 		self::assertTrue($data['hasPassword']);
 	}
 
+	public function testStatusDoesNotReportOtherAccountsAsBackupPassword(): void {
+		$config = $this->createStub(IAppConfig::class);
+		$config->method('getValueString')->willReturn(
+			json_encode([['handle' => 'second', 'passwordHash' => '$2y$x']], JSON_THROW_ON_ERROR),
+		);
+		$controller = $this->makeController(config: $config);
+		$data = $controller->status()->getData();
+		self::assertSame('backup', $data['handle']);
+		self::assertFalse($data['hasPassword']);
+	}
+
 	public function testSetPasswordRejectsMissingPassword(): void {
 		$request = $this->createStub(IRequest::class);
 		$request->method('getParam')->willReturn(null);

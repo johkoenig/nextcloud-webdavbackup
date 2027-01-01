@@ -119,6 +119,20 @@ class ThirdPartyContactMetadataTests(unittest.TestCase):
         findings = pii.find_pii(lock, "composer.lock")
         self.assertEqual(1, len(findings))
 
+    def test_npm_deprecated_email_is_exempt(self) -> None:
+        email = "real.person@company.com"  # pii-scan: allow (synthetic fixture)
+        lock = json.dumps(
+            {"packages": {"node_modules/example": {"deprecated": f"Old package: {email}"}}}
+        )
+        self.assertEqual([], pii.find_pii(lock, "package-lock.json"))
+
+    def test_npm_email_outside_deprecated_metadata_is_reported(self) -> None:
+        email = "real.person@company.com"  # pii-scan: allow (synthetic fixture)
+        lock = json.dumps(
+            {"packages": {"node_modules/example": {"deprecated": "Old package"}}, "contact": email}
+        )
+        self.assertEqual(1, len(pii.find_pii(lock, "package-lock.json")))
+
     def test_malformed_lock_does_not_exempt_author_email(self) -> None:
         email = "real.person@company.com"  # pii-scan: allow (synthetic fixture)
         findings = pii.find_pii("{not json " + email, "composer.lock")

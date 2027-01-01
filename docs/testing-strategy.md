@@ -40,9 +40,9 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 - Actions are pinned to full commit SHAs (EG-SEC-21).
 - `fail-fast: false` for the version matrix so one leg's failure does not cancel the others.
 - EG quality gates stay in the reference-aligned `EG` workflow in `eg-pipeline.yml`, with one owning job per pipeline-enforced rule. PHPStan, Semgrep, the
-  dual-ecosystem dependency audit, and the productive coverage floor run in `strict-typing`, `semgrep`, `dependency-audit`, and `coverage`; the PHP parser
-  contracts are distributed to their rule-owning jobs. Optional pipeline-script tests live exclusively in `tests/pipeline/`; coding-direct lint and manifest
-  checks stay in `Product`, separate from the slower instance suites in `Nextcloud`.
+  multi-ecosystem dependency audit (pip, Composer, npm), and the productive coverage floor run in `strict-typing`, `semgrep`, `dependency-audit`, and
+  `coverage`; the PHP parser contracts are distributed to their rule-owning jobs. Optional pipeline-script tests live exclusively in `tests/pipeline/`;
+  coding-direct lint and manifest checks stay in `Product`, separate from the slower instance suites in `Nextcloud`.
 - The job fails explicitly when neither `test:unit` nor `test:integration` scripts are defined in `composer.json`.
 - Sanitized Nextcloud logs are printed on failure (passwords, tokens, secrets, and keys are redacted).
 
@@ -121,12 +121,13 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   account list (wrong handle, wrong password, empty list, invalid JSON all fail closed). `tests/Unit/Controller/SettingsControllerTest.php` covers the admin API
   endpoints (status, set password with policy rejection, generate password). `tests/Unit/Settings/` covers the admin section and settings form.
   `tests/Integration/Account/BackupAccountListIntegrationTest.php` and `tests/Integration/Auth/BackupAccountAuthIntegrationTest.php` exercise the real
-  `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. The admin-UI Playwright E2E suite is planned and not yet
-  implemented; no coverage is claimed for it.
+  `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. `tests/E2E/admin-settings.spec.js` covers the Vue admin UI on a
+  real NC 35 instance: rendering, status, generation, password set/rotation, minimum length and one-time secret display. The `admin-ui` job in
+  `.github/workflows/nextcloud.yml` runs it on the exact PR head; ESLint, Stylelint and the Vite build run in the Product `frontend` job.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
-permission, and IP-pinning behavior and the admin-UI Playwright suite are not implemented, so no coverage is claimed for them. Each later M1 security feature
-requires its adversarial automated test before its own merge.
+permission, and IP-pinning behavior is not implemented, so no coverage is claimed for it. Each later M1 security feature requires its adversarial automated test
+before its own merge.
 
 ## Pipeline ownership
 
@@ -136,8 +137,8 @@ Every one of the 39 pipeline-enforced EG 3.0 rules has exactly one complete, exc
 |---|---|---|
 | `eg-pipeline.yml` (`EG`) | The EG 3.0 quality gates assigned by `check_pipeline_ownership.py` | `DEV-50: all checks are green before merge` |
 | `eg-pr-metadata.yml` (`EG PR Metadata`) | Blocking pull request labels and issue references | `DEV-50: metadata checks are green before merge` |
-| `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax and manifest validation | `product: coding checks are green before merge` |
-| `nextcloud.yml` (`Nextcloud`) | Product acceptance suites on real Nextcloud instances | `product: Nextcloud suites are green before merge` |
+| `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax, manifest validation, frontend build, ESLint and Stylelint | `product: coding checks are green before merge` |
+| `nextcloud.yml` (`Nextcloud`) | Product acceptance suites on real Nextcloud instances, including the admin-UI Playwright suite | `product: Nextcloud suites are green before merge` |
 
 Only two rules have more than one owner, both for a documented reason. DEV-50 requires independent full and pull request metadata aggregates; DEV-31 separates
 blocking pull request metadata from non-blocking issue triage. `check_pipeline_ownership.py` rejects every other missing, duplicate, unexpected, or misnamed
@@ -170,11 +171,16 @@ the repository root unless noted.
 - **PHP quality gates** (EG / `COD-10: code is organized in clear layers`, `COD-20: PHP static analysis and contracts pass`,
   `COD-51: productive code coverage meets floor`, `SEC-20: Semgrep PHP SAST gate is green`, `SEC-32: known vulnerabilities are handled by state`): Composer
   validation, locked install, the COD-10, COD-11, COD-31, COD-40, and COD-60 parser-based contracts, PHPStan at maximum level with strict rules, unit tests with
-  the 80% productive-code coverage floor, dual pip/Composer dependency audit, and Semgrep SAST. Owning issues:
+  the 80% productive-code coverage floor, pip, Composer and npm dependency audit, and Semgrep SAST. Owning issues:
   [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
   [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
   `composer run lint`, `composer run phpstan`, `composer run test:unit`, `composer run test:coverage`, `composer run test:coverage:floor`,
-  `python3 .github/workflows/tools/check_dependency_audit.py`, and `php .github/workflows/tools/check_php_contracts.php <rule>`.
+  `python3 .github/workflows/tools/check_dependency_audit.py`, and `php .github/workflows/tools/check_php_contracts.php <rule>`. The npm leg uses
+  `npm audit --package-lock-only --json` against the locked dependency tree. Targeted overrides keep the Nextcloud toolchain on fixed transitive releases. The
+  sole current known-unfixed finding is `elliptic` / `GHSA-848j-6mx2-7j84`, tracked by [#133](https://github.com/johkoenig/nextcloud-webdavbackup/issues/133);
+  fix availability is re-evaluated on every run.
+- **Frontend gates** (Product / `frontend`): `npm ci`, `npm run lint`, `npm run stylelint`, and `npm run build` verify the Vue sources and generated assets. The
+  `admin-ui` suite in Nextcloud runs `npm run test:e2e` against NC 35 with synthetic credentials and no secret-bearing browser artifacts.
 - **Python contract and tool gates** (EG / `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
   `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): strict typing (mypy
   --strict), distinct return types, exception handling, assertion rigor, complete documentation, repository layout, and accompanying-code scope each run in

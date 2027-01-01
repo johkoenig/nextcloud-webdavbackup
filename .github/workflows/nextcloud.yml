@@ -44,6 +44,7 @@ jobs:
     if: always()
     needs:
       - phpunit
+      - admin-ui
       - encryption-test
       - performance
       - full-cycle
@@ -498,3 +499,109 @@ jobs:
         if: always()
         working-directory: app/build/test-instance
         run: docker compose -p "full-cycle-nc${{ matrix.nc }}" -f "${{ matrix.compose_file }}" down -v
+
+  admin-ui:
+    name: "admin UI Playwright NC 35"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout server
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: nextcloud/server
+          ref: stable35
+          path: server
+          submodules: true
+      - name: Checkout app at exact revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: server/apps/${{ env.APP_NAME }}
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
+          coverage: none
+          ini-file: development
+          ini-values: disable_functions=
+          tools: composer:2.11.4
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+          cache-dependency-path: server/apps/${{ env.APP_NAME }}/package-lock.json
+      - name: Install app and frontend dependencies
+        working-directory: server/apps/${{ env.APP_NAME }}
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Install Nextcloud with SQLite
+        working-directory: server
+        run: |
+          mkdir -p data
+          php occ maintenance:install --verbose \
+            --database=sqlite \
+            --database-name=nextcloud \
+            --admin-user=admin \
+            --admin-pass=admin
+      - name: Enable app and verify readiness
+        working-directory: server
+        run: |
+          php occ app:enable --force ${{ env.APP_NAME }}
+          php occ app:list --enabled | grep -q '${{ env.APP_NAME }}'
+          php occ config:system:set trusted_domains 0 --value=127.0.0.1
+      - name: Start Nextcloud
+        working-directory: server
+        run: |
+          cat > router.php <<'PHP'
+          <?php
+          $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+          if ($path !== '/' && is_file(__DIR__ . $path)) {
+              return false;
+          }
+          require __DIR__ . '/index.php';
+          PHP
+          php -S 127.0.0.1:8080 router.php > /tmp/webdavbackup-admin-ui-server.log 2>&1 &
+          echo $! > /tmp/webdavbackup-admin-ui-server.pid
+      - name: Wait for Nextcloud
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/login; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Nextcloud did not become ready"
+          exit 1
+      - name: Run admin UI E2E tests
+        working-directory: server/apps/${{ env.APP_NAME }}
+        env:
+          NC_URL: http://127.0.0.1:8080
+          NC_ADMIN_USER: admin
+          NC_ADMIN_PASSWORD: admin
+        run: npm run test:e2e
+      - name: Print sanitized diagnostics on failure
+        if: failure()
+        working-directory: server
+        run: |
+          if [ -f data/nextcloud.log ]; then
+            tail -n 100 data/nextcloud.log > /tmp/webdavbackup-admin-ui-nextcloud.log
+            apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-nextcloud.log \
+              || echo "Nextcloud log suppressed because sensitive material was detected."
+          fi
+          if [ -f /tmp/webdavbackup-admin-ui-server.log ]; then
+            apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-server.log \
+              || echo "Server log suppressed because sensitive material was detected."
+          fi
+      - name: Stop Nextcloud
+        if: always()
+        run: |
+          if [ -f /tmp/webdavbackup-admin-ui-server.pid ]; then
+            kill "$(cat /tmp/webdavbackup-admin-ui-server.pid)" 2>/dev/null || true
+          fi

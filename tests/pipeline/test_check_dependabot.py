@@ -86,6 +86,15 @@ class DependabotContractTests(unittest.TestCase):
             errors = self.errors(root)
         self.assertTrue(any("composer" in error for error in errors))
 
+    def test_missing_npm_ecosystem_fails(self) -> None:
+        """A missing npm ecosystem is reported when package.json exists."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_config(root, VALID)
+            (root / "package.json").write_text("{}\n", encoding="utf-8")
+            errors = self.errors(root)
+        self.assertTrue(any("npm" in error for error in errors))
+
     def test_major_inside_minor_patch_group_fails(self) -> None:
         """Major updates may not be hidden in the minor/patch group."""
         with tempfile.TemporaryDirectory() as directory:

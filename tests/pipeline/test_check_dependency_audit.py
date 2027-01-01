@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
-"""Tests for the dual-ecosystem dependency audit (EG-SEC-32)."""
+"""Tests for the multi-ecosystem dependency audit (EG-SEC-32)."""
 
 import io
 import json
@@ -63,6 +63,41 @@ def sample_lock() -> dict[str, Any]:
     }
 
 
+def sample_npm_audit(fix_available: Any = False) -> dict[str, Any]:
+    """Build an npm audit document with one synthetic advisory.
+
+    Args:
+        fix_available (Any): Synthetic npm fix-availability marker.
+
+    Returns:
+        dict[str, Any]: Synthetic npm audit document.
+    """
+    return {
+        "vulnerabilities": {
+            "elliptic": {
+                "name": "elliptic",
+                "via": [
+                    {
+                        "source": 1,
+                        "url": "https://github.com/advisories/GHSA-1",
+                    }
+                ],
+                "nodes": ["node_modules/elliptic"],
+                "fixAvailable": fix_available,
+            }
+        }
+    }
+
+
+def sample_npm_lock() -> dict[str, Any]:
+    """Build a lock document containing the synthetic npm package.
+
+    Returns:
+        dict[str, Any]: Synthetic npm lock document.
+    """
+    return {"packages": {"node_modules/elliptic": {"version": "6.6.1"}}}
+
+
 def entry(
     ecosystem: str = "pip", package: str = "example", identifier: str = "GHSA-1"
 ) -> dict[str, str]:
@@ -80,7 +115,7 @@ def entry(
 
 
 class CollectVulnerabilitiesTests(unittest.TestCase):
-    """Normalize scanner output from both ecosystems."""
+    """Normalize scanner output from all supported ecosystems."""
 
     def test_pip_flattening(self) -> None:
         """Pip findings retain package, version, advisory, fixes, and ecosystem."""
@@ -115,6 +150,50 @@ class CollectVulnerabilitiesTests(unittest.TestCase):
         del document["advisories"]["example/package"][0]["affectedVersions"]
         with self.assertRaises(ValueError):
             audit.collect_composer_vulnerabilities(document, sample_lock())
+
+
+class CollectNpmVulnerabilitiesTests(unittest.TestCase):
+    """Normalize npm audit advisories without failing open."""
+
+    def test_npm_advisory_joins_locked_version(self) -> None:
+        """Npm findings retain the GHSA identity and locked version."""
+        records = audit.collect_npm_vulnerabilities(
+            sample_npm_audit(), sample_npm_lock()
+        )
+        self.assertEqual(1, len(records))
+        self.assertEqual("npm", records[0]["ecosystem"])
+        self.assertEqual("elliptic", records[0]["package"])
+        self.assertEqual("6.6.1", records[0]["version"])
+        self.assertEqual("GHSA-1", records[0]["id"])
+        self.assertEqual([], records[0]["fix_versions"])
+
+    def test_npm_string_references_do_not_duplicate_advisories(self) -> None:
+        """Package references are normalized only through their advisory entry."""
+        document = sample_npm_audit()
+        document["vulnerabilities"]["browserify-sign"] = {
+            "name": "browserify-sign",
+            "via": ["elliptic"],
+            "nodes": ["node_modules/browserify-sign"],
+            "fixAvailable": False,
+        }
+        records = audit.collect_npm_vulnerabilities(document, sample_npm_lock())
+        self.assertEqual(1, len(records))
+        self.assertEqual("elliptic", records[0]["package"])
+
+    def test_npm_fix_target_is_retained(self) -> None:
+        """An npm fix object identifies the package and version to update."""
+        records = audit.collect_npm_vulnerabilities(
+            sample_npm_audit({"name": "example", "version": "2.0.0"}),
+            sample_npm_lock(),
+        )
+        self.assertEqual(["example@2.0.0"], records[0]["fix_versions"])
+
+    def test_npm_audit_without_advisory_details_fails_closed(self) -> None:
+        """A vulnerability report without advisory details is not clean."""
+        document = sample_npm_audit()
+        document["vulnerabilities"]["elliptic"]["via"] = ["other-package"]
+        with self.assertRaises(ValueError):
+            audit.collect_npm_vulnerabilities(document, sample_npm_lock())
 
 
 class LoadAllowlistTests(unittest.TestCase):
@@ -286,6 +365,8 @@ class MainTests(unittest.TestCase):
         pip_code: int = 0,
         composer_payload: str = '{"advisories": []}',
         composer_code: int = 0,
+        npm_payload: str = '{"vulnerabilities": {}}',
+        npm_code: int = 0,
         versions: list[str] | None = None,
         fixed: list[str] | None = None,
     ) -> tuple[int, str]:
@@ -298,6 +379,8 @@ class MainTests(unittest.TestCase):
             pip_code (int): Fake pip-audit exit code.
             composer_payload (str): Fake Composer audit JSON.
             composer_code (int): Fake Composer audit exit code.
+            npm_payload (str): Fake npm audit JSON.
+            npm_code (int): Fake npm audit exit code.
             versions (list[str] | None): Available Composer releases.
             fixed (list[str] | None): Fixed releases returned by the helper.
 
@@ -316,6 +399,8 @@ class MainTests(unittest.TestCase):
                 return subprocess.CompletedProcess(
                     command, composer_code, composer_payload, ""
                 )
+            if command[:2] == ["npm", "audit"]:
+                return subprocess.CompletedProcess(command, npm_code, npm_payload, "")
             if command[:2] == ["composer", "show"]:
                 return subprocess.CompletedProcess(
                     command, 0, json.dumps({"versions": versions or []}), ""
@@ -354,7 +439,7 @@ class MainTests(unittest.TestCase):
             )
             code, output = self.run_main(root, ["requirements-ci.txt", "composer.lock"])
             self.assertEqual(0, code, output)
-            self.assertIn("across pip and Composer", output)
+            self.assertIn("across pip, Composer and npm", output)
 
     def test_pip_vulnerability_fails(self) -> None:
         """An unhandled pip finding fails the combined gate."""
@@ -414,6 +499,63 @@ class MainTests(unittest.TestCase):
             self.assertEqual(1, code)
             self.assertIn("1.0.1", output)
 
+    def test_npm_unfixed_allowlist_passes(self) -> None:
+        """An npm finding with no fix passes only with its exact entry."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "package-lock.json").write_text(
+                json.dumps(sample_npm_lock()), encoding="utf-8"
+            )
+            (root / audit.ALLOWLIST_FILE).write_text(
+                json.dumps(
+                    {
+                        "entries": [
+                            entry(
+                                ecosystem="npm",
+                                package="elliptic",
+                                identifier="GHSA-1",
+                            )
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            code, output = self.run_main(
+                root,
+                ["package-lock.json"],
+                npm_payload=json.dumps(sample_npm_audit()),
+                npm_code=1,
+            )
+            self.assertEqual(0, code, output)
+
+    def test_npm_fix_available_fails(self) -> None:
+        """An npm update marker blocks an unhandled finding."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "package-lock.json").write_text(
+                json.dumps(sample_npm_lock()), encoding="utf-8"
+            )
+            code, output = self.run_main(
+                root,
+                ["package-lock.json"],
+                npm_payload=json.dumps(sample_npm_audit(True)),
+                npm_code=1,
+            )
+            self.assertEqual(1, code)
+            self.assertIn("update available", output)
+
+    def test_npm_scanner_failure_fails_closed(self) -> None:
+        """Npm scanner infrastructure errors are not treated as clean."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "package-lock.json").write_text(
+                json.dumps(sample_npm_lock()), encoding="utf-8"
+            )
+            code, _ = self.run_main(
+                root, ["package-lock.json"], npm_code=2
+            )
+            self.assertEqual(2, code)
+
     def test_scanner_failure_fails_closed(self) -> None:
         """Scanner infrastructure errors are not treated as clean audits."""
         with TemporaryDirectory() as directory:
@@ -439,7 +581,7 @@ class RepositoryTests(unittest.TestCase):
     """Keep the live audit wired as a dedicated CI gate."""
 
     def test_real_audit_runs_as_dedicated_ci_gate(self) -> None:
-        """CI installs both locked ecosystems before invoking the audit."""
+        """CI provisions every locked ecosystem before invoking the audit."""
         workflow = (
             Path(__file__).resolve().parents[2]
             / ".github"
@@ -453,6 +595,8 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn(
             "composer install --no-interaction --no-progress --prefer-dist", workflow
         )
+        self.assertIn("actions/setup-node@", workflow)
+        self.assertIn('node-version: "24.13.0"', workflow)
 
 
 if __name__ == "__main__":

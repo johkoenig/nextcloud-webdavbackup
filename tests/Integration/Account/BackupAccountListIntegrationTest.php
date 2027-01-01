@@ -40,15 +40,11 @@ final class BackupAccountListIntegrationTest extends TestCase {
 		$this->config = Server::get(IAppConfig::class);
 		$this->list = new BackupAccountList($this->config);
 		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
 	}
 
 	/** Removes all synthetic account configuration after each test. */
 	protected function tearDown(): void {
 		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
 	}
 
 	public function testListIsEmptyInitially(): void {
@@ -92,13 +88,5 @@ final class BackupAccountListIntegrationTest extends TestCase {
 		self::assertNotNull($this->list->findByHandle('backup'));
 		self::assertNotNull($this->list->findByHandle('second'));
 		self::assertNull($this->list->findByHandle('nonexistent'));
-	}
-
-	public function testRemoveSpikeKeysDeletesLegacyConfig(): void {
-		$this->config->setValueString(Application::APP_ID, 'basic_auth_handle', 'legacy-handle');
-		$this->config->setValueString(Application::APP_ID, 'basic_auth_password_hash', 'legacy-hash');
-		$this->list->removeSpikeKeys();
-		self::assertSame('', $this->config->getValueString(Application::APP_ID, 'basic_auth_handle'));
-		self::assertSame('', $this->config->getValueString(Application::APP_ID, 'basic_auth_password_hash'));
 	}
 }

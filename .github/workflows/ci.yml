@@ -22,7 +22,7 @@ jobs:
   ci:
     name: "product: coding checks are green before merge"
     if: always()
-    needs: [php-syntax]
+    needs: [php-syntax, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -55,3 +55,28 @@ jobs:
       - name: info.xml well-formed
         run: |
           php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
+
+  frontend:
+    name: "product: frontend build and lint are valid"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+      - name: Install locked frontend dependencies
+        run: npm ci --no-audit --no-fund
+      - name: ESLint
+        run: npm run lint
+      - name: Stylelint
+        run: npm run stylelint
+      - name: Build frontend assets
+        run: npm run build
+      - name: Verify frontend build output
+        run: |
+          test -f js/webdavbackup-main.mjs
+          test -f css/webdavbackup-main.css

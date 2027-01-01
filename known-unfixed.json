@@ -1,3 +1,10 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "ecosystem": "npm",
+      "package": "elliptic",
+      "id": "GHSA-848j-6mx2-7j84",
+      "issue": "#133"
+    }
+  ]
 }

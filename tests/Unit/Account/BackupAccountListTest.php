@@ -133,19 +133,30 @@ final class BackupAccountListTest extends TestCase {
 		self::assertSame('backup', $decoded[0]['handle']);
 	}
 
-	public function testRemoveSpikeKeysDeletesBothLegacyKeys(): void {
-		$deletedKeys = [];
-		$config = $this->createMock(IAppConfig::class);
-		$config->expects(self::exactly(2))
-			->method('deleteKey')
-			->with('webdavbackup', self::callback(static function (string $key) use (&$deletedKeys): bool {
-				$deletedKeys[] = $key;
+	public function testSetPasswordPreservesOtherAccounts(): void {
+		$capturedValue = null;
+		$config = $this->createStub(IAppConfig::class);
+		$config->method('getValueString')->willReturn(
+			json_encode([
+				['handle' => 'backup', 'passwordHash' => '$2y$oldhash'],
+				['handle' => 'second', 'passwordHash' => '$2y$otherhash'],
+			], JSON_THROW_ON_ERROR),
+		);
+		$config->method('setValueString')->willReturnCallback(
+			static function (string $app, string $key, string $value) use (&$capturedValue): bool {
+				$capturedValue = $value;
 				return true;
-			}));
+			},
+		);
 		$list = new BackupAccountList($config);
-		$list->removeSpikeKeys();
-		self::assertContains('basic_auth_handle', $deletedKeys);
-		self::assertContains('basic_auth_password_hash', $deletedKeys);
+		$list->setPassword('$2y$newhash');
+		self::assertNotNull($capturedValue);
+		$decoded = json_decode($capturedValue, true);
+		self::assertCount(2, $decoded);
+		self::assertSame('second', $decoded[0]['handle']);
+		self::assertSame('$2y$otherhash', $decoded[0]['passwordHash']);
+		self::assertSame('backup', $decoded[1]['handle']);
+		self::assertSame('$2y$newhash', $decoded[1]['passwordHash']);
 	}
 
 	public function testM1HandleIsBackupLowercase(): void {

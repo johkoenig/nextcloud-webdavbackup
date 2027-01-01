@@ -37,11 +37,20 @@ Calendars, tasks, and contacts are planned to be exported as virtual `.ics` / `.
 
 ## 🚀 Usage
 
-Install into `apps/` of a supported Nextcloud instance and enable the app. The current support window is **Nextcloud 34 (minimum) through Nextcloud 35
-(maximum)**; the machine-readable bounds are declared in `appinfo/info.xml`. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/dav/` is
-registered automatically via the `<remote>` section in `appinfo/info.xml`. Instances that already had the app enabled before this change register the service
-explicitly once: `occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php"`. Until a backup account is configured, the endpoint
-answers every request with 401. Point your backup client at:
+Install into `apps/` of a supported Nextcloud instance and enable the app. For a Git clone or source archive, build the required frontend assets before enabling
+the app:
+
+```sh
+npm ci
+npm run build
+```
+
+The generated `js/` and `css/` directories are runtime assets and are intentionally not committed. App Store packaging must run the same build before creating
+the installable archive. The current support window is **Nextcloud 34 (minimum) through Nextcloud 35 (maximum)**; the machine-readable bounds are declared in
+`appinfo/info.xml`. On a fresh installation the DAV endpoint at `/remote.php/webdavbackup/dav/` is registered automatically via the `<remote>` section in
+`appinfo/info.xml`. Instances that already had the app enabled before this change register the service explicitly once:
+`occ config:app:set core remote_webdavbackup --value="webdavbackup/appinfo/v1/dav.php"`. Until a backup account is configured, the endpoint answers every
+request with 401. Point your backup client at:
 
 ```text
 https://<your-nextcloud>/remote.php/webdavbackup/dav/
@@ -113,8 +122,7 @@ handle `backup` (lowercase); the account list model is final and further account
 - The newly set secret is displayed exactly once and never logged; only the `OCP\Security\IHasher` hash is stored in the app config account list.
 - Backup handles never appear in the Nextcloud user list or share search; no Nextcloud user lifecycle applies to them.
 
-The transitional spike config keys (`basic_auth_handle`, `basic_auth_password_hash`) are replaced by this model and removed when a password is set through the
-admin UI. The exposed homes remain configured via `occ` for now:
+The app config account list is authoritative; no transitional configuration is read. The exposed homes remain configured via `occ` for now:
 
 ```sh
 occ config:app:set webdavbackup exposed_home_users --value='["<user-one>", "<user-two>"]'
@@ -141,6 +149,24 @@ The optional `RUN_RCLONE=1` mode also verifies complete file/directory/JSON-mani
 special-character fixtures. On-demand manifests are excluded only from the unchanged user-data transfer measurement and are validated separately by semantic
 JSON comparison. `NC_LARGE_FILE_BYTES=33554432` adds streamed large-file and Range checks. The blocking Full Cycle workflow runs both modes on NC 34 and NC 35;
 see [the test-instance guide](build/test-instance/README.md) for both Compose variants and the pinned CI setup.
+
+### Frontend development
+
+The admin UI uses Vue 3, `@nextcloud/vue` and the official Nextcloud Vite configuration. Generated assets in `js/` and `css/` are build output and are not
+committed. Install the locked dependencies and run the frontend gates with:
+
+```sh
+npm ci
+npm run lint
+npm run stylelint
+npm run build
+```
+
+The Playwright suite uses a running Nextcloud test instance and synthetic credentials only:
+
+```sh
+NC_URL=http://127.0.0.1:8080 NC_ADMIN_USER=admin NC_ADMIN_PASSWORD=admin npm run test:e2e
+```
 
 ## Authors
 

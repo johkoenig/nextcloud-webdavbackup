@@ -79,6 +79,11 @@ Both variants run one `nextcloud` container with a SQLite database and one volum
 revision from the selected branch. Every container start resets the instance completely: configuration, data including the SQLite file, apps, certificate,
 users, and dummy files are recreated. Set `WDB_NO_RESET=1` only for troubleshooting without a reset.
 
+Provisioning installs the app's PHP sources, templates, and generated frontend assets. If the selected source does not contain built assets, the container
+builds them with Node.js 24.13.0 (x64 and arm64 archives pinned by SHA-256), `npm ci`, and `npm run build` in a writable temporary copy. A read-only
+`APP_SOURCE_PATH` mount is therefore supported; the build does not write to the mounted source. Provisioning stops on the first error and does not start Apache
+with a partially installed app or missing frontend assets.
+
 The repository is public; the deployment clones the selected branch without authentication.
 
 Deploy NC 34 from the directory containing the downloaded file:

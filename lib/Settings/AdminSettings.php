@@ -16,8 +16,7 @@ use OCP\Util;
 
 /**
  * Admin settings page hosting the backup account password workflow
- * (issue #91). The frontend is a vanilla JS file served from js/ (no build
- * step); a Vue rebuild is tracked as a follow-up.
+ * (issue #91). The Vue 3 frontend is built with the Nextcloud Vite config.
  *
  * @api Instantiated by the Nextcloud DI container.
  */
@@ -29,7 +28,8 @@ final class AdminSettings implements ISettings {
      */
     #[\Override]
     public function getForm(): TemplateResponse {
-        Util::addScript(AppId::VALUE, 'webdavbackup-settings');
+        Util::addScript(AppId::VALUE, 'webdavbackup-main');
+        Util::addStyle(AppId::VALUE, 'webdavbackup-main');
         return new TemplateResponse(AppId::VALUE, 'settings/admin');
     }
 

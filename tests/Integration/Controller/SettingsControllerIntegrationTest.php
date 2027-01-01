@@ -56,8 +56,6 @@ final class SettingsControllerIntegrationTest extends TestCase {
 
 		// Clean slate: remove any leftover config from previous runs.
 		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
 
 		$request = Server::get(IRequest::class);
 		$this->controller = new SettingsController(
@@ -73,8 +71,6 @@ final class SettingsControllerIntegrationTest extends TestCase {
 	/** Removes all synthetic account configuration after each test. */
 	protected function tearDown(): void {
 		$this->config->deleteKey(Application::APP_ID, BackupAccountList::CONFIG_KEY_ACCOUNTS);
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_handle');
-		$this->config->deleteKey(Application::APP_ID, 'basic_auth_password_hash');
 	}
 
 	public function testStatusReportsNoPasswordWhenListIsEmpty(): void {
