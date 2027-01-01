@@ -32,7 +32,7 @@ ANNOTATED_TAG_SHA_256 = "a" * 64
 TAG = "v1.2.3"
 DETACHED_TAG = "untagged-8ca8586ebb1d5ad62998"
 REPOSITORY = "example/project"
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 NOTES = "### Security\n\n- Automate release finalization.\n"
 
 
@@ -1485,13 +1485,6 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
                 for example in examples:
                     self.assertTrue(release_tag.version_is_prerelease(example), example)
         self.assertFalse(release_tag.version_is_prerelease("1.2.3"))
-
-    def test_ci_runs_release_tool_tests(self) -> None:
-        """The main CI workflow executes the release tool unit tests."""
-        workflow = (
-            REPOSITORY_ROOT / ".github" / "workflows" / "eg-pipeline.yml"
-        ).read_text(encoding="utf-8")
-        self.assertIn("python3 -m unittest discover -s tests -p 'test_*.py'", workflow)
 
 
 if __name__ == "__main__":

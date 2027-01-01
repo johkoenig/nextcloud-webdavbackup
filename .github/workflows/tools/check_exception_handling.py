@@ -4,7 +4,7 @@
 """Enforce that exceptions are never swallowed over tools and tests (EG-COD-40).
 
 Runs the pinned ruff with the exception-safety rules over the pipeline tools
-in .github/workflows/tools and over the top-level tests directory: blind
+in .github/workflows/tools and over the tests/pipeline directory: blind
 catches (BLE001) and try-except-pass or try-except-continue without
 reporting (S110, S112). A documented trust boundary exception carries
 `# noqa: BLE001` with its reason.
@@ -19,7 +19,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
 TOOLS_TARGET = ".github/workflows/tools"
-TESTS_TARGET = "tests"
+TESTS_TARGET = "tests/pipeline"
 RUFF_RULES = "BLE001,S110,S112"
 
 
@@ -47,7 +47,7 @@ def run_ruff(target: str) -> int:
 
 
 def main() -> int:
-    """Run the exception-safety scan over the tools and the top-level tests.
+    """Run the exception-safety scan over the tools and the tests/pipeline.
 
     Returns:
         int: 0 when clean, 1 on violations, other on scanner failure.

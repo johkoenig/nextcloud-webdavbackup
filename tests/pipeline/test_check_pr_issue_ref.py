@@ -16,7 +16,7 @@ import support  # noqa: F401  # puts .github/workflows/tools on sys.path for too
 import item_event
 from check_pr_issue_ref import main, validate_pull_request
 
-TOOLS_DIR = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "tools"
+TOOLS_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "tools"
 
 
 def make_pr(
@@ -81,7 +81,7 @@ class ValidatePullRequestTests(unittest.TestCase):
     def test_template_body_without_reference_fails(self) -> None:
         """A pull request created from the unchanged current template fails (AC-1)."""
         template = (
-            Path(__file__).resolve().parents[1] / ".github" / "PULL_REQUEST_TEMPLATE.md"
+            Path(__file__).resolve().parents[2] / ".github" / "PULL_REQUEST_TEMPLATE.md"
         ).read_text(encoding="utf-8")
         errors = validate_pull_request(make_pr(template))
         self.assertTrue(any("must reference an issue" in error for error in errors))

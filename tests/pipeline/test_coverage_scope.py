@@ -7,7 +7,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
 class ProductiveCoverageScopeTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class ProductiveCoverageScopeTests(unittest.TestCase):
             ).exists()
         )
         self.assertTrue(
-            (REPOSITORY_ROOT / "tests" / "test_check_coverage_floor.py").exists()
+            (REPOSITORY_ROOT / "tests" / "pipeline" / "test_check_coverage_floor.py").exists()
         )
         self.assertFalse(
             (

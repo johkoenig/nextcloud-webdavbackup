@@ -441,7 +441,7 @@ class RepositoryTests(unittest.TestCase):
     def test_real_audit_runs_as_dedicated_ci_gate(self) -> None:
         """CI installs both locked ecosystems before invoking the audit."""
         workflow = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / ".github"
             / "workflows"
             / "eg-pipeline.yml"

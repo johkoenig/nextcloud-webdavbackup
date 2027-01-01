@@ -111,21 +111,21 @@ class MainTargetTests(unittest.TestCase):
         return commands
 
     def test_tools_and_tests_are_scanned(self) -> None:
-        """Both the tools and the tests directory join the scan targets."""
+        """Both the tools and the tests/pipeline directory join the scan targets."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             tools = root / ".github" / "workflows" / "tools"
             tools.mkdir(parents=True)
             (tools / "example.py").write_text("x = 1\n", encoding="utf-8")
-            (root / "tests").mkdir()
-            (root / "tests" / "test_example.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "tests" / "pipeline").mkdir(parents=True)
+            (root / "tests" / "pipeline" / "test_example.py").write_text("x = 1\n", encoding="utf-8")
             commands = self.run_main(root)
             self.assertEqual(2, len(commands))
             self.assertIn(".github/workflows/tools", commands[0])
-            self.assertIn("tests", commands[1])
+            self.assertIn("tests/pipeline", commands[1])
 
     def test_missing_tests_directory_scans_tools_only(self) -> None:
-        """Without a top-level tests directory only the tools are scanned."""
+        """Without a tests/pipeline directory only the tools are scanned."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             tools = root / ".github" / "workflows" / "tools"
@@ -142,8 +142,8 @@ class MainTargetTests(unittest.TestCase):
             tools = root / ".github" / "workflows" / "tools"
             tools.mkdir(parents=True)
             (tools / "example.py").write_text("x = 1\n", encoding="utf-8")
-            (root / "tests").mkdir()
-            (root / "tests" / "test_example.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "tests" / "pipeline").mkdir(parents=True)
+            (root / "tests" / "pipeline" / "test_example.py").write_text("x = 1\n", encoding="utf-8")
             responses = iter([completed(0), completed(1)])
 
             def failing_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:

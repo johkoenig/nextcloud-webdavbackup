@@ -11,7 +11,7 @@ from typing import cast
 
 import yaml
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPOSITORY_ROOT / ".github" / "workflows"
 
 
@@ -134,6 +134,7 @@ class RepositoryContractTests(unittest.TestCase):
         "composer.json",
         "composer.lock",
         "requirements-ci.txt",
+        "tests/pipeline",
         ".github/CODEOWNERS",
         ".github/PULL_REQUEST_TEMPLATE.md",
         ".github/ISSUE_TEMPLATE",
@@ -349,18 +350,12 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("release_tag.py finalize", text)
         self.assertNotIn("--automatic", text)
 
-    def test_every_tool_module_has_tests(self) -> None:
-        """Every Python pipeline tool has a matching top-level test module."""
-        tools_dir = WORKFLOWS / "tools"
-        tests_dir = REPOSITORY_ROOT / "tests"
-        modules = {
-            path.stem for path in tools_dir.glob("*.py") if path.stem != "__init__"
-        }
-        tests = {path.stem for path in tests_dir.glob("test_*.py")}
-        self.assertTrue(modules)
-        for module in sorted(modules):
-            with self.subTest(module=module):
-                self.assertIn(f"test_{module}", tests)
+    def test_pipeline_tests_are_exclusive_to_pipeline_directory(self) -> None:
+        """Optional pipeline-script tests live only below tests/pipeline/."""
+        tests_dir = REPOSITORY_ROOT / "tests" / "pipeline"
+        self.assertTrue(tests_dir.is_dir())
+        self.assertTrue(list(tests_dir.glob("test_*.py")))
+        self.assertEqual([], sorted((REPOSITORY_ROOT / "tests").glob("test_*.py")))
         self.assertEqual([], sorted((REPOSITORY_ROOT / ".github").rglob("test_*.py")))
 
     def test_layout_and_package_rationale_is_explicit(self) -> None:

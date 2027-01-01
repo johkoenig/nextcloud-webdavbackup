@@ -11,7 +11,7 @@ from typing import Any
 import support  # noqa: F401  # puts .github/workflows/tools on sys.path for tool imports
 import eg_config
 
-REPO_ROOT = Path(__file__).resolve().parents[1]  # .github/workflows/tools/Test/<file>.py -> repository root
+REPO_ROOT = Path(__file__).resolve().parents[2]  # .github/workflows/tools/Test/<file>.py -> repository root
 TODAY = date(2026, 12, 24)
 
 VALID_YAML = """\

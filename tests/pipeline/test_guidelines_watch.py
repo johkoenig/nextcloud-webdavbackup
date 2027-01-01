@@ -3,7 +3,7 @@
 
 """Tests for the guidelines release watch (EG-DEV-11, .eg.yaml pin per ADR-0003).
 
-Run from the repository root: python3 -m unittest discover -s tests -p 'test_*.py'
+Run from the repository root: python3 -m unittest discover -s tests/pipeline -p 'test_*.py'
 """
 
 import unittest

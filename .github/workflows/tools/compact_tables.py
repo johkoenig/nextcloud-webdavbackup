@@ -101,18 +101,34 @@ def compact_lines(lines: list[str]) -> list[str]:
     return compacted
 
 
-def main() -> int:
-    """Compact the tables of every file passed as argument, in place.
+def main(argv: list[str] | None = None) -> int:
+    """Compact tables in place, or check them read-only with `--check`.
+
+    Args:
+        argv (list[str] | None): Optional `--check` flag and file paths; defaults to sys.argv.
 
     Returns:
-        int: Always 0; unreadable files raise an exception instead of an exit code.
+        int: 0 when writes succeed or all tables are compact, 1 on check findings, 2 on usage errors.
     """
-    for path in sys.argv[1:]:
+    arguments = sys.argv[1:] if argv is None else argv
+    check = bool(arguments and arguments[0] == "--check")
+    paths = arguments[1:] if check else arguments
+    if not paths or any(path.startswith("--") for path in paths):
+        print("Usage: compact_tables.py [--check] <files>")
+        return 2
+    findings = 0
+    for path in paths:
         with open(path, encoding="utf-8") as handle:
             lines = handle.read().splitlines(keepends=True)
+        compacted = compact_lines(lines)
+        if check:
+            if compacted != lines:
+                print(f"{path}: tables are not compact (EG-DOC-31)")
+                findings += 1
+            continue
         with open(path, "w", encoding="utf-8") as handle:
-            handle.writelines(compact_lines(lines))
-    return 0
+            handle.writelines(compacted)
+    return 1 if findings else 0
 
 
 if __name__ == "__main__":

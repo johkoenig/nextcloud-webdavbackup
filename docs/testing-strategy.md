@@ -39,9 +39,10 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
   pull requests and pushes to `main`.
 - Actions are pinned to full commit SHAs (EG-SEC-21).
 - `fail-fast: false` for the version matrix so one leg's failure does not cancel the others.
-- EG quality gates (PHPStan, Semgrep, dual-ecosystem dependency audit, productive coverage floor) stay in the reference-aligned `layer-structure`,
-  `php-contracts`, `coverage`, `dependency-audit`, and `semgrep` jobs of the `EG` workflow in `eg-pipeline.yml`. Pipeline tool tests run once in the central
-  `tool-tests` job; coding-direct lint and manifest checks stay in `Product`, separate from the slower instance suites in `Nextcloud`.
+- EG quality gates stay in the reference-aligned `EG` workflow in `eg-pipeline.yml`, with one owning job per pipeline-enforced rule. PHPStan, Semgrep, the
+  dual-ecosystem dependency audit, and the productive coverage floor run in `strict-typing`, `semgrep`, `dependency-audit`, and `coverage`; the PHP parser
+  contracts are distributed to their rule-owning jobs. Optional pipeline-script tests live exclusively in `tests/pipeline/`; coding-direct lint and manifest
+  checks stay in `Product`, separate from the slower instance suites in `Nextcloud`.
 - The job fails explicitly when neither `test:unit` nor `test:integration` scripts are defined in `composer.json`.
 - Sanitized Nextcloud logs are printed on failure (passwords, tokens, secrets, and keys are redacted).
 
@@ -50,8 +51,8 @@ The test structure follows the public patterns from [nextcloud/app-tutorial](htt
 - The 80% coverage floor (EG-COD-51) is enforced in the `coverage` job of the `EG` workflow via the Python helper
   `.github/workflows/tools/check_coverage_floor.py` against the unit-test Clover report. `tests/phpunit.unit.xml` defines productive PHP source as `lib/` and
   explicitly excludes tests, CI definitions, build output, and vendor code. The Python pipeline assistants in `.github/workflows/tools` are accompanying
-  repository automation, not distributable product source, so they have layout and test contracts but no productive-code coverage floor. ADR-0011 records this
-  scope explicitly.
+  repository automation, not distributable product source, so they have layout and static contracts but no productive-code coverage floor. Their optional tests
+  live exclusively in `tests/pipeline/`. ADR-0011 records this scope explicitly.
 
 Local Python verification on Windows requires a UTF-8 environment: run with `PYTHONUTF8=1` (or Python 3.15+, which defaults to UTF-8 mode per PEP 686). The
 default Windows cp1252 locale causes pre-existing encoding-dependent test failures (for example in `test_check_authors.py`) that are unrelated to pipeline-tool
@@ -108,11 +109,12 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   prefixed base URI. Real-HTTP tests probe the DAV tree below `/dav/` and verify that every unprefixed service-root path returns 404 without data (with and
   without credentials, including writes and encoded traversal), that traversal against `/dav/../` returns 404, and that write methods on DAV paths keep
   returning 403. ADR-0010 records the namespace decision.
-- [Issue #95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95): Block A adds parser-based PHP gates for layers (COD-10), layout (COD-11), return
-  and thrown-exception types (COD-31), exception handling (COD-40), and complete documentation (COD-60). `tests/Unit/Tools/PhpContractTest.php` covers positive
-  and negative synthetic fixtures and CLI exit codes 0/1/2. Python file layout, return types, exception handling, and documentation use the adopted EG gates;
-  DOC-32, LAW-20, SEC-10, and SEC-12 use their repository gates, with redaction tests for authorship failures. ADR-0011 records the layer, layout, package, and
-  accompanying-code contracts plus fail-closed configuration behavior; unit and real-HTTP tests cover the strict configuration contract.
+- [Issue #95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95): parser-based PHP gates enforce layers (COD-10), layout (COD-11), return and
+  thrown-exception types (COD-31), exception handling (COD-40), and complete documentation (COD-60) in their respective owning jobs.
+  `tests/Unit/Tools/PhpContractTest.php` covers positive and negative synthetic fixtures and CLI exit codes 0/1/2. Python file layout, return types, exception
+  handling, and documentation use the adopted EG gates; DOC-32, LAW-20, SEC-10, and SEC-12 use their repository gates, with redaction tests for authorship
+  failures. ADR-0011 records the layer, layout, package, and accompanying-code contracts plus fail-closed configuration behavior; unit and real-HTTP tests cover
+  the strict configuration contract.
 - [Issue #91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91): `tests/Unit/Account/` covers the account list model (`BackupAccountListTest`,
   `BackupAccountTest`), password policy (`PasswordPolicyTest`: minimum length 16, instance policy event honoured), and password generation
   (`PasswordGeneratorTest`: 32 characters, no `:` in the alphabet). `tests/Unit/Auth/BackupAccountAuthTest.php` covers credential verification against the
@@ -128,16 +130,25 @@ requires its adversarial automated test before its own merge.
 
 ## Pipeline ownership
 
-Every repository-defined check has exactly one owning pipeline and every merge-gate pipeline has one aggregate required check:
+Every one of the 39 pipeline-enforced EG 3.0 rules has exactly one complete, exclusive owning job. Every merge-gate pipeline has one aggregate required check:
 
 | Workflow | Owned checks | Aggregate required check |
 |---|---|---|
-| `eg-pipeline.yml` (`EG`) | Every EG 3.0 quality gate and the central pipeline-tool/repository-contract tests | `DEV-50: all checks are green before merge` |
+| `eg-pipeline.yml` (`EG`) | The EG 3.0 quality gates assigned by `check_pipeline_ownership.py` | `DEV-50: all checks are green before merge` |
 | `eg-pr-metadata.yml` (`EG PR Metadata`) | Blocking pull request labels and issue references | `DEV-50: metadata checks are green before merge` |
 | `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax and manifest validation | `product: coding checks are green before merge` |
 | `nextcloud.yml` (`Nextcloud`) | Product acceptance suites on real Nextcloud instances | `product: Nextcloud suites are green before merge` |
 
-The EG workflow retains the reference job and step names except for documented consumer adaptations and the product-specific `php-contracts` and `semgrep` jobs.
+Only two rules have more than one owner, both for a documented reason. DEV-50 requires independent full and pull request metadata aggregates; DEV-31 separates
+blocking pull request metadata from non-blocking issue triage. `check_pipeline_ownership.py` rejects every other missing, duplicate, unexpected, or misnamed
+owner. The EG workflow retains the reference job and step names except for documented consumer adaptations and product-specific consolidated jobs such as
+`semgrep`. DOC-30 owns Markdown lint, canonical formatting, and the CommonMark example-fence check; DOC-31 separately owns read-only table-compaction
+verification.
+
+Pipeline-script tests are optional because the scripts themselves are executable checks; writing tests for them would otherwise be tests for tests. The owner
+explicitly approved this optionality and removal of the reference's central `tool-tests` job. This is a documented reference-implementation deviation, not a
+local rule catalog or a change to `.eg.yaml`. When such tests are written, they live exclusively in `tests/pipeline/`; no central tool-test job is required.
+
 `eg-issue-metadata.yaml` performs non-blocking issue triage with independent native-type and label handling. `guidelines-watch.yml` compares the EG pin with
 upstream releases under ADR-0002/0003; neither utility is an application release gate. `eg-release-tag.yml` runs only through explicit owner dispatch, waits for
 exact-head CI, and then creates the requested release.
@@ -164,24 +175,26 @@ the repository root unless noted.
   [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
   `composer run lint`, `composer run phpstan`, `composer run test:unit`, `composer run test:coverage`, `composer run test:coverage:floor`,
   `python3 .github/workflows/tools/check_dependency_audit.py`, and `php .github/workflows/tools/check_php_contracts.php <rule>`.
-- **Python contract and tool gates** (EG / `DEV-50: tool contract tests pass`, `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
-  `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): one central test
-  discovery run covers the pipeline assistants and repository contracts, followed by strict typing (mypy --strict), distinct return types, exception handling,
-  assertion rigor, and complete documentation. Repository layout and accompanying-code scope are verified by the same central `tool-tests` job, not duplicated
-  in `Product`. Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification (all commands run from the repository root):
-  `python3 -m unittest discover -s tests -p 'test_*.py'`, `python3 .github/workflows/tools/check_strict_typing.py`,
+- **Python contract and tool gates** (EG / `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
+  `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): strict typing (mypy
+  --strict), distinct return types, exception handling, assertion rigor, complete documentation, repository layout, and accompanying-code scope each run in
+  their exclusive rule-owning job, not in a central tool-test job or duplicated in `Product`. Optional pipeline-script tests live exclusively in
+  `tests/pipeline/`. Owning issue: [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification (all commands run from the repository
+  root): `python3 -m unittest discover -s tests/pipeline -p 'test_*.py'`, `python3 .github/workflows/tools/check_strict_typing.py`,
   `python3 .github/workflows/tools/check_return_types.py`, `python3 .github/workflows/tools/check_exception_handling.py`,
   `python3 .github/workflows/tools/check_test_assertions.py`, and `python3 .github/workflows/tools/check_docstrings.py`.
 - **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
-- **Repository contract and generic quality gates** (EG / `DOC-30: markdown files are lint-clean`, `DOC-30: markdown formatting is canonical`,
-  `LAW-11: SPDX headers are present`): required files, SPDX headers, markdownlint, mdformat, commit messages, documentation language and links (DOC-11/DOC-32),
-  contributor completeness (LAW-20), secret and PII scanning (SEC-10/SEC-11), and authorship placement (SEC-12). Pull request labels and `Refs #NN` issue
-  references are separate blocking gates in `EG PR Metadata` (DEV-30/DEV-31). Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
+- **Repository contract and generic quality gates** (EG / `DOC-30: Markdown lint, formatting, and examples are canonical`,
+  `DOC-31: Markdown tables are compact`, `LAW-11: SPDX headers are present`): required files, SPDX headers, markdownlint, mdformat, CommonMark example fences,
+  read-only table compaction, commit messages, documentation language and links (DOC-11/DOC-32), contributor completeness (LAW-20), secret and PII scanning
+  (SEC-10/SEC-11), and authorship placement (SEC-12). Pull request labels and `Refs #NN` issue references are separate blocking gates in `EG PR Metadata`
+  (DEV-30/DEV-31). Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
   [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
   `python3 .github/workflows/tools/check_spdx_headers.py`, `npx --yes @commitlint/cli@19.8.1 --from <base> --to <head>`, `markdownlint-cli2`,
-  `mdformat --check`, `check_doc_links.py`, `check_authors.py`, `check_secrets.py`, `check_pii.py`, and `check_authorship.py`.
+  `mdformat --check`, `python3 .github/workflows/tools/compact_tables.py --check <files>`, `check_doc_links.py`, `check_authors.py`, `check_secrets.py`,
+  `check_pii.py`, and `check_authorship.py`.
 - **Coding-direct checks** (Product / `product: PHP syntax and manifest are valid`): PHP lint and info.xml validation only. Owning issues:
   [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5) and [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
   `composer run lint`.

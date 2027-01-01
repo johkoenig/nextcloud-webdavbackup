@@ -89,14 +89,14 @@ class MainTests(unittest.TestCase):
 
 
     def test_tests_directory_is_scanned(self) -> None:
-        """The top-level tests directory joins the mypy targets when present."""
+        """The tests/pipeline directory joins the mypy targets when present."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             tools = root / ".github" / "workflows" / "tools"
             tools.mkdir(parents=True)
             (tools / "example.py").write_text("x = 1\n", encoding="utf-8")
-            (root / "tests").mkdir()
-            (root / "tests" / "test_example.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "tests" / "pipeline").mkdir(parents=True)
+            (root / "tests" / "pipeline" / "test_example.py").write_text("x = 1\n", encoding="utf-8")
             commands: list[list[str]] = []
 
             def capturing_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -121,7 +121,7 @@ class MainTests(unittest.TestCase):
                     self.assertEqual(0, typing_gate.main())
             self.assertEqual(1, len(commands))
             self.assertIn(".github/workflows/tools", commands[0])
-            self.assertIn("tests", commands[0])
+            self.assertIn("tests/pipeline", commands[0])
 
 
 if __name__ == "__main__":

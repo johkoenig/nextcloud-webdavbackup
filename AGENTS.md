@@ -15,12 +15,14 @@
   tooling; after every push, verify that all required runs exist for the exact head SHA — missing or stale runs are missing evidence, never successful
   verification (EG-DEV-50, EG-COD-21). After merging, verify the `main` pipeline on the exact merge commit and record the merge commit and non-sensitive run
   links at the authoritative issue (EG-DEV-50).
-- Pipeline ownership: every repository-defined check that enforces an Engineering Guidelines rule runs in `eg-pipeline.yml` (workflow `EG`), including PHPStan,
-  coverage, dual-ecosystem dependency audits, and Semgrep. Pull request metadata has a dedicated blocking workflow, `eg-pr-metadata.yml`; issue metadata is
-  handled independently by `eg-issue-metadata.yaml`. Coding-direct checks run in `ci.yml` (workflow `Product`), and product acceptance suites run in
-  `nextcloud.yml` (workflow `Nextcloud`). Each merge-gate pipeline has exactly one aggregate required check; the ownership matrix is in
-  `docs/testing-strategy.md`. Guidelines-pin watch is a utility, not a rule check. CodeQL is supplemental non-blocking platform scanning; Semgrep remains the
-  blocking EG-SEC-20 gate in `eg-pipeline.yml`.
+- Pipeline ownership: each of the 39 pipeline-enforced Engineering Guidelines rules has exactly one complete, exclusive owning job, enforced by
+  `.github/workflows/tools/check_pipeline_ownership.py`. The only shared cases are the reference-required DEV-50 full and metadata aggregates and DEV-31's
+  separate blocking pull request and non-blocking issue metadata checks. PHPStan, coverage, dual-ecosystem dependency audits, Semgrep, and the PHP parser
+  contracts run in their rule-owning jobs in `eg-pipeline.yml` (workflow `EG`). Pull request metadata has a dedicated blocking workflow, `eg-pr-metadata.yml`;
+  issue metadata is handled independently by `eg-issue-metadata.yaml`. Coding-direct checks run in `ci.yml` (workflow `Product`), and product acceptance suites
+  run in `nextcloud.yml` (workflow `Nextcloud`). Each merge-gate pipeline has exactly one aggregate required check; the ownership matrix and justified
+  exceptions are in `docs/testing-strategy.md`. Guidelines-pin watch is a utility, not a rule check. CodeQL is supplemental non-blocking platform scanning;
+  Semgrep remains the blocking EG-SEC-20 gate in `eg-pipeline.yml`.
 - Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples (EG-SEC-10, EG-SEC-11).
 - Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period (EG-DEV-10). AI-assisted
   commits carry the EG-DEV-40 attribution: when the human developer is the Author (git metadata), crediting a known AI tool via `Co-Authored-By` is sufficient
@@ -60,6 +62,8 @@ authoritative Nextcloud location; this section only references it and states the
 
 - Pipeline helpers in `.github/workflows/tools/` use Python by default. PHP remains only for the parser-based contracts in `check_php_contracts.php` and
   `PhpContract/` and for Composer constraint semantics in `composer_fix_versions.php`; ADR-0011 records why these exceptions are technically necessary.
+- Pipeline-script tests are optional because the scripts themselves are executable checks. When written, they live exclusively in `tests/pipeline/`; do not add
+  a central tool-test job or tests elsewhere for these scripts. ADR-0011 and `docs/testing-strategy.md` record the owner-approved reference deviation.
 - Prefer supported Nextcloud `OCP` interfaces and existing Sabre/DAV components over custom routines. Whenever a suitable Nextcloud API is available for every
   supported server version, use it instead of implementing the behavior yourself (EG-COD-13).
 - Use `OCP\Security\IHasher` for password hashing instead of direct PHP hashing or a custom hasher.

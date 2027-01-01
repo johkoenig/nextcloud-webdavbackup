@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import support  # noqa: F401  # puts .github/workflows/tools on sys.path for tool imports
 import compact_tables
@@ -108,6 +109,24 @@ class MainTests(unittest.TestCase):
                 sys.argv = argv
             with open(path, encoding="utf-8") as handle:
                 self.assertEqual("| a | b |\n|---|---|\n| 1 | 2 |\n", handle.read())
+
+    def test_check_accepts_compact_input_without_modifying_it(self) -> None:
+        """Read-only mode returns success for canonical tables."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "table.md"
+            content = "| a | b |\n|---|---|\n"
+            path.write_text(content, encoding="utf-8")
+            self.assertEqual(0, compact_tables.main(["--check", str(path)]))
+            self.assertEqual(content, path.read_text(encoding="utf-8"))
+
+    def test_check_rejects_padded_input_without_modifying_it(self) -> None:
+        """Read-only mode reports findings without rewriting the file."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "table.md"
+            content = "| a    | b |\n| --- | --- |\n"
+            path.write_text(content, encoding="utf-8")
+            self.assertEqual(1, compact_tables.main(["--check", str(path)]))
+            self.assertEqual(content, path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

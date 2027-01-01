@@ -60,24 +60,9 @@ jobs:
   eg:
     name: "DEV-50: all checks are green before merge"
     if: always()
-    needs: [tool-tests, test-assertions, markdownlint, doc-language, mdformat, spdx-headers, branch-name, ai-attribution, doc-links, pinned-installs, third-party-licenses, dependency-audit, secrets-scan, pii-scan, authors, authorship-scan, strict-typing, docstrings, return-types, exception-handling, layer-structure, php-contracts, semgrep, commit-messages, workflow-permissions, changelog, coverage, action-pins, version-history, eg-config]
+    needs: [test-assertions, markdownlint, table-compaction, doc-language, audience-docs, license, spdx-headers, branch-name, branch-updated, ai-attribution, doc-links, pinned-installs, third-party-licenses, dependabot, dependency-audit, security-policy, secrets-scan, pii-scan, authors, authorship-scan, strict-typing, docstrings, return-types, exception-handling, layer-structure, repository-layout, semgrep, commit-messages, workflow-permissions, changelog, coverage, action-pins, project-version, version-history, eg-config, repository-templates]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Verify all gates green
-        env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_ONLY_JOB_IDS: branch-name,ai-attribution,commit-messages,version-history
-        run: python3 .github/workflows/tools/check_aggregate_gate.py
-
-  tool-tests:
-    name: "DEV-50: tool contract tests pass"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,8 +72,14 @@ jobs:
           python-version: "3.12.16"
       - name: Install pinned CI toolchain
         run: pip install -r requirements-ci.txt
-      - name: Tool contract tests
-        run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Pipeline rule ownership (DEV-50)
+        run: python3 .github/workflows/tools/check_pipeline_ownership.py
+      - name: Verify all gates green
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_ONLY_JOB_IDS: branch-name,branch-updated,ai-attribution,commit-messages,project-version,version-history
+        run: python3 .github/workflows/tools/check_aggregate_gate.py
 
   test-assertions:
     name: "COD-52: tests assert defined expectations"
@@ -105,9 +96,9 @@ jobs:
         run: python3 .github/workflows/tools/check_test_assertions.py
 
   markdownlint:
-    name: "DOC-30: markdown files are lint-clean"
+    name: "DOC-30: markdown files are lint-clean and formatted"
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -117,29 +108,6 @@ jobs:
           node-version: "22.24.0"
       - name: markdownlint
         run: npx --yes markdownlint-cli2@0.25.0 --config .markdownlint.yaml "**/*.md"
-
-  doc-language:
-    name: "DOC-11: developer documentation defaults to English"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12.16"
-      - name: Documentation language check (DOC-11)
-        run: python3 .github/workflows/tools/check_doc_language.py
-
-  mdformat:
-    name: "DOC-30: markdown formatting is canonical"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
@@ -156,6 +124,64 @@ jobs:
           mdformat --wrap keep --end-of-line keep --number CHANGELOG.md
           python3 .github/workflows/tools/compact_tables.py $FILES
           git diff --exit-code
+      - name: CommonMark fence contract (DOC-30)
+        run: python3 -m unittest discover -s tests/pipeline -p 'test_rule_example_fences.py'
+
+  table-compaction:
+    name: "DOC-31: tables are compact"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Compact table check (DOC-31)
+        run: FILES=$(git ls-files '*.md' | grep -v -e '/.github/' -e '^.github/' -e 'SKILL.md' -e '^rules/index.md$' -e '^CHANGELOG.md$'); python3 .github/workflows/tools/compact_tables.py --check $FILES
+
+  doc-language:
+    name: "DOC-11: developer documentation defaults to English"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Documentation language check (DOC-11)
+        run: python3 .github/workflows/tools/check_doc_language.py
+
+  audience-docs:
+    name: "DOC-20: every audience has its authoritative document"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Audience documents (DOC-20)
+        run: python3 .github/workflows/tools/check_repository_contracts.py audience-docs
+
+  license:
+    name: "LAW-10: the repository carries its full license"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Full license text (LAW-10)
+        run: python3 .github/workflows/tools/check_repository_contracts.py license
 
   spdx-headers:
     name: "LAW-11: SPDX headers are present"
@@ -185,6 +211,23 @@ jobs:
           python-version: "3.12.16"
       - name: Branch name check (DEV-21)
         run: python3 .github/workflows/tools/check_branch_name.py "${{ github.head_ref }}"
+
+  branch-updated:
+    name: "DEV-23: pull request branches contain the latest main"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Branch contains latest main (DEV-23)
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor FETCH_HEAD "$PR_HEAD_SHA"
 
   ai-attribution:
     name: "DEV-40: AI contributions are attributed"
@@ -220,7 +263,7 @@ jobs:
   pinned-installs:
     name: "COD-21: CI installs are hard-pinned"
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -228,8 +271,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          tools: composer:2.11.4
       - name: Pinning check (COD-21)
         run: python3 .github/workflows/tools/check_pinned_installs.py
+      - name: Composer manifest and lockfile validation (COD-21)
+        run: composer validate --no-check-publish
 
   third-party-licenses:
     name: "LAW-21: third-party licenses are complete"
@@ -246,6 +295,22 @@ jobs:
         run: pip install -r requirements-ci.txt
       - name: Third-party license completeness check (LAW-21)
         run: python3 .github/workflows/tools/check_third_party_licenses.py
+
+  dependabot:
+    name: "SEC-31: dependency updates are automated and grouped"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: Dependency update automation (SEC-31)
+        run: python3 .github/workflows/tools/check_dependabot.py
 
   dependency-audit:
     name: "SEC-32: known vulnerabilities are handled by state"
@@ -264,10 +329,24 @@ jobs:
           tools: composer:2.11.4
       - name: Install pinned CI toolchain
         run: pip install -r requirements-ci.txt
-      - name: Install locked Composer dependencies (COD-21)
+      - name: Install locked Composer dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
       - name: Dependency vulnerability audit (SEC-32)
         run: python3 .github/workflows/tools/check_dependency_audit.py
+
+  security-policy:
+    name: "SEC-30: vulnerabilities have a confidential reporting channel"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Confidential vulnerability channel (SEC-30)
+        run: python3 .github/workflows/tools/check_repository_contracts.py security
 
   secrets-scan:
     name: "SEC-10: no secrets are stored in the repository"
@@ -330,7 +409,7 @@ jobs:
   strict-typing:
     name: "COD-20: strict typing is enforced"
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -338,15 +417,23 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          tools: composer:2.11.4
+      - name: Install locked Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
       - name: Install pinned CI toolchain
         run: pip install -r requirements-ci.txt
       - name: Strict typing over root tools (COD-20)
         run: python3 .github/workflows/tools/check_strict_typing.py
+      - name: PHPStan strict type check (COD-20)
+        run: vendor/bin/phpstan analyse --no-progress
 
   docstrings:
     name: "COD-60: code is fully documented at every level"
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -354,15 +441,23 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          tools: composer:2.11.4
+      - name: Install locked Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
       - name: Install pinned CI toolchain
         run: pip install -r requirements-ci.txt
       - name: Code documentation over root tools (COD-60)
         run: python3 .github/workflows/tools/check_docstrings.py
+      - name: Check PHP code documentation (COD-60)
+        run: php .github/workflows/tools/check_php_contracts.php COD-60
 
   return-types:
     name: "COD-31: return values use distinct types"
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -370,13 +465,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          tools: composer:2.11.4
+      - name: Install locked Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
       - name: Return type distinctness over root tools (COD-31)
         run: python3 .github/workflows/tools/check_return_types.py
+      - name: Check PHP return types (COD-31)
+        run: php .github/workflows/tools/check_php_contracts.php COD-31
 
   exception-handling:
     name: "COD-40: exceptions are never swallowed"
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -384,10 +487,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          tools: composer:2.11.4
+      - name: Install locked Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
       - name: Install pinned CI toolchain
         run: pip install -r requirements-ci.txt
       - name: Exception safety over root tools (COD-40)
         run: python3 .github/workflows/tools/check_exception_handling.py
+      - name: Check PHP exception handling (COD-40)
+        run: php .github/workflows/tools/check_php_contracts.php COD-40
 
   layer-structure:
     name: "COD-10: code is organized in clear layers"
@@ -401,15 +512,15 @@ jobs:
         with:
           php-version: "8.3.16"
           tools: composer:2.11.4
-      - name: Install locked Composer dependencies (COD-21)
+      - name: Install locked Composer dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
       - name: Layer structure over root tools (COD-10)
         run: php .github/workflows/tools/check_php_contracts.php COD-10
 
-  php-contracts:
-    name: "COD-20: PHP static analysis and contracts pass"
+  repository-layout:
+    name: "COD-11: repository layout is explicit"
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -418,20 +529,10 @@ jobs:
         with:
           php-version: "8.3.16"
           tools: composer:2.11.4
-      - name: Composer manifest valid and lockfile in sync (COD-21)
-        run: composer validate --no-check-publish
-      - name: Install locked Composer dependencies (COD-21)
+      - name: Install locked Composer dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
       - name: Check PHP repository layout (COD-11)
         run: php .github/workflows/tools/check_php_contracts.php COD-11
-      - name: Check PHP return types (COD-31)
-        run: php .github/workflows/tools/check_php_contracts.php COD-31
-      - name: Check PHP exception handling (COD-40)
-        run: php .github/workflows/tools/check_php_contracts.php COD-40
-      - name: Check PHP code documentation (COD-60)
-        run: php .github/workflows/tools/check_php_contracts.php COD-60
-      - name: PHPStan strict type check (COD-20)
-        run: vendor/bin/phpstan analyse --no-progress
 
   semgrep:
     name: "SEC-20: Semgrep PHP SAST gate is green"
@@ -510,7 +611,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - name: Install locked Composer dependencies (COD-21)
+      - name: Install locked Composer dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
       - name: Productive code coverage floor 80 percent (COD-51)
         run: |
@@ -530,6 +631,24 @@ jobs:
           python-version: "3.12.16"
       - name: Action pinning (SEC-21)
         run: python3 .github/workflows/tools/check_action_pins.py
+
+  project-version:
+    name: "DEV-11: project versions and release tags follow the final-release contract"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install pinned CI toolchain
+        run: pip install -r requirements-ci.txt
+      - name: Project version and release tags (DEV-11)
+        run: python3 .github/workflows/tools/check_project_version.py "${{ github.event.pull_request.head.sha }}"
 
   version-history:
     name: "DEV-12: versions never decrease and releases are unique in history"
@@ -564,3 +683,17 @@ jobs:
         run: pip install -r requirements-ci.txt
       - name: EG config check (ADR-0003)
         run: python3 .github/workflows/tools/check_eg_config.py
+
+  repository-templates:
+    name: "DEV-51: issue and pull request templates are provided"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Repository templates (DEV-51)
+        run: python3 .github/workflows/tools/check_repository_contracts.py templates

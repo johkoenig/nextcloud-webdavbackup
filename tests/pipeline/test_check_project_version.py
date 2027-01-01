@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
+
+"""Optional tests for project-version and release-tag validation."""
+
+import unittest
+
+import support  # noqa: F401
+import check_project_version as versions
+
+
+class ProjectVersionTests(unittest.TestCase):
+    """Version syntax and tag identity are validated independently."""
+
+    def test_accepts_supported_project_versions(self) -> None:
+        """Final, development, and PEP 440 development versions pass."""
+        for candidate in ("1.2.3", "2.0.0-dev.0", "2.0.0.dev0"):
+            with self.subTest(candidate=candidate):
+                self.assertEqual([], versions.version_errors(candidate))
+
+    def test_rejects_invalid_project_versions(self) -> None:
+        """Incomplete, zero-padded, and epoch versions are rejected."""
+        for candidate in ("1.2", "01.2.3", "1!2.0.0"):
+            with self.subTest(candidate=candidate):
+                self.assertTrue(versions.version_errors(candidate))
+
+    def test_rejects_non_final_tag(self) -> None:
+        """A release candidate tag is not final-release eligible."""
+        self.assertTrue(versions.tag_errors("v1.2.3-rc.1", "1.2.3"))
+
+    def test_rejects_final_tag_version_mismatch(self) -> None:
+        """A final tag must identify the same project version."""
+        self.assertTrue(versions.tag_errors("v1.2.4", "1.2.3"))
+
+    def test_accepts_matching_final_tag_and_version(self) -> None:
+        """A matching final tag and project version pass."""
+        self.assertEqual([], versions.tag_errors("v1.2.3", "1.2.3"))
+
+
+if __name__ == "__main__":
+    unittest.main()

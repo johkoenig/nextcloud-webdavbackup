@@ -13,6 +13,6 @@ same way the CI gates invoke them.
 import sys
 from pathlib import Path
 
-TOOLS_DIR = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "tools"
+TOOLS_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
