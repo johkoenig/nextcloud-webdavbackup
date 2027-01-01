@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Auth;
 
@@ -20,7 +20,7 @@ use OCP\Security\IHasher;
  * the presented credentials against every list entry. Only the hash is stored,
  * never the password. When the list is empty every request fails closed.
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class BackupAccountAuth {
 	/**

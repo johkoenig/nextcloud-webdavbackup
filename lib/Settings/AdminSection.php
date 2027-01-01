@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Settings;
 
@@ -17,7 +17,7 @@ use OCP\Settings\IIconSection;
 /**
  * Admin settings section for the WebDAV Backup app (issue #91).
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class AdminSection implements IIconSection {
     /**

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 The engineering-guidelines contributors
+
+name: EG Issue Metadata
+
+# Issue triage assistant (EG-DEV-31, #161, #242). GitHub cannot require native types or
+# labels at issue creation, so a failing metadata check would only produce
+# confusing failure emails. Instead this workflow labels untriaged issues with
+# `needs-type` and `needs-label` and posts an explanatory comment per aspect, and
+# removes each label again once its aspect is complete: the native type check and
+# the label check are independent and are handled only for the aspects selected by
+# the event action. It never fails. The native type itself is never guessed by
+# automation (EG-DEV-31). The 30-second delay applies only to `opened`,
+# `unlabeled`, and `untyped` events. Pull request metadata is validated in the
+# dedicated EG PR Metadata workflow (eg-pr-metadata.yml) instead.
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, typed, untyped]
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    name: "EG-DEV-31: untriaged issues are labeled"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Triage issue metadata (EG-DEV-31)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pass the event action so the bot knows which independent check to run
+          # (typed/untyped -> type aspect, labeled/unlabeled -> label aspect).
+          EVENT_ACTION: ${{ github.event.action }}
+          # Wait for type/labels set right after creation, then re-fetch the
+          # current issue state before deciding (see .github/workflows/tools/issue_triage_bot.py).
+          TRIAGE_DELAY_SECONDS: "30"
+        run: python3 .github/workflows/tools/issue_triage_bot.py

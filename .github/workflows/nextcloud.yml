@@ -5,7 +5,7 @@ name: Nextcloud
 # Product acceptance suites: the app is built into real NC instances and tested
 # there (acceptance testing per docs/testing-strategy.md). These suites are
 # coding- and issue-driven, not EG-rule gates. Every EG-rule check lives in
-# eg.yml (workflow "EG"); coding-direct checks live in ci.yml (workflow
+# eg-pipeline.yml (workflow "EG"); coding-direct checks live in ci.yml (workflow
 # "Product"). This workflow has one aggregate required check; inner job names
 # are display labels and are never pinned. Per owner decision (issue #8) the
 # instance suite job names carry no rule-ID prefix.
@@ -30,7 +30,7 @@ permissions:
 
 env:
   APP_NAME: webdavbackup
-  PINNED_HARNESS_SHA: b11c225e7cd43677726a74987412970a065bab5b0e10dac9c00e19ed6d69fffa
+  PINNED_HARNESS_SHA: ece596534e6b952344077d77e283c4bec9d19be71576a85e3de9d27d7be47d1d
   RCLONE_PINNED_VERSION: '1.76.0'
   RCLONE_SHA256: b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
   NC_LARGE_FILE_BYTES: '33554432'
@@ -47,30 +47,34 @@ jobs:
       - encryption-test
       - performance
       - full-cycle
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
       - name: Verify all suites green
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-        run: python3 .github/workflows/tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
+          PR_ONLY_JOB_IDS: ""
+        run: python3 .github/workflows/tools/check_aggregate_gate.py
 
   phpunit:
     name: "phpunit NC ${{ matrix.server-versions }} PHP ${{ matrix.php-versions }}"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - server-versions: 'stable34'
-            php-versions: '8.3'
+            php-versions: '8.3.16'
           - server-versions: 'stable35'
-            php-versions: '8.3'
+            php-versions: '8.3.16'
     steps:
       - name: Checkout server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,7 +99,7 @@ jobs:
           coverage: none
           ini-file: development
           ini-values: disable_functions=
-          tools: composer
+          tools: composer:2.11.4
 
       - name: Install app dependencies
         working-directory: server/apps/${{ env.APP_NAME }}
@@ -156,7 +160,7 @@ jobs:
   # implemented (owner decision, issue #8).
   encryption-test:
     name: "verify NC ${{ matrix.nc }} encryption=${{ matrix.mode }}"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -261,7 +265,7 @@ jobs:
   # no-encryption mode plus the performance dataset and probes.
   performance:
     name: "performance NC 35 no encryption"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Resolve revisions
@@ -382,14 +386,14 @@ jobs:
 
   full-cycle:
     name: "full cycle NC ${{ matrix.nc }}"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
           - nc: '34'
-            compose_file: docker-compose.yml
+            compose_file: docker-compose.nc34.yml
             port: 8080
           - nc: '35'
             compose_file: docker-compose.nc35.yml

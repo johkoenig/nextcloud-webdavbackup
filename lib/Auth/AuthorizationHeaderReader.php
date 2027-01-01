@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Auth;
 
@@ -18,7 +18,7 @@ namespace OCA\WebdavBackup\Auth;
  * web server SAPI and rewrite state the header arrives in different
  * $_SERVER keys; this reader checks all of them in order of preference.
  *
- * @psalm-api Instantiated by the DAV entry point and its tests.
+ * @api Instantiated by the DAV entry point and its tests.
  */
 final class AuthorizationHeaderReader {
     /**

@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\AppInfo;
 
@@ -18,7 +18,7 @@ use OCP\AppFramework\Bootstrap\IRegistrationContext;
 /**
  * Application bootstrap class, instantiated by the Nextcloud server.
  *
- * @psalm-api The Nextcloud server instantiates this class by convention; it is
+ * @api The Nextcloud server instantiates this class by convention; it is
  * not referenced from inside this repository.
  */
 class Application extends App implements IBootstrap {

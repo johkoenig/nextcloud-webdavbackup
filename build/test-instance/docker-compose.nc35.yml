@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 # NC 35 variant of the local test instance for compatibility testing against
-# the next supported Nextcloud major. Same stack as docker-compose.yml (NC 34),
+# the next supported Nextcloud major. Same stack as docker-compose.nc34.yml (NC 34),
 # but on port 8081 so both variants can run side by side as separate compose
 # projects (use distinct project names, e.g. nc34 and nc35). Images are pinned
 # by digest (EG-COD-21); Dependabot's docker ecosystem keeps the pins current.
@@ -36,7 +36,7 @@ services:
       - db-data:/var/lib/mysql
 
   redis:
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:7.2-alpine@sha256:2f66de68111e64c3927859f158f8e666066dae2b97d9f82770a6f37a5aa1c335
     restart: unless-stopped
 
 volumes:

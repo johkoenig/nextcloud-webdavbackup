@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 project="${1:-test-instance}"
-file="${2:-docker-compose.yml}"
+file="${2:-docker-compose.nc34.yml}"
 port="${3:-8080}"
 perf_user="${NC_PERF_USER:-testuser1}"
 handle="${NC_PERF_HANDLE:-regression-handle}"

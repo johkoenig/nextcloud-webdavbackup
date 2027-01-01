@@ -19,12 +19,12 @@ info), which must not collide with the DAV tree.
 
 1. **The DAV tree is served below the `/dav/` prefix** at `/remote.php/webdavbackup/dav/`. The prefix is part of the base URI handed to the Sabre server, so all
    DAV paths are unchanged relative to the new base and the `lib/Dav` classes are unaffected.
-1. **The service root `/remote.php/webdavbackup/` is reserved for future non-DAV endpoints.** A small router (`OCA\WebdavBackup\Routing\ServiceRouter`) splits
+2. **The service root `/remote.php/webdavbackup/` is reserved for future non-DAV endpoints.** A small router (`OCA\WebdavBackup\Routing\ServiceRouter`) splits
    the raw request path after the existing service-prefix match: paths starting with the `/dav` segment are dispatched to the DAV endpoint, everything else goes
    to a router placeholder that returns 404 for now. Implementing `status.php` or any other non-DAV endpoint is explicitly out of scope.
-1. **Un-prefixed DAV paths return 404 immediately.** There is no deprecation window: the app is pre-alpha, no external consumer exists, and keeping the old
+3. **Un-prefixed DAV paths return 404 immediately.** There is no deprecation window: the app is pre-alpha, no external consumer exists, and keeping the old
    paths alive would preserve an ambiguous namespace. This matches the handling of the removed app route in ADR-0001.
-1. **The split happens on the raw, undecoded request path.** Encoded lookalikes of the `/dav` segment (for example `%64%61%76`) do not match and fail closed
+4. **The split happens on the raw, undecoded request path.** Encoded lookalikes of the `/dav` segment (for example `%64%61%76`) do not match and fail closed
    with 404; traversal attempts below `/dav/` (for example `/dav/../`, `%2e%2e`) are rejected by the existing `DavEndpoint` checks with 404.
 
 ## Consequences

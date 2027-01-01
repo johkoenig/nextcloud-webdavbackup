@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
@@ -20,7 +20,7 @@ use Sabre\HTTP\Response as SabreResponse;
  * status from the exception) without emitting the response directly, so the
  * app framework stays in control of the output.
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class DavInvoker {
     /**

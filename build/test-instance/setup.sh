@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 project="${1:-}"
-file="${2:-docker-compose.yml}"
+file="${2:-docker-compose.nc34.yml}"
 port="${3:-8080}"
 encryption_mode="${NC_ENCRYPTION_MODE:-master}"
 

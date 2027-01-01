@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Settings;
 
@@ -19,7 +19,7 @@ use OCP\Util;
  * (issue #91). The frontend is a vanilla JS file served from js/ (no build
  * step); a Vue rebuild is tracked as a follow-up.
  *
- * @psalm-api Instantiated by the Nextcloud DI container.
+ * @api Instantiated by the Nextcloud DI container.
  */
 final class AdminSettings implements ISettings {
     /**

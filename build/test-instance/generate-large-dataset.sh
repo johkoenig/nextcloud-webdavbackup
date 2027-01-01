@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 project="${1:-test-instance}"
-file="${2:-docker-compose.yml}"
+file="${2:-docker-compose.nc34.yml}"
 port="${3:-8080}"
 file_count="${NC_PERF_FILE_COUNT:-1000}"
 file_size_kb="${NC_PERF_FILE_SIZE_KB:-4}"

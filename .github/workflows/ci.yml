@@ -4,7 +4,7 @@ name: Product
 
 # Coding-direct quality checks that do not enforce a specific Engineering
 # Guidelines rule. Every EG-rule check, including production-code scans such as
-# Psalm, coverage, Composer audit, and Semgrep, lives in eg.yml (workflow "EG").
+# PHPStan, coverage, Composer audit, and Semgrep, lives in eg-pipeline.yml (workflow "EG").
 # Product acceptance suites live in nextcloud.yml (workflow "Nextcloud").
 on:
   pull_request:
@@ -22,24 +22,26 @@ jobs:
   ci:
     name: "product: coding checks are green before merge"
     if: always()
-    needs:
-      - php-syntax
-      - tool-tests
-    runs-on: ubuntu-latest
+    needs: [php-syntax]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
       - name: Verify all gates green
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-        run: python3 .github/workflows/tools/aggregate_eval.py "$NEEDS_JSON" "$EVENT_NAME"
+          PR_ONLY_JOB_IDS: ""
+        run: python3 .github/workflows/tools/check_aggregate_gate.py
 
   php-syntax:
     name: "product: PHP syntax and manifest are valid"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,22 +49,9 @@ jobs:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
-          php-version: '8.3'
+          php-version: "8.3.16"
       - name: PHP lint
         run: find appinfo lib tests .github/workflows/tools -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: info.xml well-formed
         run: |
           php -r '$d = new DOMDocument(); exit($d->load("appinfo/info.xml") ? 0 : 1);'
-
-  tool-tests:
-    name: "product: pipeline tool tests pass"
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install pinned Python toolchain
-        run: python3 -m pip install -r requirements-ci.txt
-      - name: Tool contract tests
-        run: python3 -m unittest discover -s tests -p 'test_*.py'

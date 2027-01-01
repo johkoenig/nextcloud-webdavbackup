@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Account;
 
@@ -16,7 +16,7 @@ namespace OCA\WebdavBackup\Account;
  * app config account list (ADR-0003). Only the IHasher hash is ever stored,
  * never the plaintext password.
  *
- * @psalm-api Used by the account list, the auth verifier, and the settings controller.
+ * @api Used by the account list, the auth verifier, and the settings controller.
  */
 final class BackupAccount {
     /**

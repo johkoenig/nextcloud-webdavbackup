@@ -5,7 +5,7 @@
 Strict typing surfaces as many errors as possible in the IDE or at compile
 time instead of at runtime. This gate runs mypy --strict (pinned in
 requirements-ci.txt) over the pipeline tools in .github/workflows/tools and,
-in the root repository, the top-level tests directory, and fails on any
+in the root repository, the tests/pipeline directory, and fails on any
 violation. The mypy module
 cache is redirected to a temporary directory so runs leave no artifacts in the
 repository.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
 TOOLS_TARGET = ".github/workflows/tools"
-TESTS_TARGET = "tests"
+TESTS_TARGET = "tests/pipeline"
 
 
 def main() -> int:

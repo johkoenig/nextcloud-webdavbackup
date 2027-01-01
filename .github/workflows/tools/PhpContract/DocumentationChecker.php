@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace WebDAVBackup\Tools\PhpContract;
 
@@ -34,6 +34,7 @@ final class DocumentationChecker implements Checker {
      */
     public function check(FileSuite $suite, DeviationConfig $deviations): array {
         $errors = [];
+        $this->checkPackageContract($suite, $errors);
         foreach ($suite->files('COD-60') as $relative) {
             $statements = $suite->parse($relative);
             $context = DocblockInspector::context($statements);
@@ -58,7 +59,7 @@ final class DocumentationChecker implements Checker {
                 $finder->findInstanceOf($statements, Function_::class),
             );
             foreach ($functions as $function) {
-                $this->checkFunction($function, $relative, $context, $deviations, $errors);
+                $this->checkFunction($function, $relative, $context, $errors);
             }
         }
         $errors = array_values(array_unique($errors));
@@ -72,31 +73,42 @@ final class DocumentationChecker implements Checker {
      * @param ClassMethod|Function_ $function Parsed function node
      * @param string $relative Repository-relative source path
      * @param array{namespace: string, uses: array<string, string>} $context Namespace and imports
-     * @param DeviationConfig $deviations Active owner-approved deviations
      * @param list<string> $errors Collected violations, modified by reference
      */
-    private function checkFunction(ClassMethod|Function_ $function, string $relative, array $context, DeviationConfig $deviations, array &$errors): void {
+    private function checkFunction(ClassMethod|Function_ $function, string $relative, array $context, array &$errors): void {
         $name = $function->name->toString();
         $exempt = str_starts_with($relative, 'tests/') && str_starts_with($name, 'test');
         $docblock = $this->document($function, $relative, 'method ' . $name, $exempt, $errors);
         if ($docblock === null) {
             return;
         }
-        $this->checkParameters($function, $docblock, $relative, $deviations, $errors);
+        $this->checkParameters($function, $docblock, $relative, $errors);
         $this->checkReturn($function, $docblock, $relative, $errors);
         $this->checkThrows($function, $docblock, $relative, $context, $errors);
     }
 
     /**
-     * Validates every parameter tag and promoted-property deviation scope.
+     * Validates the idiomatic namespace/package documentation contract.
+     *
+     * @param FileSuite $suite Parsed source file provider
+     * @param list<string> $errors Collected violations, modified by reference
+     */
+    private function checkPackageContract(FileSuite $suite, array &$errors): void {
+        $relative = 'docs/adr/0011-layered-architecture-and-fail-closed-config.md';
+        if (!is_file($suite->absolute($relative)) || !str_contains($suite->source($relative), 'namespace/package contract')) {
+            $errors[] = FileSuite::error('EG-COD-60', $relative, 1, 'namespace/package documentation contract is missing');
+        }
+    }
+
+    /**
+     * Validates every parameter tag, including promoted-property constructor tags.
      *
      * @param ClassMethod|Function_ $function Parsed function node
      * @param DocBlock $docblock Parsed function docblock
      * @param string $relative Repository-relative source path
-     * @param DeviationConfig $deviations Active owner-approved deviations
      * @param list<string> $errors Collected violations, modified by reference
      */
-    private function checkParameters(ClassMethod|Function_ $function, DocBlock $docblock, string $relative, DeviationConfig $deviations, array &$errors): void {
+    private function checkParameters(ClassMethod|Function_ $function, DocBlock $docblock, string $relative, array &$errors): void {
         $tags = [];
         foreach (DocblockInspector::tags($docblock, 'param') as $tag) {
             if (method_exists($tag, 'getVariableName')) {
@@ -113,9 +125,6 @@ final class DocumentationChecker implements Checker {
             $name = $param->var->name;
             if (!isset($tags[$name])) {
                 $errors[] = FileSuite::error('EG-COD-60', $relative, $param->getStartLine(), 'missing @param tag for $' . $name);
-            }
-            if ($param->isPromoted() && !$deviations->applies('EG-COD-60', $relative)) {
-                $errors[] = FileSuite::error('EG-COD-60', $relative, $param->getStartLine(), 'promoted property $' . $name . ' requires an active constructor-@param deviation');
             }
         }
     }

@@ -8,6 +8,10 @@ without spaces (`|---|`) and data rows only as long as necessary, so adding a
 row with long content does not reflow the other rows. Run after mdformat; the
 CI job fails on any diff, so the compact form is the canonical committed form.
 
+Tables inside fenced code blocks are literal examples and keep their authored
+form: the compactor never rewrites them, so good/bad examples such as the
+aligned bad table in EG-DOC-31 survive every gate run.
+
 Cells are split on `|`; cells containing escaped pipes do not occur in this
 repository's documents and are not supported.
 """
@@ -17,6 +21,8 @@ import sys
 
 SEPARATOR = re.compile(r"^\|[-: |]+\|$")
 TABLE_ROW = re.compile(r"^\|.*\|$")
+OPENING_FENCE = re.compile(r"^ {0,3}(?P<marker>`{3,}|~{3,})")
+CLOSING_FENCE = re.compile(r"^ {0,3}(?P<marker>`{3,}|~{3,})[ \t]*$")
 
 
 def compact_separator(body: str) -> str:
@@ -59,18 +65,70 @@ def compact(line: str) -> str:
     return line
 
 
-def main() -> int:
-    """Compact the tables of every file passed as argument, in place.
+def compact_lines(lines: list[str]) -> list[str]:
+    """Return the lines with tables compacted outside fenced code blocks.
+
+    Lines inside fenced code blocks are literal examples and pass through
+    unchanged; a fence opens with at least three backticks or tildes and
+    closes with a fence of the same character at least as long.
+
+    Args:
+        lines (list[str]): Lines of one file, including line endings.
 
     Returns:
-        int: Always 0; unreadable files raise an exception instead of an exit code.
+        list[str]: The lines with compaction applied outside fences.
     """
-    for path in sys.argv[1:]:
+    compacted = []
+    open_marker = ""
+    for line in lines:
+        body = line.rstrip("\r\n")
+        if open_marker:
+            compacted.append(line)
+            closing = CLOSING_FENCE.match(body)
+            if (
+                closing
+                and closing.group("marker")[0] == open_marker[0]
+                and len(closing.group("marker")) >= len(open_marker)
+            ):
+                open_marker = ""
+            continue
+        opening = OPENING_FENCE.match(body)
+        if opening:
+            open_marker = opening.group("marker")
+            compacted.append(line)
+            continue
+        compacted.append(compact(line))
+    return compacted
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Compact tables in place, or check them read-only with `--check`.
+
+    Args:
+        argv (list[str] | None): Optional `--check` flag and file paths; defaults to sys.argv.
+
+    Returns:
+        int: 0 when writes succeed or all tables are compact, 1 on check findings, 2 on usage errors.
+    """
+    arguments = sys.argv[1:] if argv is None else argv
+    check = bool(arguments and arguments[0] == "--check")
+    paths = arguments[1:] if check else arguments
+    if not paths or any(path.startswith("--") for path in paths):
+        print("Usage: compact_tables.py [--check] <files>")
+        return 2
+    findings = 0
+    for path in paths:
         with open(path, encoding="utf-8") as handle:
             lines = handle.read().splitlines(keepends=True)
+        compacted = compact_lines(lines)
+        if check:
+            if compacted != lines:
+                print(f"{path}: tables are not compact (EG-DOC-31)")
+                findings += 1
+            continue
         with open(path, "w", encoding="utf-8") as handle:
-            handle.writelines(compact(line) for line in lines)
-    return 0
+            handle.writelines(compacted)
+    return 1 if findings else 0
 
 
 if __name__ == "__main__":

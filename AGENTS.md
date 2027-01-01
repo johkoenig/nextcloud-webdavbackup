@@ -5,9 +5,9 @@
 # AGENTS.md — working rules for this repository
 
 > Language: English. Code, commits, issues, pull requests, and these rules are English-only. Shared conventions live in
-> [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines): follow the documents; rule IDs follow the V2 catalog (five subjects)
-> and are referenced where they add precision. The pinned guidelines version is recorded as `guidelines_version` in `.eg.yaml` (ADR-0003); consumers re-check
-> rules whose `last-change` marker is semver-newer than the pin (ADR-0002).
+> [johkoenig/engineering-guidelines](https://github.com/johkoenig/engineering-guidelines): follow the documents and reference rule IDs where they add precision.
+> The pinned guidelines version is recorded as `guidelines_version` in `.eg.yaml` (ADR-0003); consumers re-check rules whose `last-change` marker is
+> semver-newer than the pin (ADR-0002).
 
 ## Non-negotiables
 
@@ -15,11 +15,14 @@
   tooling; after every push, verify that all required runs exist for the exact head SHA — missing or stale runs are missing evidence, never successful
   verification (EG-DEV-50, EG-COD-21). After merging, verify the `main` pipeline on the exact merge commit and record the merge commit and non-sensitive run
   links at the authoritative issue (EG-DEV-50).
-- Pipeline ownership: every repository-defined check that enforces an Engineering Guidelines rule runs in `eg.yml` (workflow `EG`), including production-code
-  scans such as Psalm, coverage, Composer audit, and Semgrep. Coding-direct checks run in `ci.yml` (workflow `Product`), and product acceptance suites run in
-  `nextcloud.yml` (workflow `Nextcloud`). Each pipeline has exactly one aggregate required check; the ownership matrix is in `docs/testing-strategy.md`.
-  Non-blocking issue triage and guidelines-pin watch are utilities, not rule checks. CodeQL default setup is a temporary owner-approved deviation outside
-  `eg.yml`; Semgrep remains the blocking EG-SEC-20 gate there.
+- Pipeline ownership: each of the 39 pipeline-enforced Engineering Guidelines rules has exactly one complete, exclusive owning job, enforced by
+  `.github/workflows/tools/check_pipeline_ownership.py`. The only shared cases are the reference-required DEV-50 full and metadata aggregates and DEV-31's
+  separate blocking pull request and non-blocking issue metadata checks. PHPStan, coverage, dual-ecosystem dependency audits, Semgrep, and the PHP parser
+  contracts run in their rule-owning jobs in `eg-pipeline.yml` (workflow `EG`). Pull request metadata has a dedicated blocking workflow, `eg-pr-metadata.yml`;
+  issue metadata is handled independently by `eg-issue-metadata.yaml`. Coding-direct checks run in `ci.yml` (workflow `Product`), and product acceptance suites
+  run in `nextcloud.yml` (workflow `Nextcloud`). Each merge-gate pipeline has exactly one aggregate required check; the ownership matrix and justified
+  exceptions are in `docs/testing-strategy.md`. Guidelines-pin watch is a utility, not a rule check. CodeQL is supplemental non-blocking platform scanning;
+  Semgrep remains the blocking EG-SEC-20 gate in `eg-pipeline.yml`.
 - Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples (EG-SEC-10, EG-SEC-11).
 - Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period (EG-DEV-10). AI-assisted
   commits carry the EG-DEV-40 attribution: when the human developer is the Author (git metadata), crediting a known AI tool via `Co-Authored-By` is sufficient
@@ -57,6 +60,10 @@ authoritative Nextcloud location; this section only references it and states the
 
 ## Implementation principles
 
+- Pipeline helpers in `.github/workflows/tools/` use Python by default. PHP remains only for the parser-based contracts in `check_php_contracts.php` and
+  `PhpContract/` and for Composer constraint semantics in `composer_fix_versions.php`; ADR-0011 records why these exceptions are technically necessary.
+- Pipeline-script tests are optional because the scripts themselves are executable checks. When written, they live exclusively in `tests/pipeline/`; do not add
+  a central tool-test job or tests elsewhere for these scripts. ADR-0011 and `docs/testing-strategy.md` record the owner-approved reference deviation.
 - Prefer supported Nextcloud `OCP` interfaces and existing Sabre/DAV components over custom routines. Whenever a suitable Nextcloud API is available for every
   supported server version, use it instead of implementing the behavior yourself (EG-COD-13).
 - Use `OCP\Security\IHasher` for password hashing instead of direct PHP hashing or a custom hasher.
@@ -95,7 +102,7 @@ authoritative Nextcloud location; this section only references it and states the
 - Classify every failure before changing product code, tests, or the verification method: product defect, test defect, harness or methodology defect, or
   pre-existing/environmental failure. Never weaken a test merely to make a run green; a claimed pre-existing failure requires a comparable base-branch run with
   the same pinned tooling. Report skipped or unexecuted checks as not run, with the affected check and reason (repo conventions, `docs/testing-strategy.md`;
-  nearest V2 rule EG-COD-52).
+  EG-COD-52).
 - Admin-UI Playwright tests are not a substitute for DAV API tests. Do not claim coverage for unimplemented behavior; update `docs/testing-strategy.md` with the
   tests and their issue mapping.
 
@@ -119,9 +126,10 @@ authoritative Nextcloud location; this section only references it and states the
   and the CI status for the exact head SHA.
 - Every issue carries exactly one native type (`Bug`, `Feature`, `Task`) and at least one type label (`bug`, `enhancement`, `documentation`, `question`); area
   labels (`dependencies`, `ci`, `ui`, `security`, `testing`, `performance`) apply where applicable (EG-DEV-31). Project-specific extra labels in use:
-  `guidelines`, `php`, `github_actions`, `run-verification`, `accessibility`, `good first issue`, `help wanted`. The `issue.yaml` triage bot labels issues that
-  lack metadata with `needs-triage` and removes the label once both layers are set; pull request metadata is validated blocking in the CI workflow. Existing
-  issues are backfilled by a maintainer when touched, never guessed by automation.
+  `guidelines`, `php`, `github_actions`, `run-verification`, `accessibility`, `good first issue`, `help wanted`, `small-fix`, and `release`. The
+  `eg-issue-metadata.yaml` workflow labels incomplete issues with `needs-type` or `needs-label` and removes those markers once both layers are set. Pull request
+  metadata and issue references are validated independently and blocking in `eg-pr-metadata.yml`. Existing issues are backfilled by a maintainer when touched,
+  never guessed by automation.
 
 ## Architecture boundaries
 

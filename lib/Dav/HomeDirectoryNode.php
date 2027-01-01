@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Dav;
 
@@ -22,7 +22,7 @@ use Sabre\DAV;
  * createDirectory, delete and setName throw Forbidden); only read methods
  * are implemented here.
  *
- * @psalm-api Instantiated by the DAV tree, not by the DI container.
+ * @api Instantiated by the DAV tree, not by the DI container.
  */
 final class HomeDirectoryNode extends DAV\Collection {
     /**

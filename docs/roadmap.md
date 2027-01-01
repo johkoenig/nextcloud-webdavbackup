@@ -13,12 +13,12 @@ All four umbrellas below are assigned to release 0.1.0. Their dependency order a
 
 1. **Roadmap 1/4 — Stabilize the spike and establish the test pyramid** ([#19](https://github.com/johkoenig/nextcloud-webdavbackup/issues/19)): stabilize the
    phase 1 spike and establish the Nextcloud-aligned test architecture.
-1. **Roadmap 2/4 — Curate documentation, roadmap and architecture decisions** ([#20](https://github.com/johkoenig/nextcloud-webdavbackup/issues/20)): curate the
+2. **Roadmap 2/4 — Curate documentation, roadmap and architecture decisions** ([#20](https://github.com/johkoenig/nextcloud-webdavbackup/issues/20)): curate the
    project material into public-ready documentation, this roadmap, the architecture overview, and the architecture decision records.
-1. **Roadmap 3/4 — Publish the pre-alpha PoC and submit the CSR** ([#21](https://github.com/johkoenig/nextcloud-webdavbackup/issues/21)): build the private test
+3. **Roadmap 3/4 — Publish the pre-alpha PoC and submit the CSR** ([#21](https://github.com/johkoenig/nextcloud-webdavbackup/issues/21)): build the private test
    infrastructure, verify the pre-alpha PoC, run the final pre-public audit, publish the repository with rulesets and a marked pre-release, activate CodeQL, and
    submit the app certificate CSR.
-1. **Roadmap 4/4 — Complete M1 and private acceptance** ([#22](https://github.com/johkoenig/nextcloud-webdavbackup/issues/22)): implement the M1 account and
+4. **Roadmap 4/4 — Complete M1 and private acceptance** ([#22](https://github.com/johkoenig/nextcloud-webdavbackup/issues/22)): implement the M1 account and
    authorization model, team folders, IP pinning, storage-level read-only enforcement, and the admin UI, then complete the M1 security suite and private
    acceptance.
 

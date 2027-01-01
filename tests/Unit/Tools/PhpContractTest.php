@@ -1,11 +1,11 @@
 <?php
 
-declare(strict_types=1);
-
 /**
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
  */
+
+declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Tools;
 
@@ -75,7 +75,7 @@ final class PhpContractTest extends \PHPUnit\Framework\TestCase {
         self::assertStringContainsString('source namespace is not classified', $errors);
     }
 
-    public function testLayoutAcceptsCompleteApprovedRepository(): void {
+    public function testLayoutAcceptsCompleteDocumentedRepository(): void {
         $this->writeValidLayout();
         self::assertSame([], $this->errors(new LayoutChecker()));
     }
@@ -89,15 +89,13 @@ final class PhpContractTest extends \PHPUnit\Framework\TestCase {
         self::assertStringContainsString('namespace Wrong does not match expected', $errors);
     }
 
-    public function testLayoutRequiresDeviationForDomainAndFlatPython(): void {
+    public function testLayoutUsesDocumentedRationaleInsteadOfDeviation(): void {
         $this->writeValidLayout();
-        $this->write('.eg.yaml', "deviations: []\n");
         $this->write('lib/Manifest/Domain.php', '<?php namespace OCA\WebdavBackup\Manifest;');
-        $errors = implode("\n", $this->errors(new LayoutChecker()));
-        self::assertStringContainsString('product domain layout requires an active approved deviation', $errors);
-        self::assertStringContainsString('flat Python layout requires an active approved deviation', $errors);
-        $this->writeDeviations('EG-COD-11', ['requirements-ci.txt', 'lib/**']);
         self::assertSame([], $this->errors(new LayoutChecker()));
+        $this->write('docs/adr/0011-layered-architecture-and-fail-closed-config.md', 'Incomplete rationale.');
+        $errors = implode("\n", $this->errors(new LayoutChecker()));
+        self::assertStringContainsString('layout rationale lacks', $errors);
     }
 
     public function testReturnTypesRejectGenericAndMissingTypes(): void {
@@ -122,7 +120,7 @@ PHP;
         self::assertSame([], $this->errors(new ReturnTypeChecker()));
     }
 
-    public function testResourceReturnRequiresExactApprovedDeviation(): void {
+    public function testResourceReturnNeedsNoDeviation(): void {
         $source = <<<'PHP'
 <?php
 final class Example {
@@ -133,8 +131,7 @@ final class Example {
 }
 PHP;
         $this->writeScope('COD-31', 'lib/Dav/HomeFileNode.php', $source);
-        self::assertStringContainsString('resource without the approved Sabre deviation', implode("\n", $this->errors(new ReturnTypeChecker())));
-        $this->writeDeviations('EG-COD-31', ['lib/Dav/HomeFileNode.php']);
+        $this->write('.eg.yaml', "deviations: []\n");
         self::assertSame([], $this->errors(new ReturnTypeChecker()));
     }
 
@@ -280,7 +277,7 @@ PHP;
         self::assertStringContainsString('missing @var tag for property', $errors[0]);
     }
 
-    public function testDocumentationRequiresPromotedPropertyDeviation(): void {
+    public function testDocumentationAcceptsPromotedPropertyConstructorParam(): void {
         $source = <<<'PHP'
 <?php
 /** Documents the fixture class. */
@@ -295,9 +292,17 @@ final class Example {
 }
 PHP;
         $this->writeScope('COD-60', 'lib/Example.php', $source);
-        self::assertStringContainsString('promoted property $value requires an active constructor-@param deviation', implode("\n", $this->errors(new DocumentationChecker())));
-        $this->writeDeviations('EG-COD-60', ['lib/**', 'appinfo/**', '.github/workflows/tools/**', 'tests/**']);
+        $this->write('.eg.yaml', "deviations: []\n");
         self::assertSame([], $this->errors(new DocumentationChecker()));
+    }
+
+    public function testDocumentationRequiresPackageContract(): void {
+        $this->writeScope('COD-60', 'lib/Example.php', '<?php /** Documents the fixture class. */ final class Example {}');
+        $this->write('docs/adr/0011-layered-architecture-and-fail-closed-config.md', 'Incomplete package documentation.');
+        self::assertStringContainsString(
+            'namespace/package documentation contract is missing',
+            implode("\n", $this->errors(new DocumentationChecker())),
+        );
     }
 
     public function testDocumentationIncludesAnonymousClassesWithoutOuterThrowLeak(): void {
@@ -329,7 +334,7 @@ PHP;
         $errors = implode("\n", $this->errors(new DocumentationChecker()));
         self::assertStringContainsString('missing docblock for class', $errors);
         self::assertStringContainsString('missing docblock for method run', $errors);
-        $this->write('appinfo/v1/dav.php', '<?php\n$value = 1;\n');
+        $this->write('appinfo/v1/dav.php', "<?php\n\$value = 1;\n");
         self::assertStringContainsString('procedural file needs a useful behavior docblock', implode("\n", $this->errors(new DocumentationChecker())));
     }
 
@@ -376,6 +381,9 @@ PHP;
         foreach ($placeholders as $placeholder) {
             $this->write($placeholder, "<?php\n\n/** Synthetic procedural fixture with documented behavior. */\n");
         }
+        if ($rule === 'COD-60') {
+            $this->write('docs/adr/0011-layered-architecture-and-fail-closed-config.md', 'namespace/package contract');
+        }
         $this->write($sourceRelative, $source);
     }
 
@@ -394,22 +402,11 @@ PHP;
         $this->write('composer.json', '{"autoload":{"psr-4":{"OCA\\\\WebdavBackup\\\\":"lib/"}}}');
         $this->write('composer.lock', '{}');
         $this->write('requirements-ci.txt', '');
-        $this->write('eg-rules.json', '{}');
-        $this->writeDeviations('EG-COD-11', ['requirements-ci.txt']);
-    }
-
-    /**
-     * Writes active standing deviations for one rule and its approved paths.
-     *
-     * @param string $rule Fully qualified EG rule ID
-     * @param list<string> $paths Repository-relative path globs
-     */
-    private function writeDeviations(string $rule, array $paths): void {
-        $lines = ['deviations:', '  - rule: ' . $rule, '    status: standing', '    review_by: "2999-01-01"', '    paths:'];
-        foreach ($paths as $path) {
-            $lines[] = '      - "' . $path . '"';
-        }
-        $this->write('.eg.yaml', implode("\n", $lines) . "\n");
+        $this->write('.eg.yaml', "deviations: []\n");
+        $this->write(
+            'docs/adr/0011-layered-architecture-and-fail-closed-config.md',
+            'repository layout contract is explicit; product domain namespaces; Python pipeline assistants use; namespace/package contract',
+        );
     }
 
     /**

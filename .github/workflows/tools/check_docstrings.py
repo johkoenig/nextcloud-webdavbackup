@@ -6,7 +6,7 @@ Every package, class, method, and field carries a documentation block, and the
 block is complete: methods document all input parameters, the return value,
 and every exception that can be thrown. This gate runs two pinned scanners
 over the pipeline tools in .github/workflows/tools and, in the root repository,
-over the top-level tests directory:
+over the tests/pipeline directory:
 
 - ruff with the pydocstyle rules (presence and format). Test methods are
   exempt from the presence rule D102 — their descriptive names carry the
@@ -31,7 +31,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]  # .github/workflows/tools/<file>.py -> repository root
 TOOLS_TARGET = ".github/workflows/tools"
-TESTS_TARGET = "tests"
+TESTS_TARGET = "tests/pipeline"
 RUFF_RULES = ",".join(
     [
         "D100",
@@ -56,7 +56,7 @@ RUFF_RULES = ",".join(
         "D415",
     ]
 )
-TEST_METHOD_IGNORE = "tests/*.py:D102"
+TEST_METHOD_IGNORE = "tests/pipeline/*.py:D102"
 # Overrides the pydoclint default (\.git|\.tox): the default would match the
 # ".github" path component and skip every file. This pattern excludes .tox and
 # real .git directories (path component) without touching .github.
