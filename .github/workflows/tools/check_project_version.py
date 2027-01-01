@@ -3,6 +3,9 @@
 
 """Validate project version syntax and final-release tag contracts (EG-DEV-11).
 
+The immutable `v0.1.0-alpha.1` tag is a permanent legacy exception. Every other
+non-final tag remains invalid, and tag/version identity is always enforced.
+
 Usage:
     python3 .github/workflows/tools/check_project_version.py <revision>
 """
@@ -15,6 +18,7 @@ import project_version
 import release_tag
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+PERMANENT_NON_FINAL_TAGS = frozenset({"v0.1.0-alpha.1"})
 
 
 def version_errors(version: str) -> list[str]:
@@ -49,7 +53,7 @@ def tag_errors(tag: str, tagged_version: str) -> list[str]:
     except release_tag.ReleaseError as error:
         return [f"EG-DEV-11: invalid release tag {tag!r}: {error}"]
     errors: list[str] = []
-    if prerelease:
+    if prerelease and tag not in PERMANENT_NON_FINAL_TAGS:
         errors.append(f"EG-DEV-11: non-final version tag {tag!r} is not release-eligible")
     if tagged_version != version:
         errors.append(
