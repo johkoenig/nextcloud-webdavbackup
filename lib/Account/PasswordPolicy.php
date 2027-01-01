@@ -45,7 +45,7 @@ final class PasswordPolicy {
      * @throws PasswordPolicyViolationException When the app minimum or instance policy rejects the password
      */
     public function validate(string $password): void {
-        if (strlen($password) < self::MIN_LENGTH) {
+        if (mb_strlen($password, 'UTF-8') < self::MIN_LENGTH) {
             throw new PasswordPolicyViolationException(
                 'Password must be at least ' . self::MIN_LENGTH . ' characters long.',
             );

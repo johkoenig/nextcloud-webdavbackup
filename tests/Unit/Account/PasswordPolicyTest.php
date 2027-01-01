@@ -42,6 +42,22 @@ final class PasswordPolicyTest extends TestCase {
 		$policy->validate(str_repeat('a', PasswordPolicy::MIN_LENGTH - 1));
 	}
 
+	public function testAcceptsMultibytePasswordOfMinimumLength(): void {
+		$dispatcher = $this->createStub(IEventDispatcher::class);
+		$policy = new PasswordPolicy($dispatcher);
+		$policy->validate(str_repeat('ä', PasswordPolicy::MIN_LENGTH));
+		self::assertTrue(true);
+	}
+
+	public function testRejectsMultibytePasswordShorterThanMinimumInCharacters(): void {
+		$dispatcher = $this->createMock(IEventDispatcher::class);
+		$dispatcher->expects(self::never())->method('dispatchTyped');
+		$policy = new PasswordPolicy($dispatcher);
+		$this->expectException(PasswordPolicyViolationException::class);
+		$this->expectExceptionMessage('at least ' . PasswordPolicy::MIN_LENGTH);
+		$policy->validate(str_repeat('ä', PasswordPolicy::MIN_LENGTH - 1));
+	}
+
 	public function testRejectsEmptyPassword(): void {
 		$dispatcher = $this->createMock(IEventDispatcher::class);
 		$dispatcher->expects(self::never())->method('dispatchTyped');
