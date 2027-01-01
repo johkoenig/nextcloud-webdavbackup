@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('renders the Nextcloud settings components and account status', async ({ page }) => {
-	await expect(page.getByRole('heading', { name: 'WebDAV Backup' })).toBeVisible()
+	await expect(page.getByRole('heading', { name: 'WebDAV Backup', exact: true })).toBeVisible()
 	await expect(page.getByTestId('account-status')).toBeVisible()
 	await expect(page.getByTestId('set-password')).toBeVisible()
 	await expect(page.getByTestId('generate-password')).toBeVisible()
