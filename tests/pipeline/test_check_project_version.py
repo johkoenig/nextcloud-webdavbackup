@@ -4,6 +4,7 @@
 """Optional tests for project-version and release-tag validation."""
 
 import unittest
+from pathlib import Path
 
 import support  # noqa: F401
 import check_project_version as versions
@@ -41,6 +42,21 @@ class ProjectVersionTests(unittest.TestCase):
     def test_other_alpha_tags_remain_rejected(self) -> None:
         """The exception does not extend to any other prerelease tag."""
         self.assertTrue(versions.tag_errors("v0.1.0-alpha.2", "0.1.0-alpha.2"))
+
+    def test_permanent_exception_has_adjacent_owner_documentation(self) -> None:
+        """The owner decision stays directly above the exception constant."""
+        script = Path(__file__).resolve().parents[2] / ".github/workflows/tools/check_project_version.py"
+        lines = script.read_text(encoding="utf-8").splitlines()
+        constant = 'PERMANENT_NON_FINAL_TAGS = frozenset({"v0.1.0-alpha.1"})'
+        index = lines.index(constant)
+        self.assertEqual(
+            [
+                "# Owner decision (2027-01-01): retain the immutable historical tag",
+                "# v0.1.0-alpha.1 permanently as a legacy exception; no .eg.yaml deviation.",
+                "# Every other non-final tag remains invalid; tag/version identity is enforced.",
+            ],
+            lines[index - 3 : index],
+        )
 
     def test_rejects_final_tag_version_mismatch(self) -> None:
         """A final tag must identify the same project version."""

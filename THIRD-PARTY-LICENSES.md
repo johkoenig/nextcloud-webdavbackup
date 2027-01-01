@@ -13,8 +13,33 @@ The product license is `AGPL-3.0-or-later`. No third-party source is vendored ex
 full notice appear below. Composer and Python packages are installed as separate dependencies; runtimes and test services execute as separate tools or
 processes. Psalm and its OSL-3.0 transitive dependency were removed, and the Redis test service remains on the BSD-licensed 7.2 line.
 
-The reviewer must assess the independent-use boundary for PHP-3.01, LGPL-2.1-only, and GPL-2.0-only runtime/tool/service components. This inventory supplies
-provenance evidence and does not automate a legal compatibility determination.
+### Compatibility evidence and use boundaries
+
+The human review uses these authoritative references; inclusion in a license list alone does not prove compatibility:
+
+- [GNU: Various Licenses and Comments about Them](https://www.gnu.org/licenses/license-list.html) separates GPL-compatible from GPL-incompatible licenses and
+  explains the individual license terms.
+- [GNU: Frequently Asked Questions about the GNU Licenses](https://www.gnu.org/licenses/gpl-faq.html) explains combined works, linking, and separate programs.
+- [OSI: Licenses](https://opensource.org/licenses) and the [SPDX License List](https://spdx.org/licenses/) identify license names and identifiers, not
+  compatibility with AGPL.
+
+| Component or license | Current use | Evidence and review boundary |
+|---|---|---|
+| MIT, BSD, Apache-2.0, PSF-2.0 | Composer/Python dependencies and adapted Engineering Guidelines source | Review the actual license texts, provenance, and notice obligations; no compatibility claim rests on the inventory alone. |
+| AGPL-3.0-only and AGPL-3.0-or-later | Nextcloud server and OCP | Both use the AGPLv3 family and the product's or-later grant includes v3; combined-work obligations still require human review. |
+| PHP-3.01 | PHP runtime executing the app | GNU lists PHP-3.01 as GPL-incompatible because of derived-product naming restrictions. Do not claim blanket compatibility; assess the runtime/add-on boundary. |
+| LGPL-2.1-only | Semgrep as a CI executable | GNU lists LGPL-2.1 as compatible with GPLv2/GPLv3 and permitting linking. No Semgrep source is vendored or linked into the product; confirm the separate-tool boundary. |
+| GPL-2.0-only | MariaDB as a test service | GPLv2-only is not generally compatible with AGPLv3 for a combined work. Preserve the separate service/process boundary and have it reviewed. |
+| OSL-3.0 | Removed Psalm transitive dependency | GNU lists OSL through 3.0 as GPL-incompatible. No current dependency uses OSL; it is recorded here only as removed-history evidence. |
+| Ubuntu / various licenses | CI runner image | No single license expression exists; no compatibility claim is made for the aggregate runner image. |
+
+The GNU FAQ states that merely installing separate programs on one system does not require compatible licenses because this does not combine them into a larger
+work. It also explains that shared executables or address spaces can combine programs, while pipes, sockets, and command-line arguments normally connect
+separate programs; both the communication mechanism and its semantics matter. Therefore, linking is not a blanket exemption: actual linking or intimate
+combination can require compatibility, while a genuine separate-process boundary may make it unnecessary.
+
+These sources are review evidence, not legal advice or automated approval. EG-LAW-22 remains a named human review gate, particularly for PHP-3.01 and
+GPL-2.0-only; no blanket compatibility determination is made here.
 
 ## Python dependencies
 

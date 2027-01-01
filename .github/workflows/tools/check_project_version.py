@@ -3,9 +3,6 @@
 
 """Validate project version syntax and final-release tag contracts (EG-DEV-11).
 
-The immutable `v0.1.0-alpha.1` tag is a permanent legacy exception. Every other
-non-final tag remains invalid, and tag/version identity is always enforced.
-
 Usage:
     python3 .github/workflows/tools/check_project_version.py <revision>
 """
@@ -18,6 +15,9 @@ import project_version
 import release_tag
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+# Owner decision (2027-01-01): retain the immutable historical tag
+# v0.1.0-alpha.1 permanently as a legacy exception; no .eg.yaml deviation.
+# Every other non-final tag remains invalid; tag/version identity is enforced.
 PERMANENT_NON_FINAL_TAGS = frozenset({"v0.1.0-alpha.1"})
 
 
