@@ -4,20 +4,26 @@
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 
-const settingsUrl = (path) => generateUrl(`apps/webdavbackup/api/v1/settings${path}`)
+export function apiUrl(path) {
+	const url = `apps/webdavbackup/api/v1/settings${path}`
+	if (typeof globalThis.OC?.generateUrl === 'function') {
+		return globalThis.OC.generateUrl(url)
+	}
+	return generateUrl(url)
+}
 
 export async function getSettingsStatus() {
-	const response = await axios.get(settingsUrl('/status'))
+	const response = await axios.get(apiUrl('/status'))
 	return response.data
 }
 
 export async function setAccountPassword(password) {
-	const response = await axios.put(settingsUrl('/password'), { password })
+	const response = await axios.put(apiUrl('/password'), { password })
 	return response.data
 }
 
 export async function generateAccountPassword() {
-	const response = await axios.post(settingsUrl('/password/generate'))
+	const response = await axios.post(apiUrl('/password/generate'))
 	return response.data
 }
 

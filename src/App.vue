@@ -56,6 +56,9 @@ async function loadStatus() {
 }
 
 async function setPassword() {
+	if (busy.value) {
+		return
+	}
 	clearFeedback()
 	if (passwordInput.value.length < MIN_PASSWORD_LENGTH) {
 		errorMessage.value = t('Password must be at least 16 characters long.')
@@ -77,6 +80,9 @@ async function setPassword() {
 }
 
 async function generatePassword() {
+	if (busy.value) {
+		return
+	}
 	clearFeedback()
 	busy.value = true
 	try {
