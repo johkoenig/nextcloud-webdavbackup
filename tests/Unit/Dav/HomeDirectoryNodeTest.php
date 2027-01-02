@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
+use OCA\WebdavBackup\Dav\CaseInsensitiveNameCollision;
 use OCA\WebdavBackup\Dav\HomeDirectoryNode;
 use OCA\WebdavBackup\Dav\HomeFileNode;
 use OCP\Files\File;
@@ -35,7 +36,7 @@ final class HomeDirectoryNodeTest extends TestCase {
         $folder->method('getDirectoryListing')->willReturn([$childFolder, $childFile]);
         $folder->method('getMTime')->willReturn(1700000000);
 
-        return new HomeDirectoryNode($folder, 'data', $this->createStub(IAppConfig::class));
+        return new HomeDirectoryNode($folder, 'data', $this->createStub(IAppConfig::class), 'files/testuser1/data');
     }
 
     public function testNameAndLastModified(): void {
@@ -81,5 +82,85 @@ final class HomeDirectoryNodeTest extends TestCase {
     public function testSetNameIsForbidden(): void {
         $this->expectException(Forbidden::class);
         $this->makeNode()->setName('renamed');
+    }
+
+    /**
+     * Builds a directory node whose folder lists the supplied child folder names.
+     *
+     * @param list<string> $childNames Synthetic child folder names
+     * @return HomeDirectoryNode Directory node backed by a folder stub listing the given child folders
+     */
+    private function makeCollidingNode(array $childNames): HomeDirectoryNode {
+        $children = [];
+        foreach ($childNames as $name) {
+            $child = $this->createStub(Folder::class);
+            $child->method('getName')->willReturn($name);
+            $children[] = $child;
+        }
+        $folder = $this->createStub(Folder::class);
+        $folder->method('getDirectoryListing')->willReturn($children);
+        return new HomeDirectoryNode($folder, 'data', $this->createStub(IAppConfig::class), 'files/testuser1/data');
+    }
+
+    public function testGetChildrenFailsClosedOnCaseInsensitiveFolderCollision(): void {
+        $node = $this->makeCollidingNode(['Documents', 'documents']);
+
+        try {
+            $node->getChildren();
+            self::fail('Expected the case-insensitive collision to fail closed');
+        } catch (CaseInsensitiveNameCollision $exception) {
+            self::assertSame(403, $exception->getHTTPCode());
+            self::assertStringContainsString('Case-insensitive name collision detected', $exception->getMessage());
+            self::assertStringContainsString('files/testuser1/data/Documents/', $exception->getMessage());
+            self::assertStringContainsString('files/testuser1/data/documents/', $exception->getMessage());
+        }
+    }
+
+    public function testGetChildrenFailsClosedOnCaseInsensitiveFileCollisionWithoutTrailingSlash(): void {
+        $first = $this->createStub(File::class);
+        $first->method('getName')->willReturn('Readme.txt');
+        $second = $this->createStub(File::class);
+        $second->method('getName')->willReturn('README.TXT');
+        $folder = $this->createStub(Folder::class);
+        $folder->method('getDirectoryListing')->willReturn([$first, $second]);
+        $node = new HomeDirectoryNode($folder, 'data', $this->createStub(IAppConfig::class), 'files/testuser1/data');
+
+        $this->expectException(CaseInsensitiveNameCollision::class);
+        $this->expectExceptionMessage('files/testuser1/data/Readme.txt');
+        $this->expectExceptionMessage('files/testuser1/data/README.TXT');
+        $node->getChildren();
+    }
+
+    public function testNestedCollisionNamesTheFullNestedPath(): void {
+        $grandchildA = $this->createStub(Folder::class);
+        $grandchildA->method('getName')->willReturn('Documents');
+        $grandchildB = $this->createStub(Folder::class);
+        $grandchildB->method('getName')->willReturn('documents');
+        $subFolder = $this->createStub(Folder::class);
+        $subFolder->method('getName')->willReturn('Sub');
+        $subFolder->method('getDirectoryListing')->willReturn([$grandchildA, $grandchildB]);
+
+        $folder = $this->createStub(Folder::class);
+        $folder->method('getDirectoryListing')->willReturn([$subFolder]);
+        $node = new HomeDirectoryNode($folder, 'data', $this->createStub(IAppConfig::class), 'files/testuser1/data');
+
+        $children = $node->getChildren();
+        self::assertCount(1, $children);
+        $this->expectException(CaseInsensitiveNameCollision::class);
+        $this->expectExceptionMessage('files/testuser1/data/Sub/Documents/');
+        $this->expectExceptionMessage('files/testuser1/data/Sub/documents/');
+        $children[0]->getChildren();
+    }
+
+    public function testUnicodeCaseFoldingIsDetected(): void {
+        $node = $this->makeCollidingNode(['Ärger', 'ärger']);
+
+        $this->expectException(CaseInsensitiveNameCollision::class);
+        $node->getChildren();
+    }
+
+    public function testDistinctNamesDoNotCollide(): void {
+        $node = $this->makeCollidingNode(['Documents', 'documents-archive', 'DOCUMENTS2']);
+        self::assertCount(3, $node->getChildren());
     }
 }

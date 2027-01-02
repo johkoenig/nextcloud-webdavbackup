@@ -68,13 +68,16 @@ final class DavInvoker {
      * Raw exception messages can contain internal filesystem paths, user IDs,
      * or other server internals. Only well-known exception types with
      * intentionally public messages are passed through; everything else gets
-     * a generic message derived from the HTTP status code.
+     * a generic message derived from the HTTP status code. The collision
+     * refusal names both colliding DAV paths on purpose so backup clients can
+     * resolve the collision manually (ADR-0012); those paths are part of the
+     * public backup tree the authenticated client can already list.
      *
      * @param DavException $e Caught DAV exception evaluated for public message safety
      * @return string Intentionally public message or a generic status-code message
      */
     private function safeMessage(DavException $e): string {
-        if ($e instanceof UnsupportedEncryptedContent) {
+        if ($e instanceof UnsupportedEncryptedContent || $e instanceof CaseInsensitiveNameCollision) {
             return $e->getMessage();
         }
         return match ($e->getHTTPCode()) {

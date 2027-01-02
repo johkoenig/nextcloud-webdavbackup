@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
+use OCA\WebdavBackup\Dav\CaseInsensitiveNameCollision;
 use OCA\WebdavBackup\Dav\HomeDirectoryNode;
 use OCA\WebdavBackup\Dav\ManifestNode;
 use OCA\WebdavBackup\Dav\UserHomeCollection;
@@ -28,7 +29,7 @@ final class UserHomeCollectionTest extends TestCase {
         $folder = $this->createStub(Folder::class);
         $folder->method('getMTime')->willReturn(1700000000);
         $folder->method('getDirectoryListing')->willReturn([]);
-        return new UserHomeCollection($folder, 'alice', $this->createStub(IAppConfig::class));
+        return new UserHomeCollection($folder, 'alice', $this->createStub(IAppConfig::class), 'files/alice');
     }
 
     public function testNameAndLastModified(): void {
@@ -75,5 +76,22 @@ final class UserHomeCollectionTest extends TestCase {
     public function testSetNameIsForbidden(): void {
         $this->expectException(Forbidden::class);
         $this->makeNode()->setName('renamed');
+    }
+
+    public function testDataCollectionCollisionMessageCarriesTheFullThreadedPath(): void {
+        $collidingA = $this->createStub(Folder::class);
+        $collidingA->method('getName')->willReturn('Documents');
+        $collidingB = $this->createStub(Folder::class);
+        $collidingB->method('getName')->willReturn('documents');
+        $folder = $this->createStub(Folder::class);
+        $folder->method('getDirectoryListing')->willReturn([$collidingA, $collidingB]);
+        $node = new UserHomeCollection($folder, 'alice', $this->createStub(IAppConfig::class), 'files/alice');
+
+        $dataNode = $node->getChildren()[0];
+        self::assertInstanceOf(HomeDirectoryNode::class, $dataNode);
+        $this->expectException(CaseInsensitiveNameCollision::class);
+        $this->expectExceptionMessage('files/alice/data/Documents/');
+        $this->expectExceptionMessage('files/alice/data/documents/');
+        $dataNode->getChildren();
     }
 }

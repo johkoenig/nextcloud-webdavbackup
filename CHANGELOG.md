@@ -25,6 +25,7 @@ follow SemVer, and final release tags are `vX.Y.Z` on `main`.
 
 ### Fixed
 
+- Case-insensitive name collisions in the backup tree fail closed with HTTP 403 naming both colliding paths ([#96](https://github.com/johkoenig/nextcloud-webdavbackup/issues/96))
 - Invalid exposed-home configuration returns a sanitized HTTP 500 ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 - Unopenable file streams fail with a sanitized HTTP 500 DAV error ([#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95))
 
