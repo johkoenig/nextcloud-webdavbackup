@@ -187,6 +187,12 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
 - [Issue #110](https://github.com/johkoenig/nextcloud-webdavbackup/issues/110): this document is the authoritative alignment of the final test pyramid,
   commands, matrices, reset and artifact rules, and issue-to-test map; exact-head CI evidence is linked from its pull request.
 
+- [Issue #104](https://github.com/johkoenig/nextcloud-webdavbackup/issues/104): umbrella issue coordinating the Vue admin UI and backend CI verification
+  reliability. Its acceptance criteria TEST-01 through TEST-14 are verified by the implementation siblings #105 through #110: blocking aggregate gates and
+  sanitized evidence (#105), exact-revision shared provisioning (#106), Vitest frontend coverage and quality gates (#107), real-HTTP settings API coverage
+  (#108), Playwright stabilization and isolation (#109), and documentation alignment (#110). Final CI evidence for the exact head SHA is recorded in the linked
+  pull request; post-merge `main` verification is recorded before the umbrella is closed.
+
 Every matrix uses `fail-fast: false`; the exact app revision and sanitized measurements are recorded in the job summary, and Compose-based jobs also record the
 pinned harness revision. Later M1 account, permission, and IP-pinning behavior is not implemented, so no coverage is claimed for it. Each later M1 security
 feature requires its adversarial automated test before its own merge.
