@@ -171,6 +171,7 @@ def login(client: Client, user: str, password: str, *, require_success: bool = T
         headers={
             "Accept": "text/html",
             "Content-Type": "application/x-www-form-urlencoded",
+            "Origin": BASE_URL,
         },
     )
     if require_success and urllib.parse.urlparse(result.url).path.endswith("/login"):
