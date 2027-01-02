@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 
-"""Enforce complete and exclusive EG pipeline-rule ownership (EG-DEV-50).
+"""Enforce EG pipeline-rule ownership and aggregate membership (EG-DEV-50).
 
 Every pipeline-enforcement rule from EG 3.0.0 has exactly one owning job.
 DEV-50 has the two reference-mandated full and metadata aggregates. DEV-31 has
 one blocking pull request metadata job and one non-blocking issue triage job.
-No other sharing is accepted.
+No other sharing is accepted. Every multi-job workflow must also include all
+other jobs in its single aggregate job's `needs` list.
 
 Usage:
     python3 .github/workflows/tools/check_pipeline_ownership.py
@@ -135,14 +136,101 @@ def load_documents(root: Path) -> dict[str, Any]:
     return documents
 
 
-def main() -> int:
-    """Run the complete pipeline ownership contract.
+def load_aggregate_documents(root: Path) -> dict[str, Any]:
+    """Load every workflow document for aggregate membership validation.
+
+    Args:
+        root (Path): Repository root.
 
     Returns:
-        int: 0 when ownership is complete and exclusive, 1 on findings, 2 on load errors.
+        dict[str, Any]: Workflow relative path to parsed YAML document.
+
+    Raises:
+        RuntimeError: When workflows are missing, malformed, or not mappings.
+    """
+    documents: dict[str, Any] = {}
+    workflow_dir = root / ".github/workflows"
+    paths = sorted([*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml")])
+    if not paths:
+        raise RuntimeError("no workflow documents found")
+    for path in paths:
+        relative = path.relative_to(root).as_posix()
+        try:
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError) as error:
+            raise RuntimeError(f"cannot load {relative}: {error}") from error
+        if not isinstance(document, dict):
+            raise RuntimeError(f"{relative}: workflow must be a mapping")
+        documents[relative] = document
+    return documents
+
+
+def aggregate_membership_errors(documents: dict[str, Any]) -> list[str]:
+    """Validate that every multi-job workflow has one complete aggregate.
+
+    Args:
+        documents (dict[str, Any]): Workflow filename to parsed YAML mapping.
+
+    Returns:
+        list[str]: One error per missing, unknown, or invalid aggregate relationship.
+    """
+    errors: list[str] = []
+    for filename, document in documents.items():
+        jobs = document.get("jobs")
+        if not isinstance(jobs, dict):
+            errors.append(f"{filename}: jobs must be a mapping")
+            continue
+        if len(jobs) <= 1:
+            continue
+        if any(not isinstance(job, dict) for job in jobs.values()):
+            errors.append(f"{filename}: every job must be a mapping")
+            continue
+        aggregates = [
+            (str(job_id), job)
+            for job_id, job in jobs.items()
+            if job.get("if") == "always()"
+        ]
+        if len(aggregates) != 1:
+            errors.append(
+                f"{filename}: expected exactly one aggregate job with 'if: always()', found {len(aggregates)}"
+            )
+            continue
+        aggregate_id, aggregate = aggregates[0]
+        all_ids = {str(job_id) for job_id in jobs}
+        raw_needs = aggregate.get("needs", [])
+        if isinstance(raw_needs, str):
+            needs = {raw_needs}
+        elif isinstance(raw_needs, list):
+            needs = {str(job_id) for job_id in raw_needs}
+        else:
+            errors.append(f"{filename}: aggregate job '{aggregate_id}' needs must be a list or string")
+            continue
+        missing = (all_ids - {aggregate_id}) - needs
+        if missing:
+            errors.append(
+                f"{filename}: aggregate job '{aggregate_id}' needs list is missing jobs: "
+                f"{', '.join(sorted(missing))}"
+            )
+        unknown = needs - all_ids
+        if unknown:
+            errors.append(
+                f"{filename}: aggregate job '{aggregate_id}' needs unknown jobs: "
+                f"{', '.join(sorted(unknown))}"
+            )
+        if aggregate_id in needs:
+            errors.append(f"{filename}: aggregate job '{aggregate_id}' must not list itself in needs")
+    return errors
+
+
+def main() -> int:
+    """Run the complete pipeline ownership and aggregate contract.
+
+    Returns:
+        int: 0 when ownership and aggregate membership are valid, 1 on findings, 2 on load errors.
     """
     try:
         errors = ownership_errors(load_documents(REPO_ROOT))
+        errors.extend(aggregate_membership_errors(load_aggregate_documents(REPO_ROOT)))
     except RuntimeError as error:
         print(f"ERROR: {error}")
         return 2
@@ -150,7 +238,7 @@ def main() -> int:
         print(f"ERROR: {finding}")
     if errors:
         return 1
-    print(f"All {len(RULE_OWNERS)} pipeline rules have complete, exclusive owners (EG-DEV-50).")
+    print(f"All {len(RULE_OWNERS)} pipeline rules and all workflow aggregates satisfy EG-DEV-50.")
     return 0
 
 

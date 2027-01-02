@@ -48,5 +48,38 @@ class PipelineOwnershipTests(unittest.TestCase):
         self.assertTrue(any("COD-99" in error for error in errors))
 
 
+class AggregateMembershipTests(unittest.TestCase):
+    """The existing pipeline gate rejects incomplete aggregate membership."""
+
+    def aggregate_documents(self) -> dict[str, Any]:
+        """Load independent copies of all repository workflow documents.
+
+        Returns:
+            dict[str, Any]: Parsed workflow documents keyed by relative path.
+        """
+        return copy.deepcopy(ownership.load_aggregate_documents(REPO_ROOT))
+
+    def test_real_documents_pass(self) -> None:
+        """Every checked-in multi-job workflow has a complete aggregate."""
+        self.assertEqual([], ownership.aggregate_membership_errors(self.aggregate_documents()))
+
+    def test_synthetic_untracked_suite_job_fails(self) -> None:
+        """A suite job omitted from aggregate needs is rejected."""
+        documents = self.aggregate_documents()
+        documents[".github/workflows/nextcloud.yml"]["jobs"]["e2e-playwright"] = {
+            "name": "e2e-playwright",
+            "runs-on": "ubuntu-24.04",
+        }
+        errors = ownership.aggregate_membership_errors(documents)
+        self.assertTrue(any("e2e-playwright" in error and "missing" in error for error in errors))
+
+    def test_synthetic_missing_needs_block_fails(self) -> None:
+        """An aggregate without a needs block cannot hide required suites."""
+        documents = self.aggregate_documents()
+        del documents[".github/workflows/nextcloud.yml"]["jobs"]["nextcloud"]["needs"]
+        errors = ownership.aggregate_membership_errors(documents)
+        self.assertTrue(any("nextcloud" in error and "missing" in error for error in errors))
+
+
 if __name__ == "__main__":
     unittest.main()

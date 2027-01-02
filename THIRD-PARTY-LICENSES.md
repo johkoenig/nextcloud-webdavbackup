@@ -147,6 +147,7 @@ Direct frontend dependencies are listed below; the complete transitive dependenc
 | actions/checkout | 3d3c42e5aac5ba805825da76410c181273ba90b1 | MIT | [source 1](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1) |
 | actions/setup-node | 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce | MIT | [source 1](https://github.com/actions/setup-node/tree/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce) |
 | actions/setup-python | 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 | MIT | [source 1](https://github.com/actions/setup-python/tree/6d4fd22b20465ccc0f7354476588e8df7c9ca0e0) |
+| actions/upload-artifact | cf430e030ddbb5b0abf93d22962f4752f3646cd9 | MIT | [source 1](https://github.com/actions/upload-artifact/tree/cf430e030ddbb5b0abf93d22962f4752f3646cd9) |
 | composer | 2.11.4 | MIT | [source 1](https://github.com/composer/composer/blob/2.11.4/LICENSE) |
 | mariadb:11 | sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8 | GPL-2.0-only | [source 1](https://github.com/MariaDB/mariadb-docker) · [source 2](https://github.com/MariaDB/server/blob/mariadb-11.8.10/COPYING) |
 | markdownlint-cli2 | 0.25.0 | MIT | [source 1](https://www.npmjs.com/package/markdownlint-cli2/v/0.25.0) |

@@ -424,6 +424,18 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
           npm run build
+      - name: Record admin UI evidence
+        working-directory: server/apps/${{ env.APP_NAME }}
+        env:
+          APP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          {
+            echo "app_sha=$APP_SHA"
+            echo "server_ref=stable35"
+            echo "nc_version=35"
+            echo "node_version=$(node --version)"
+            echo "playwright_version=$(npx playwright --version)"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Install Nextcloud with SQLite
         working-directory: server
         run: |
@@ -468,20 +480,41 @@ jobs:
           NC_URL: http://127.0.0.1:8080
           NC_ADMIN_USER: admin
           NC_ADMIN_PASSWORD: admin
-        run: npm run test:e2e
+          PLAYWRIGHT_HTML_OPEN: never
+        run: npm run test:e2e -- --reporter=github,html
       - name: Print sanitized diagnostics on failure
         if: failure()
         working-directory: server
         run: |
+          diagnostics="apps/$APP_NAME/test-results/sanitized-diagnostics.txt"
+          mkdir -p "$(dirname "$diagnostics")"
+          : > "$diagnostics"
           if [ -f data/nextcloud.log ]; then
             tail -n 100 data/nextcloud.log > /tmp/webdavbackup-admin-ui-nextcloud.log
-            apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-nextcloud.log \
-              || echo "Nextcloud log suppressed because sensitive material was detected."
+            if apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-nextcloud.log > /tmp/webdavbackup-admin-ui-nextcloud-sanitized.log; then
+              cat /tmp/webdavbackup-admin-ui-nextcloud-sanitized.log >> "$diagnostics"
+            else
+              echo "Nextcloud log suppressed because sensitive material was detected." >> "$diagnostics"
+            fi
           fi
           if [ -f /tmp/webdavbackup-admin-ui-server.log ]; then
-            apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-server.log \
-              || echo "Server log suppressed because sensitive material was detected."
+            if apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-server.log > /tmp/webdavbackup-admin-ui-server-sanitized.log; then
+              cat /tmp/webdavbackup-admin-ui-server-sanitized.log >> "$diagnostics"
+            else
+              echo "Server log suppressed because sensitive material was detected." >> "$diagnostics"
+            fi
           fi
+          cat "$diagnostics"
+      - name: Upload Playwright report and sanitized diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-ui-playwright-evidence
+          path: |
+            server/apps/${{ env.APP_NAME }}/playwright-report/
+            server/apps/${{ env.APP_NAME }}/test-results/sanitized-diagnostics.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Stop Nextcloud
         if: always()
         run: |
