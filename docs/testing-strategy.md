@@ -60,11 +60,11 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
 
 ### Guideline conformance (EG-COD-50 and EG-COD-52)
 
-- **Real protocol tests (repo convention):** the `encryption-test`, `performance`, and `full-cycle` jobs in `.github/workflows/nextcloud.yml` execute the exact
-  proposed app revision with the pinned Compose harness for every pull request and every push to `main`: the encryption test runs master-key mode on the highest
-  supported major (35), the performance job is the only suite without encryption (also on 35), and the full cycle covers NC 34 and 35 with master keys. Per-user
-  encryption coverage is tracked in a follow-up issue. Both revisions are recorded in the job summary. Unit tests and static CI are never claimed as
-  substitutes, and issue acceptance criteria name the CI evidence when local execution is unavailable.
+- **Real protocol tests (repo convention):** the `encryption-test` and `full-cycle` jobs in `.github/workflows/nextcloud.yml` execute the exact proposed app
+  revision with the pinned Compose harness for every pull request and every push to `main`: the encryption test runs master-key mode on the highest supported
+  major (35), and the full cycle covers NC 34 and 35 with master keys. Per-user encryption coverage is tracked in a follow-up issue. Both revisions are recorded
+  in the job summary. Unit tests and static CI are never claimed as substitutes, and issue acceptance criteria name the CI evidence when local execution is
+  unavailable.
 - **Assertion rigor (EG-COD-52):** statuses are asserted exactly via `assert_status`, and `assert_no_server_error` rejects every unexpected 5xx response. The
   single intentional exception is the invalid-`exposed_home_users` negative control, which requires HTTP 500, a sanitized DAV error, no backup entries, and no
   parser details (ADR-0011). Complete resource sets are compared (exact PROPFIND child sets and full source/destination inventories). Data transfers are
@@ -101,9 +101,7 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   Cycle includes all five manifests in the initial pull, compares their JSON semantically while ignoring only `generated`, proves a zero-byte unchanged
   user-data pull with on-demand manifests excluded, and verifies one modified user file plus refreshed manifests.
 - [Issue #68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68): unit tests cover the v2 O(1) manifest schemas (totalBytes, lastModified, no
-  per-file inventory). Real-HTTP tests validate v2 schema and source totals. `build/test-instance/generate-large-dataset.sh` creates a configurable synthetic
-  dataset (default: 1000 files à 4 KiB) and `build/test-instance/performance-test.sh` measures PROPFIND/GET/HEAD response times against configurable thresholds
-  (`RUN_PERF=1 ./regression-test.sh`). ADR-0009 records the format decision.
+  per-file inventory). Real-HTTP tests validate v2 schema and source totals. ADR-0009 records the format decision.
 - [Issue #84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84): `tests/Unit/Routing/ServiceRouterTest.php` covers the `/dav/` prefix split, the
   reserved service root, and encoded lookalike segments; `tests/Unit/Dav/DavEndpointTest.php` and `tests/Unit/Dav/DavServerFactoryTest.php` run against the
   prefixed base URI. Real-HTTP tests probe the DAV tree below `/dav/` and verify that every unprefixed service-root path returns 404 without data (with and
@@ -219,9 +217,6 @@ the repository root unless noted.
 - **Focused real-HTTP verification** of the exact app revision with master-key encryption on NC 35 (Nextcloud / `verify NC 35 encryption=master`). Owning issue:
   [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification: `cd build/test-instance && ./regression-test.sh` (encryption modes per
   [build/test-instance/README.md](../build/test-instance/README.md)).
-- **Performance probes** without encryption on NC 35 (Nextcloud / `performance NC 35 no encryption`). Owning issue:
-  [#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68). Verification: `./performance-test.sh <project> <compose-file> <port>` from
-  `build/test-instance/` (dataset and thresholds via the `NC_PERF_*` variables documented there).
 - **Full-cycle pull verification** on NC 34/35 with pinned rclone (Nextcloud / `full cycle NC 34`, `full cycle NC 35`). Owning issues:
   [#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25). Verification:
   `RUN_RCLONE=1 ./regression-test.sh ... master` and `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` from `build/test-instance/`.

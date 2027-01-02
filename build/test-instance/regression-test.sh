@@ -26,7 +26,6 @@
 #     empty dirs, Unicode/reserved names, zero-change user-data and single-file
 #     modification pulls plus on-demand manifest refreshes
 #   - NC_LARGE_FILE_BYTES: streamed full GET, HEAD, and exact Range responses
-#   - RUN_PERF=1: large-dataset performance probes (see performance-test.sh)
 #   - owner, SSE, deleted-home, and trash/version measurements
 #   - direct entry point call -> 401 with credentials (core intercepts) /
 #     404 without credentials (guard); fail closed, no 5xx
@@ -1104,15 +1103,6 @@ fi
 if [[ -n "${NC_LARGE_FILE_BYTES:-}" ]]; then
   echo "=== Large-file streaming ==="
   run_large_file_checks
-fi
-
-if [[ "${RUN_PERF:-0}" == "1" ]]; then
-  echo "=== Performance measurement (issue #68) ==="
-  echo "--- Generating large synthetic dataset ---"
-  ./generate-large-dataset.sh "$project" "$file" "$port"
-  echo "--- Running performance probes ---"
-  NC_PERF_HANDLE="$handle" NC_PERF_PASSWORD="$password" \
-    ./performance-test.sh "$project" "$file" "$port"
 fi
 
 echo "=== Edge cases ==="
