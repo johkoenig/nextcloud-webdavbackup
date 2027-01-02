@@ -326,7 +326,7 @@ def main() -> int:
         admin = Client()
         login(admin, ADMIN_USER, ADMIN_PASSWORD)
         token = settings_token(admin)
-        assert_status_schema(api(admin, "GET", "/status"), False)
+        assert_status_schema(api(admin, "GET", "/status", token=token), False)
 
         # Missing and invalid CSRF tokens fail before the controller and do not
         # create or rotate the synthetic account.
@@ -351,7 +351,7 @@ def main() -> int:
             CSRF_STATUS,
             "generate without CSRF token",
         )
-        assert_status_schema(api(admin, "GET", "/status"), False)
+        assert_status_schema(api(admin, "GET", "/status", token=token), False)
 
         assert_error(api(admin, "PUT", "/password", token=token, payload={}), 400, "missing password")
         assert_error(
@@ -364,13 +364,13 @@ def main() -> int:
             400,
             "instance policy rejection",
         )
-        assert_status_schema(api(admin, "GET", "/status"), False)
+        assert_status_schema(api(admin, "GET", "/status", token=token), False)
 
         assert_secret_response(
             api(admin, "PUT", "/password", token=token, payload={"password": FIRST_PASSWORD}),
             FIRST_PASSWORD,
         )
-        assert_status_schema(api(admin, "GET", "/status"), True)
+        assert_status_schema(api(admin, "GET", "/status", token=token), True)
         first_state = assert_state(FIRST_PASSWORD, SECOND_PASSWORD, current_valid=True, previous_valid=False)
 
         # Every rejected request after persistence must preserve the exact
@@ -396,7 +396,7 @@ def main() -> int:
             assert_state(FIRST_PASSWORD, SECOND_PASSWORD, current_valid=True, previous_valid=False),
             "rejected requests",
         )
-        status_response = api(admin, "GET", "/status")
+        status_response = api(admin, "GET", "/status", token=token)
         assert_status_schema(status_response, True)
         if any(secret in status_response.text for secret in (FIRST_PASSWORD, SECOND_PASSWORD, POLICY_PASSWORD)):
             fail("settings status disclosed a synthetic secret")
@@ -419,7 +419,7 @@ def main() -> int:
         generated_state = assert_state(generated_password, SECOND_PASSWORD, current_valid=True, previous_valid=False)
         if second_state["state_sha256"] == generated_state["state_sha256"]:
             fail("password generation did not rotate the stored state")
-        final_status = api(admin, "GET", "/status")
+        final_status = api(admin, "GET", "/status", token=token)
         assert_status_schema(final_status, True)
         if any(secret in final_status.text for secret in (FIRST_PASSWORD, SECOND_PASSWORD, generated_password)):
             fail("settings status disclosed a rotated synthetic secret")
