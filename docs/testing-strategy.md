@@ -124,6 +124,13 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. `tests/E2E/admin-settings.spec.js` covers the Vue admin UI on a
   real NC 35 instance: rendering, status, generation, password set/rotation, minimum length and one-time secret display. The `admin-ui` job in
   `.github/workflows/nextcloud.yml` runs it on the exact PR head; ESLint, Stylelint and the Vite build run in the Product `frontend` job.
+- [Issue #96](https://github.com/johkoenig/nextcloud-webdavbackup/issues/96): unit tests in `tests/Unit/Dav/` cover the shared `CaseCollisionGuard` (folder and
+  file collisions, Unicode case folding, identical names, trailing-slash rendering) and its use in `HomeDirectoryNode` (nested full-path messages, path
+  threading through the collection chain) and `FilesAppCollection` (user home colliding with the app manifest), plus the `DavInvoker` message pass-through while
+  generic 403 messages stay sanitized. `tests/Integration/Dav/CaseInsensitiveCollisionIntegrationTest.php` exercises the real app DAV tree over real OCP folder
+  nodes: PROPFIND on a directory with `Documents` and `documents` returns 403 naming both colliding paths. `build/test-instance/regression-test.sh` adds the
+  real-HTTP negative control: it creates a case-variant sibling through the synthetic user's own WebDAV, asserts the 403 with both DAV paths at and below the
+  colliding collection, removes the fixture, and verifies recovery. ADR-0012 records the fail-closed decision.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior is not implemented, so no coverage is claimed for it. Each later M1 security feature requires its adversarial automated test

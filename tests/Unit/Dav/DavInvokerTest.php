@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
+use OCA\WebdavBackup\Dav\CaseInsensitiveNameCollision;
 use OCA\WebdavBackup\Dav\DavInvoker;
 use OCA\WebdavBackup\Dav\FileContentUnavailable;
 use OCA\WebdavBackup\Dav\UnsupportedEncryptedContent;
@@ -45,6 +46,23 @@ final class DavInvokerTest extends TestCase {
         self::assertStringContainsString('Encrypted content is not supported in the current key mode', $body);
         $headers = $response->getHeaders();
         self::assertSame(['unsupported-encryption'], $headers['X-WebDAV-Backup-Status'] ?? null);
+    }
+
+    public function testCaseInsensitiveNameCollisionMessageIsPreserved(): void {
+        $invoker = new DavInvoker();
+        $server = $this->makeServerThrowing(new CaseInsensitiveNameCollision(
+            'files/testuser1/data/Documents/',
+            'files/testuser1/data/documents/',
+        ));
+
+        $response = $invoker->invoke($server);
+
+        self::assertSame(403, $response->getStatus());
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertStringContainsString('Case-insensitive name collision detected', $body);
+        self::assertStringContainsString('files/testuser1/data/Documents/', $body);
+        self::assertStringContainsString('files/testuser1/data/documents/', $body);
     }
 
     public function testForbiddenMessageIsSanitized(): void {

@@ -68,7 +68,7 @@ final class BackupRootCollection extends DAV\Collection {
         );
         return [
             $manifest,
-            new FilesAppCollection($this->config, $this->rootFolder, $this->userManager, $this->manifestGenerator),
+            new FilesAppCollection($this->config, $this->rootFolder, $this->userManager, FilesAppCollection::NAME, $this->manifestGenerator),
         ];
     }
 }

@@ -20,7 +20,8 @@ use Sabre\DAV;
  *
  * Write access is refused by the Sabre base classes (createFile,
  * createDirectory, delete and setName throw Forbidden); only read methods
- * are implemented here.
+ * are implemented here. Building the children fails closed when two child
+ * names collide on case-insensitive filesystems (ADR-0012).
  *
  * @api Instantiated by the DAV tree, not by the DI container.
  */
@@ -31,11 +32,13 @@ final class HomeDirectoryNode extends DAV\Collection {
      * @param Folder $folder Nextcloud folder supplying children and metadata
      * @param string $displayName DAV collection name shown to backup clients
      * @param IAppConfig $config Nextcloud configuration passed to child file nodes
+     * @param string $path DAV path of this collection relative to the backup root, without trailing slash
      */
     public function __construct(
         private readonly Folder $folder,
         private readonly string $displayName,
         private readonly IAppConfig $config,
+        private readonly string $path,
     ) {
     }
 
@@ -53,11 +56,18 @@ final class HomeDirectoryNode extends DAV\Collection {
      * Wraps every Nextcloud child node in its read-only DAV adapter.
      *
      * @return list<DAV\INode> DAV nodes for all files and folders below this collection
+     * @throws CaseInsensitiveNameCollision When two child names collide on case-insensitive filesystems
      */
     #[\Override]
     public function getChildren(): array {
+        $listing = $this->folder->getDirectoryListing();
+        $entries = [];
+        foreach ($listing as $node) {
+            $entries[] = ['name' => $node->getName(), 'collection' => $node instanceof Folder];
+        }
+        CaseCollisionGuard::assertNoCollisions($entries, $this->path);
         $children = [];
-        foreach ($this->folder->getDirectoryListing() as $node) {
+        foreach ($listing as $node) {
             $children[] = $this->wrapNode($node);
         }
         return $children;
@@ -83,7 +93,7 @@ final class HomeDirectoryNode extends DAV\Collection {
     private function wrapNode(Node $node): DAV\INode {
         $name = $node->getName();
         if ($node instanceof Folder) {
-            return new HomeDirectoryNode($node, $name, $this->config);
+            return new HomeDirectoryNode($node, $name, $this->config, $this->path . '/' . $name);
         }
         if ($node instanceof File) {
             return new HomeFileNode($node, $this->config);

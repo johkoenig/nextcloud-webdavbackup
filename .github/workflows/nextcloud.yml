@@ -120,6 +120,16 @@ jobs:
         working-directory: server
         run: php occ app:enable --force ${{ env.APP_NAME }}
 
+      # A git-checkout install leaves the shipped files_external app without its
+      # database schema (oc_external_mounts), while its mount provider is still
+      # consulted during OCP folder resolution. Every real folder access then
+      # fails with a missing-table error, which blocks integration tests that
+      # exercise real folder nodes (issue #96). Enabling the app runs its
+      # install step and creates the schema, matching a regular installation.
+      - name: Enable files_external (git-checkout install lacks its schema)
+        working-directory: server
+        run: php occ app:enable files_external
+
       - name: Check test scripts are defined
         id: check_scripts
         continue-on-error: true
