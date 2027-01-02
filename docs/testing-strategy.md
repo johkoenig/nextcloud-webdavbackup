@@ -134,6 +134,10 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   `tests/Integration/Controller/SettingsControllerIntegrationTest.php` verifies the field is present and boolean against the real Nextcloud services.
   `tests/E2E/admin-settings.spec.js` covers the warning banner on a real NC 35 instance whose fresh install has Windows-compatible filenames disabled by
   default: the banner is visible and shows the occ enable command. The `admin-ui` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head.
+- [Issue #107](https://github.com/johkoenig/nextcloud-webdavbackup/issues/107): `tests/Unit/App.spec.js` and `tests/Unit/settingsApi.spec.js` run in Vitest with
+  jsdom and Vue Test Utils. They cover password validation, URL generation with and without `OC.generateUrl`, successful and failed API responses,
+  busy/duplicate-action prevention, and status, success, error, and one-time-secret transitions. `npm test` and `npm run test:coverage` run in the Product
+  `frontend` job without a frontend coverage threshold.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior is not implemented, so no coverage is claimed for it. Each later M1 security feature requires its adversarial automated test
@@ -147,7 +151,7 @@ Every one of the 39 pipeline-enforced EG 3.0 rules has exactly one complete, exc
 |---|---|---|
 | `eg-pipeline.yml` (`EG`) | The EG 3.0 quality gates assigned by `check_pipeline_ownership.py` | `DEV-50: all checks are green before merge` |
 | `eg-pr-metadata.yml` (`EG PR Metadata`) | Blocking pull request labels and issue references | `DEV-50: metadata checks are green before merge` |
-| `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax, manifest validation, frontend build, ESLint and Stylelint | `product: coding checks are green before merge` |
+| `ci.yml` (`Product`) | Coding-direct checks without a direct EG rule: PHP syntax, manifest validation, frontend build, ESLint, Stylelint, Vitest and coverage | `product: coding checks are green before merge` |
 | `nextcloud.yml` (`Nextcloud`) | Product acceptance suites on real Nextcloud instances, including the admin-UI Playwright suite | `product: Nextcloud suites are green before merge` |
 
 Only two rules have more than one owner, both for a documented reason. DEV-50 requires independent full and pull request metadata aggregates; DEV-31 separates
@@ -190,10 +194,11 @@ the repository root unless noted.
   `npm audit --package-lock-only --json` against the locked dependency tree. Targeted overrides keep the Nextcloud toolchain on fixed transitive releases. The
   sole current known-unfixed finding is `elliptic` / `GHSA-848j-6mx2-7j84`, tracked by [#133](https://github.com/johkoenig/nextcloud-webdavbackup/issues/133);
   fix availability is re-evaluated on every run.
-- **Frontend gates** (Product / `frontend`): `npm ci`, `npm run lint`, `npm run stylelint`, and `npm run build` verify the Vue sources and generated assets. The
-  `admin-ui` suite in Nextcloud runs `npm run test:e2e -- --reporter=github,html` against NC 35 with synthetic credentials. Its always-on artifact contains only
-  the HTML report and diagnostics filtered by `build/test-instance/print-sanitized-log.sh`; traces, screenshots, videos, raw logs, and request data are not
-  uploaded. The job summary records the exact app SHA, server ref, NC version, Node version, and Playwright version.
+- **Frontend gates** (Product / `frontend`): `npm ci`, `npm run lint`, `npm run stylelint`, `npm test`, `npm run test:coverage`, and `npm run build` verify the
+  Vue sources, unit behavior, and generated assets. The `admin-ui` suite in Nextcloud runs `npm run test:e2e -- --reporter=github,html` against NC 35 with
+  synthetic credentials. Its always-on artifact contains only the HTML report and diagnostics filtered by `build/test-instance/print-sanitized-log.sh`; traces,
+  screenshots, videos, raw logs, and request data are not uploaded. The job summary records the exact app SHA, server ref, NC version, Node version, and
+  Playwright version.
 - **Python contract and tool gates** (EG / `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
   `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): strict typing (mypy
   --strict), distinct return types, exception handling, assertion rigor, complete documentation, repository layout, and accompanying-code scope each run in
