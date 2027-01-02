@@ -25,6 +25,30 @@ namespace OC\Hooks {
     }
 }
 
+namespace OCA\Files\Service {
+    /**
+     * Minimal stand-in for the files app service that the unit tests mock. The
+     * real class lives in the files app and is not part of the nextcloud/ocp
+     * package, so unit tests provide this synthetic boundary themselves (faking
+     * stays at the I/O boundary, EG-COD-50). Only the method the settings
+     * controller calls is declared; integration tests use the real class.
+     * Synthetic data only; nothing here touches a real Nextcloud instance.
+     */
+    if (!class_exists(SettingsService::class)) {
+        /**
+         * Synthetic files-settings boundary used by the settings controller.
+         */
+        class SettingsService {
+            /**
+             * Whether Nextcloud enforces Windows-compatible filenames.
+             */
+            public function hasFilesWindowsSupport(): bool {
+                return false;
+            }
+        }
+    }
+}
+
 namespace {
     require dirname(__DIR__) . '/vendor/autoload.php';
 

@@ -12,6 +12,7 @@ follow SemVer, and final release tags are `vX.Y.Z` on `main`.
 ### Added
 
 - Admin UI v1 for backup-account passwords: set/rotate, generate, and one-time display ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
+- Admin UI warning when the Nextcloud Windows-compatibility setting is disabled, with occ instructions ([#97](https://github.com/johkoenig/nextcloud-webdavbackup/issues/97))
 
 ### Changed
 

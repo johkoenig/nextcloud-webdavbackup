@@ -5,8 +5,10 @@
 
 <script setup>
 import { translate } from '@nextcloud/l10n'
+import { generateUrl } from '@nextcloud/router'
 import { computed, onMounted, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import {
 	generateAccountPassword,
@@ -18,6 +20,7 @@ import {
 const MIN_PASSWORD_LENGTH = 16
 const handle = ref('backup')
 const hasPassword = ref(false)
+const windowsCompatibility = ref(null)
 const statusLoaded = ref(false)
 const passwordInput = ref('')
 const secret = ref('')
@@ -32,6 +35,7 @@ const statusText = computed(() => {
 	}
 	return hasPassword.value ? t('Password is set') : t('No password set yet')
 })
+const adminOverviewUrl = generateUrl('/settings/admin/overview')
 
 function clearFeedback() {
 	errorMessage.value = ''
@@ -44,6 +48,7 @@ async function loadStatus() {
 		const status = await getSettingsStatus()
 		handle.value = status.handle
 		hasPassword.value = status.hasPassword
+		windowsCompatibility.value = status.windowsCompatibility
 		statusLoaded.value = true
 	} catch (error) {
 		errorMessage.value = settingsErrorMessage(error, t('Could not load the backup account status.'))
@@ -110,6 +115,28 @@ onMounted(loadStatus)
 		<p class="settings-hint">
 			{{ t('Configure the backup account used by external backup clients to pull data from this instance.') }}
 		</p>
+
+		<NcNoteCard v-if="windowsCompatibility === false"
+			data-testid="windows-compatibility-warning"
+			type="warning"
+			class="windows-compatibility-warning">
+			<p>{{ t('Windows-compatible filenames are not enforced on this Nextcloud instance.') }}</p>
+			<p>
+				{{ t('Users can create files with names that are invalid on Windows (for example "file:name.txt"). Such files appear in the backup tree and cause restore failures on Windows systems.') }}
+			</p>
+			<p>
+				{{ t('Enable the setting in') }}
+				<a :href="adminOverviewUrl">{{ t('Nextcloud administration settings') }}</a>
+				{{ t('or run:') }}
+			</p>
+			<p>
+				<code data-testid="windows-compatibility-occ">occ files:windows-compatible-filenames --enable</code>
+			</p>
+			<p>
+				{{ t('To rename existing invalid files, run:') }}
+				<code>occ files:sanitize-filenames</code>
+			</p>
+		</NcNoteCard>
 
 		<dl class="account-details">
 			<div class="account-row">
@@ -186,6 +213,24 @@ onMounted(loadStatus)
 .settings-hint {
 	color: var(--color-text-maxcontrast);
 	margin-bottom: 24px;
+}
+
+.windows-compatibility-warning {
+	margin-bottom: 24px;
+}
+
+.windows-compatibility-warning p {
+	margin: 0 0 8px;
+}
+
+.windows-compatibility-warning p:last-child {
+	margin-bottom: 0;
+}
+
+.windows-compatibility-warning code {
+	padding: 2px 6px;
+	background: var(--color-background-dark);
+	border-radius: var(--border-radius);
 }
 
 .account-details {
