@@ -120,8 +120,12 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   endpoints (status, set password with policy rejection, generate password). `tests/Unit/Settings/` covers the admin section and settings form.
   `tests/Integration/Account/BackupAccountListIntegrationTest.php` and `tests/Integration/Auth/BackupAccountAuthIntegrationTest.php` exercise the real
   `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. `tests/E2E/admin-settings.spec.js` covers the Vue admin UI on a
-  real NC 35 instance: rendering, status, generation, password set/rotation, minimum length and one-time secret display. The `admin-ui` job in
+  real NC 35 instance: rendering, status, generation, password set/rotation, minimum length and one-time secret display. The `ui-e2e` job in
   `.github/workflows/nextcloud.yml` runs it on the exact PR head; ESLint, Stylelint and the Vite build run in the Product `frontend` job.
+- [Issue #106](https://github.com/johkoenig/nextcloud-webdavbackup/issues/106): `build/test-instance/install-app.sh` is the shared exact-revision installer for
+  DAV, full-cycle, and UI provisioning. It copies all required app directories and runner-built assets and verifies SHA-256 provenance; `app-readiness.sh`
+  checks the app settings route, generated asset, and DAV response with bounded polling. The `ui-e2e` matrix runs on NC 34 and NC 35 with `fail-fast: false`,
+  exact app and pinned harness revisions, and always-on teardown and sanitized evidence.
 - [Issue #96](https://github.com/johkoenig/nextcloud-webdavbackup/issues/96): unit tests in `tests/Unit/Dav/` cover the shared `CaseCollisionGuard` (folder and
   file collisions, Unicode case folding, identical names, trailing-slash rendering) and its use in `HomeDirectoryNode` (nested full-path messages, path
   threading through the collection chain) and `FilesAppCollection` (user home colliding with the app manifest), plus the `DavInvoker` message pass-through while
@@ -133,7 +137,7 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   `windowsCompatibility` field for both the enabled and disabled states via a stubbed files `SettingsService`.
   `tests/Integration/Controller/SettingsControllerIntegrationTest.php` verifies the field is present and boolean against the real Nextcloud services.
   `tests/E2E/admin-settings.spec.js` covers the warning banner on a real NC 35 instance whose fresh install has Windows-compatible filenames disabled by
-  default: the banner is visible and shows the occ enable command. The `admin-ui` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head.
+  default: the banner is visible and shows the occ enable command. The `ui-e2e` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head.
 - [Issue #107](https://github.com/johkoenig/nextcloud-webdavbackup/issues/107): `tests/Unit/App.spec.js` and `tests/Unit/settingsApi.spec.js` run in Vitest with
   jsdom and Vue Test Utils. They cover password validation, URL generation with and without `OC.generateUrl`, successful and failed API responses,
   busy/duplicate-action prevention, and status, success, error, and one-time-secret transitions. `npm test` and `npm run test:coverage` run in the Product
@@ -195,10 +199,10 @@ the repository root unless noted.
   sole current known-unfixed finding is `elliptic` / `GHSA-848j-6mx2-7j84`, tracked by [#133](https://github.com/johkoenig/nextcloud-webdavbackup/issues/133);
   fix availability is re-evaluated on every run.
 - **Frontend gates** (Product / `frontend`): `npm ci`, `npm run lint`, `npm run stylelint`, `npm test`, `npm run test:coverage`, and `npm run build` verify the
-  Vue sources, unit behavior, and generated assets. The `admin-ui` suite in Nextcloud runs `npm run test:e2e -- --reporter=github,html` against NC 35 with
-  synthetic credentials. Its always-on artifact contains only the HTML report and diagnostics filtered by `build/test-instance/print-sanitized-log.sh`; traces,
-  screenshots, videos, raw logs, and request data are not uploaded. The job summary records the exact app SHA, server ref, NC version, Node version, and
-  Playwright version.
+  Vue sources, unit behavior, and generated assets. The `ui-e2e` matrix in Nextcloud runs `npm run test:e2e -- --reporter=github,html` against NC 34 and NC 35
+  with synthetic credentials. Its always-on artifact contains only the HTML report and diagnostics filtered by `build/test-instance/print-sanitized-log.sh`;
+  traces, screenshots, videos, raw logs, and request data are not uploaded. The job summary records the exact app SHA, server ref, NC version, Node version,
+  and Playwright version.
 - **Python contract and tool gates** (EG / `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
   `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): strict typing (mypy
   --strict), distinct return types, exception handling, assertion rigor, complete documentation, repository layout, and accompanying-code scope each run in

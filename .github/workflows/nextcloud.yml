@@ -42,7 +42,7 @@ jobs:
     if: always()
     needs:
       - phpunit
-      - admin-ui
+      - ui-e2e
       - encryption-test
       - full-cycle
     runs-on: ubuntu-24.04
@@ -222,7 +222,36 @@ jobs:
         run: |
           set -eu
           cp "harness/build/test-instance/${{ matrix.compose_file }}" "app/build/test-instance/${{ matrix.compose_file }}"
-          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh app/build/test-instance/print-sanitized-log.sh
+          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh app/build/test-instance/print-sanitized-log.sh app/build/test-instance/install-app.sh app/build/test-instance/app-readiness.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Build frontend assets on the runner
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Record frontend toolchain and asset evidence
+        working-directory: app
+        env:
+          APP_SHA: ${{ steps.revs.outputs.app_sha }}
+          HARNESS_SHA: ${{ steps.revs.outputs.harness_sha }}
+          NC_VERSION: ${{ matrix.nc }}
+        run: |
+          {
+            echo "app_sha=$APP_SHA"
+            echo "harness_sha=$HARNESS_SHA"
+            echo "nc_version=$NC_VERSION"
+            echo "node_version=$(node --version)"
+            echo "npm_version=$(npm --version)"
+            echo "frontend_asset_sha256=$(sha256sum js/webdavbackup-main.mjs | awk '{print $1}')"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Start Nextcloud ${{ matrix.nc }}
         working-directory: app/build/test-instance
@@ -323,7 +352,36 @@ jobs:
         run: |
           set -euo pipefail
           cp "harness/build/test-instance/${{ matrix.compose_file }}" "app/build/test-instance/${{ matrix.compose_file }}"
-          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh app/build/test-instance/print-sanitized-log.sh
+          chmod +x app/build/test-instance/setup.sh app/build/test-instance/regression-test.sh app/build/test-instance/print-sanitized-log.sh app/build/test-instance/install-app.sh app/build/test-instance/app-readiness.sh
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Build frontend assets on the runner
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Record frontend toolchain and asset evidence
+        working-directory: app
+        env:
+          APP_SHA: ${{ steps.revs.outputs.app_sha }}
+          HARNESS_SHA: ${{ steps.revs.outputs.harness_sha }}
+          NC_VERSION: ${{ matrix.nc }}
+        run: |
+          {
+            echo "app_sha=$APP_SHA"
+            echo "harness_sha=$HARNESS_SHA"
+            echo "nc_version=$NC_VERSION"
+            echo "node_version=$(node --version)"
+            echo "npm_version=$(npm --version)"
+            echo "frontend_asset_sha256=$(sha256sum js/webdavbackup-main.mjs | awk '{print $1}')"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install pinned rclone
         run: |
@@ -383,25 +441,49 @@ jobs:
         working-directory: app/build/test-instance
         run: docker compose -p "full-cycle-nc${{ matrix.nc }}" -f "${{ matrix.compose_file }}" down -v
 
-  admin-ui:
-    name: "admin UI Playwright NC 35"
+  ui-e2e:
+    name: "ui-e2e NC ${{ matrix.nc }}"
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nc: '34'
+            server_ref: stable34
+            port: 8080
+          - nc: '35'
+            server_ref: stable35
+            port: 8081
     steps:
+      - name: Resolve revisions
+        id: revs
+        env:
+          EVENT_APP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          echo "app_sha=${EVENT_APP_SHA}" >> "$GITHUB_OUTPUT"
+          echo "harness_sha=${PINNED_HARNESS_SHA}" >> "$GITHUB_OUTPUT"
       - name: Checkout server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: nextcloud/server
-          ref: stable35
+          ref: ${{ matrix.server_ref }}
           path: server
           submodules: true
       - name: Checkout app at exact revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          path: server/apps/${{ env.APP_NAME }}
+          ref: ${{ steps.revs.outputs.app_sha }}
+          path: app
+      - name: Checkout harness at pinned revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.revs.outputs.harness_sha }}
+          path: harness
       - name: Set up PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -416,25 +498,35 @@ jobs:
         with:
           node-version: "24.13.0"
           cache: npm
-          cache-dependency-path: server/apps/${{ env.APP_NAME }}/package-lock.json
+          cache-dependency-path: app/package-lock.json
       - name: Install app and frontend dependencies
-        working-directory: server/apps/${{ env.APP_NAME }}
+        working-directory: app
         run: |
           composer install --no-interaction --no-progress --prefer-dist
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
           npm run build
-      - name: Record admin UI evidence
-        working-directory: server/apps/${{ env.APP_NAME }}
+      - name: Run installer provenance negative control
+        run: app/build/test-instance/install-app.sh --self-test
+      - name: Install exact app into the server
+        run: app/build/test-instance/install-app.sh --destination "server/apps/${APP_NAME}" app "${APP_NAME}"
+      - name: Record exact revisions and tool evidence
+        working-directory: app
         env:
-          APP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          APP_SHA: ${{ steps.revs.outputs.app_sha }}
+          HARNESS_SHA: ${{ steps.revs.outputs.harness_sha }}
+          NC_VERSION: ${{ matrix.nc }}
+          SERVER_REF: ${{ matrix.server_ref }}
         run: |
           {
             echo "app_sha=$APP_SHA"
-            echo "server_ref=stable35"
-            echo "nc_version=35"
+            echo "harness_sha=$HARNESS_SHA"
+            echo "nc_version=$NC_VERSION"
+            echo "server_ref=$SERVER_REF"
             echo "node_version=$(node --version)"
+            echo "npm_version=$(npm --version)"
             echo "playwright_version=$(npx playwright --version)"
+            echo "frontend_asset_sha256=$(sha256sum js/webdavbackup-main.mjs | awk '{print $1}')"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Install Nextcloud with SQLite
         working-directory: server
@@ -445,11 +537,11 @@ jobs:
             --database-name=nextcloud \
             --admin-user=admin \
             --admin-pass=admin
-      - name: Enable app and verify readiness
+      - name: Enable app and verify registration
         working-directory: server
         run: |
-          php occ app:enable --force ${{ env.APP_NAME }}
-          php occ app:list --enabled | grep -q '${{ env.APP_NAME }}'
+          php occ app:enable --force "$APP_NAME"
+          php occ app:list --enabled | grep -q "$APP_NAME"
           php occ config:system:set trusted_domains 0 --value=127.0.0.1
       - name: Start Nextcloud
         working-directory: server
@@ -462,22 +554,14 @@ jobs:
           }
           require __DIR__ . '/index.php';
           PHP
-          php -S 127.0.0.1:8080 router.php > /tmp/webdavbackup-admin-ui-server.log 2>&1 &
-          echo $! > /tmp/webdavbackup-admin-ui-server.pid
-      - name: Wait for Nextcloud
-        run: |
-          for i in $(seq 1 60); do
-            if curl -fsS -o /dev/null http://127.0.0.1:8080/login; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "Nextcloud did not become ready"
-          exit 1
+          php -S 127.0.0.1:${{ matrix.port }} router.php > /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server.log 2>&1 &
+          echo $! > /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server.pid
+      - name: Wait for app readiness
+        run: app/build/test-instance/app-readiness.sh "http://127.0.0.1:${{ matrix.port }}" "$APP_NAME"
       - name: Run admin UI E2E tests
-        working-directory: server/apps/${{ env.APP_NAME }}
+        working-directory: app
         env:
-          NC_URL: http://127.0.0.1:8080
+          NC_URL: http://127.0.0.1:${{ matrix.port }}
           NC_ADMIN_USER: admin
           NC_ADMIN_PASSWORD: admin
           PLAYWRIGHT_HTML_OPEN: never
@@ -486,20 +570,20 @@ jobs:
         if: failure()
         working-directory: server
         run: |
-          diagnostics="apps/$APP_NAME/test-results/sanitized-diagnostics.txt"
+          diagnostics="../app/test-results/sanitized-diagnostics.txt"
           mkdir -p "$(dirname "$diagnostics")"
           : > "$diagnostics"
           if [ -f data/nextcloud.log ]; then
-            tail -n 100 data/nextcloud.log > /tmp/webdavbackup-admin-ui-nextcloud.log
-            if apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-nextcloud.log > /tmp/webdavbackup-admin-ui-nextcloud-sanitized.log; then
-              cat /tmp/webdavbackup-admin-ui-nextcloud-sanitized.log >> "$diagnostics"
+            tail -n 100 data/nextcloud.log > /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-nextcloud.log
+            if ../app/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-nextcloud.log > /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-nextcloud-sanitized.log; then
+              cat /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-nextcloud-sanitized.log >> "$diagnostics"
             else
               echo "Nextcloud log suppressed because sensitive material was detected." >> "$diagnostics"
             fi
           fi
-          if [ -f /tmp/webdavbackup-admin-ui-server.log ]; then
-            if apps/$APP_NAME/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-admin-ui-server.log > /tmp/webdavbackup-admin-ui-server-sanitized.log; then
-              cat /tmp/webdavbackup-admin-ui-server-sanitized.log >> "$diagnostics"
+          if [ -f /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server.log ]; then
+            if ../app/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server.log > /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server-sanitized.log; then
+              cat /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server-sanitized.log >> "$diagnostics"
             else
               echo "Server log suppressed because sensitive material was detected." >> "$diagnostics"
             fi
@@ -509,15 +593,15 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: admin-ui-playwright-evidence
+          name: ui-e2e-nc${{ matrix.nc }}-playwright-evidence
           path: |
-            server/apps/${{ env.APP_NAME }}/playwright-report/
-            server/apps/${{ env.APP_NAME }}/test-results/sanitized-diagnostics.txt
+            app/playwright-report/
+            app/test-results/sanitized-diagnostics.txt
           if-no-files-found: error
           retention-days: 7
       - name: Stop Nextcloud
         if: always()
         run: |
-          if [ -f /tmp/webdavbackup-admin-ui-server.pid ]; then
-            kill "$(cat /tmp/webdavbackup-admin-ui-server.pid)" 2>/dev/null || true
+          if [ -f /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server.pid ]; then
+            kill "$(cat /tmp/webdavbackup-ui-e2e-nc${{ matrix.nc }}-server.pid)" 2>/dev/null || true
           fi

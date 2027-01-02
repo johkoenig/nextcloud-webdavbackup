@@ -14,7 +14,7 @@
 #
 # Every container start RESETS the instance completely: the wrapper wipes
 # /var/www/html (config, data incl. the SQLite file, apps), the image
-# entrypoint reinstalls, the app is cloned fresh from APP_BRANCH, and
+# entrypoint reinstalls, the app is fetched fresh from an exact APP_SHA, and
 # certificate, users and dummy files are recreated. Each start therefore
 # takes several minutes until the server responds. Set WDB_NO_RESET=1 to
 # keep existing state (troubleshooting).
@@ -23,7 +23,7 @@
 # variants can run side by side. 34080 = HTTP, 34443 = HTTPS.
 #
 # Adjust before use (lines marked <==); details in ../README.md:
-#   1) optional     : BACKUP_PASSWORD, APP_BRANCH, NC_ENCRYPTION_MODE
+#   1) optional     : BACKUP_PASSWORD, APP_SHA, NC_ENCRYPTION_MODE
 #
 # The self-signed certificate uses the fixed test name example.com on
 # purpose: no personal infrastructure data (hostname, domain, IP) in this
@@ -46,14 +46,14 @@ services:
       - "NEXTCLOUD_ADMIN_PASSWORD=admin" # synthetic test credentials
       # --- main adjustments: ---
       - "NC_PORT=34443" # info display only, must match the HTTPS host port above
-      - "APP_BRANCH=main" # <== optional: other branch or tag to test
+      - "APP_SHA=" # <== required exact commit unless APP_SOURCE_PATH is set
       # --- fine tuning (defaults fit the test): ---
       - "WDB_NO_RESET=0" # 1 = keep state instead of reset (troubleshooting)
       - "NC_TRUSTED_DOMAINS=*" # '*' = allow every host for this local test
       - "NC_ENCRYPTION_MODE=master" # none | master | per-user
       - "BACKUP_HANDLE=backup" # credentials for the WebDAV backup endpoint
       - "BACKUP_PASSWORD=backup-test-password" # <== optional: change
-      - "APP_SOURCE_PATH=" # optional: mounted folder with app sources instead of git clone
+      - "APP_SOURCE_PATH=" # optional: mounted folder with app sources instead of exact-SHA fetch
     volumes:
       - "nc-data:/var/www/html"
       # Optional instead of cloning: mount a local app source directory and set
@@ -152,15 +152,17 @@ services:
             cp -a "$$APP_SOURCE_PATH/." /tmp/wdb-src/
             src=/tmp/wdb-src
           else
-            log "cloning app repo, branch $$APP_BRANCH ..."
-            if ! git clone --depth 1 --branch "$$APP_BRANCH" \
-              https://github.com/johkoenig/nextcloud-webdavbackup.git /tmp/wdb-src; then
-              err "clone failed - check APP_BRANCH and repository visibility"
+            if [ -z "$${APP_SHA:-}" ]; then
+              err "set APP_SHA to an exact commit or APP_SOURCE_PATH to a mounted app source"
+            fi
+            log "fetching app repo at exact commit $$APP_SHA ..."
+            if ! git init /tmp/wdb-src || ! git -C /tmp/wdb-src remote add origin https://github.com/johkoenig/nextcloud-webdavbackup.git || ! git -C /tmp/wdb-src fetch --depth 1 origin "$$APP_SHA" || ! git -C /tmp/wdb-src checkout --detach FETCH_HEAD; then
+              err "fetch failed - check APP_SHA and repository visibility"
             fi
             if [ -f /tmp/wdb-src/appinfo/info.xml ]; then
               src=/tmp/wdb-src
             else
-              err "clone failed - check APP_BRANCH and repository visibility"
+              err "fetch failed - check APP_SHA and repository visibility"
               exit 1
             fi
           fi

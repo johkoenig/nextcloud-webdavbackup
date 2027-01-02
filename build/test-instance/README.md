@@ -12,9 +12,14 @@ are pinned by digest.
 
 The pipeline uses `docker-compose.nc34.yml` for NC 34 on port 8080 and `docker-compose.nc35.yml` for NC 35 on port 8081. Workflows copy these files from the
 revision pinned in `PINNED_HARNESS_SHA`; rename them only together with a coordinated pin update. The harness also contains `setup.sh`, `regression-test.sh`,
-and `print-sanitized-log.sh`.
+`install-app.sh`, `app-readiness.sh`, and `print-sanitized-log.sh`. Build the frontend assets on the runner or development machine with `npm ci` and
+`npm run build` before running the regression suite. `install-app.sh` copies the complete app revision, including `templates/`, `img/`, and generated `js/` and
+`css/` assets, and verifies SHA-256 provenance before tests start. Run `install-app.sh --self-test` for its deliberate-mismatch negative control.
 
 ### Usage
+
+Run `npm ci` and `npm run build` from the repository root first so the exact app checkout contains its generated frontend assets. Then run the suite from
+`build/test-instance/`.
 
 NC 34:
 
@@ -75,16 +80,16 @@ directory are required.
 - NC 34: `local-docker/docker-compose.nc34.yml`, HTTP port 34080, HTTPS port 34443.
 - NC 35: `local-docker/docker-compose.nc35.yml`, HTTP port 35080, HTTPS port 35443.
 
-Both variants run one `nextcloud` container with a SQLite database and one volume. `APP_BRANCH` defaults to `main`, so a fresh start installs the latest app
-revision from the selected branch. Every container start resets the instance completely: configuration, data including the SQLite file, apps, certificate,
-users, and dummy files are recreated. Set `WDB_NO_RESET=1` only for troubleshooting without a reset.
+Both variants run one `nextcloud` container with a SQLite database and one volume. Set `APP_SHA` to an exact commit, or mount an app source with
+`APP_SOURCE_PATH`; mutable branch-name provisioning is not used. Every container start resets the instance completely: configuration, data including the SQLite
+file, apps, certificate, users, and dummy files are recreated. Set `WDB_NO_RESET=1` only for troubleshooting without a reset.
 
 Provisioning installs the app's PHP sources, templates, and generated frontend assets. If the selected source does not contain built assets, the container
 builds them with Node.js 24.13.0 (x64 and arm64 archives pinned by SHA-256), `npm ci`, and `npm run build` in a writable temporary copy. A read-only
 `APP_SOURCE_PATH` mount is therefore supported; the build does not write to the mounted source. Provisioning stops on the first error and does not start Apache
 with a partially installed app or missing frontend assets.
 
-The repository is public; the deployment clones the selected branch without authentication.
+The repository is public; the deployment fetches the exact commit without authentication.
 
 Deploy NC 34 from the directory containing the downloaded file:
 
