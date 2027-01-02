@@ -23,7 +23,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   for asset in appinfo/info.xml js/webdavbackup-main.mjs css/webdavbackup-main.css; do
     printf 'synthetic %s\n' "$asset" > "$self_test_source/$asset"
   done
-  "$0" --destination "$self_test_destination" "$self_test_source"
+  "$0" --destination "$self_test_destination" "$self_test_source" webdavbackup
   printf 'deliberate synthetic mismatch\n' > "$self_test_destination/js/webdavbackup-main.mjs"
   if "$0" --verify --destination "$self_test_destination" "$self_test_source" >/dev/null 2>&1; then
     echo "FAIL: provenance negative control accepted a mismatch" >&2
@@ -37,6 +37,7 @@ mode=install
 container=""
 destination=""
 app_name=webdavbackup
+app_name_explicit=0
 source_dir=""
 
 while [[ $# -gt 0 ]]; do
@@ -55,14 +56,19 @@ while [[ $# -gt 0 ]]; do
       ;;
     --app)
       app_name="${2:?--app requires a value}"
+      app_name_explicit=1
       shift 2
       ;;
     *)
-      if [[ -n "$source_dir" ]]; then
+      if [[ -z "$source_dir" ]]; then
+        source_dir="$1"
+      elif [[ "$app_name_explicit" -eq 0 ]]; then
+        app_name="$1"
+        app_name_explicit=1
+      else
         echo "Usage: install-app.sh [--verify] (--container ID | --destination DIR) APP_SOURCE_DIR [APP_NAME]" >&2
         exit 2
       fi
-      source_dir="$1"
       shift
       ;;
   esac
