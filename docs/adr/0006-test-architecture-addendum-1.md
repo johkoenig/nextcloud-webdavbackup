@@ -6,7 +6,8 @@
 
 - Status: accepted
 - Date: 2027-01-02
-- Issue: [#110](https://github.com/johkoenig/nextcloud-webdavbackup/issues/110), with implementation siblings
+- Issue: [#104](https://github.com/johkoenig/nextcloud-webdavbackup/issues/104) (umbrella),
+  [#110](https://github.com/johkoenig/nextcloud-webdavbackup/issues/110), with implementation siblings
   [#105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105) through [#109](https://github.com/johkoenig/nextcloud-webdavbackup/issues/109)
 
 ## Context
