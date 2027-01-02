@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Dav;
 
+use OCA\WebdavBackup\Dav\CaseInsensitiveNameCollision;
 use OCA\WebdavBackup\Dav\FilesAppCollection;
+use OCA\WebdavBackup\Dav\HomeDirectoryNode;
 use OCA\WebdavBackup\Dav\InvalidExposedHomeUsersConfiguration;
 use OCA\WebdavBackup\Dav\ManifestNode;
 use OCA\WebdavBackup\Dav\UserHomeCollection;
@@ -54,7 +56,7 @@ final class FilesAppCollectionTest extends TestCase {
             return $folder;
         });
 
-        return new FilesAppCollection($config, $rootFolder, $userManager);
+        return new FilesAppCollection($config, $rootFolder, $userManager, FilesAppCollection::NAME);
     }
 
     public function testListsManifestAndConfiguredHomesAndSkipsDeletedAndDisabledUsers(): void {
@@ -94,5 +96,60 @@ final class FilesAppCollectionTest extends TestCase {
 
     public function testAppName(): void {
         self::assertSame('files', $this->makeCollection('')->getName());
+    }
+
+    public function testUserHomeNameCollidingWithAppManifestFailsClosed(): void {
+        $config = $this->createStub(IAppConfig::class);
+        $config->method('getValueString')->willReturnMap([
+            ['webdavbackup', 'exposed_home_users', '', false, '["Manifest.JSON"]'],
+        ]);
+
+        $userManager = $this->createStub(IUserManager::class);
+        $user = $this->createStub(IUser::class);
+        $user->method('isEnabled')->willReturn(true);
+        $userManager->method('get')->willReturn($user);
+
+        $rootFolder = $this->createStub(IRootFolder::class);
+        $rootFolder->method('getUserFolder')->willReturn($this->createStub(Folder::class));
+
+        $collection = new FilesAppCollection($config, $rootFolder, $userManager, FilesAppCollection::NAME);
+
+        $this->expectException(CaseInsensitiveNameCollision::class);
+        $this->expectExceptionMessage('files/manifest.json');
+        $this->expectExceptionMessage('files/Manifest.JSON/');
+        $collection->getChildren();
+    }
+
+    public function testUserHomeCollisionMessageCarriesTheFullThreadedPath(): void {
+        $config = $this->createStub(IAppConfig::class);
+        $config->method('getValueString')->willReturnMap([
+            ['webdavbackup', 'exposed_home_users', '', false, '["alice"]'],
+        ]);
+
+        $userManager = $this->createStub(IUserManager::class);
+        $user = $this->createStub(IUser::class);
+        $user->method('isEnabled')->willReturn(true);
+        $userManager->method('get')->willReturn($user);
+
+        $collidingA = $this->createStub(Folder::class);
+        $collidingA->method('getName')->willReturn('Documents');
+        $collidingB = $this->createStub(Folder::class);
+        $collidingB->method('getName')->willReturn('documents');
+        $homeFolder = $this->createStub(Folder::class);
+        $homeFolder->method('getDirectoryListing')->willReturn([$collidingA, $collidingB]);
+
+        $rootFolder = $this->createStub(IRootFolder::class);
+        $rootFolder->method('getUserFolder')->willReturn($homeFolder);
+
+        $collection = new FilesAppCollection($config, $rootFolder, $userManager, FilesAppCollection::NAME);
+        $userHome = $collection->getChildren()[1];
+        self::assertInstanceOf(UserHomeCollection::class, $userHome);
+
+        $dataNode = $userHome->getChildren()[0];
+        self::assertInstanceOf(HomeDirectoryNode::class, $dataNode);
+        $this->expectException(CaseInsensitiveNameCollision::class);
+        $this->expectExceptionMessage('files/alice/data/Documents/');
+        $this->expectExceptionMessage('files/alice/data/documents/');
+        $dataNode->getChildren();
     }
 }

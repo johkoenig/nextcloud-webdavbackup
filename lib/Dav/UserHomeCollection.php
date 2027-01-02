@@ -31,12 +31,14 @@ final class UserHomeCollection extends DAV\Collection {
      * @param Folder $folder Nextcloud home folder exposed as native backup content
      * @param string $displayName Nextcloud user ID used as the DAV collection name
      * @param IAppConfig $config Nextcloud configuration used by default collaborators
+     * @param string $path DAV path of this collection relative to the backup root, without trailing slash
      * @param ManifestGenerator|null $manifestGenerator Optional shared generator for consistent timestamps
      */
     public function __construct(
         private readonly Folder $folder,
         private readonly string $displayName,
         private readonly IAppConfig $config,
+        private readonly string $path,
         ?ManifestGenerator $manifestGenerator = null,
     ) {
         $this->manifestGenerator = $manifestGenerator ?? new ManifestGenerator($config);
@@ -66,7 +68,7 @@ final class UserHomeCollection extends DAV\Collection {
             $this->manifestGenerator->getLastModified(),
         );
         return [
-            new HomeDirectoryNode($this->folder, 'data', $this->config),
+            new HomeDirectoryNode($this->folder, 'data', $this->config, $this->path . '/data'),
             $manifest,
         ];
     }

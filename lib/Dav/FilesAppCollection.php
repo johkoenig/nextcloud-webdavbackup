@@ -26,6 +26,9 @@ use Sabre\DAV;
  * silently producing an incomplete backup tree.
  */
 final class FilesAppCollection extends DAV\Collection {
+    /** DAV collection name and tree path segment of the files application. */
+    public const string NAME = 'files';
+
     /** Backward-compatible alias for the domain configuration key. */
     public const string CONFIG_KEY_EXPOSED_HOME_USERS = ExposedHomeUsers::CONFIG_KEY;
 
@@ -49,6 +52,7 @@ final class FilesAppCollection extends DAV\Collection {
      * @param IAppConfig $config Nextcloud application configuration reader
      * @param IRootFolder $rootFolder Nextcloud root folder used to resolve user homes
      * @param IUserManager $userManager Nextcloud user manager used for enabled-user checks
+     * @param string $path DAV path of this collection relative to the backup root, without trailing slash
      * @param ManifestGenerator|null $manifestGenerator Optional shared generator for consistent timestamps
      * @param ExposedHomeUsers|null $exposedHomeUsers Optional validating configuration reader
      */
@@ -56,6 +60,7 @@ final class FilesAppCollection extends DAV\Collection {
         private readonly IAppConfig $config,
         private readonly IRootFolder $rootFolder,
         private readonly IUserManager $userManager,
+        private readonly string $path,
         ?ManifestGenerator $manifestGenerator = null,
         ?ExposedHomeUsers $exposedHomeUsers = null,
     ) {
@@ -70,7 +75,7 @@ final class FilesAppCollection extends DAV\Collection {
      */
     #[\Override]
     public function getName(): string {
-        return 'files';
+        return self::NAME;
     }
 
     /**
@@ -78,11 +83,12 @@ final class FilesAppCollection extends DAV\Collection {
      *
      * @return list<DAV\Node> Manifest node followed by exposed user-home collections
      * @throws InvalidExposedHomeUsersConfiguration When exposed_home_users contains invalid configuration
+     * @throws CaseInsensitiveNameCollision When a user home name collides with the app manifest on case-insensitive filesystems
      */
     #[\Override]
     public function getChildren(): array {
-        $children = [];
         $userFolders = [];
+        $userHomes = [];
         foreach (ManifestErrorTranslator::exposedHomeUserIds($this->exposedHomeUsers) as $uid) {
             $user = $this->userManager->get($uid);
             if (!$user instanceof IUser || $user->isEnabled() !== true) {
@@ -94,12 +100,17 @@ final class FilesAppCollection extends DAV\Collection {
                 continue;
             }
             $userFolders[$uid] = $folder;
-            $children[] = new UserHomeCollection($folder, $uid, $this->config, $this->manifestGenerator);
+            $userHomes[] = new UserHomeCollection($folder, $uid, $this->config, $this->path . '/' . $uid, $this->manifestGenerator);
         }
         $manifest = new ManifestNode(
-            fn (): string => ManifestErrorTranslator::app($this->manifestGenerator, 'files', $userFolders),
+            fn (): string => ManifestErrorTranslator::app($this->manifestGenerator, self::NAME, $userFolders),
             $this->manifestGenerator->getLastModified(),
         );
-        return [$manifest, ...$children];
+        $entries = [['name' => $manifest->getName(), 'collection' => false]];
+        foreach ($userHomes as $home) {
+            $entries[] = ['name' => $home->getName(), 'collection' => true];
+        }
+        CaseCollisionGuard::assertNoCollisions($entries, $this->path);
+        return [$manifest, ...$userHomes];
     }
 }

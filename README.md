@@ -99,6 +99,12 @@ list. These files are not part of a usable content backup. If Nextcloud cannot o
 DAV error instead of emitting an invalid response. The long-term recovery design is tracked in
 [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
 
+When two sibling entries in one folder differ only by letter case (for example `Documents/` and `documents/`), the backup tree fails closed: every PROPFIND,
+GET, or HEAD at or below the colliding collection returns HTTP 403 with a DAV error message that names both colliding paths relative to the backup root (for
+example `files/<user-id>/data/Documents/` and `files/<user-id>/data/documents/`) and asks to resolve the collision manually before backup. This prevents silent
+data loss when restoring to a case-insensitive filesystem (Windows, default macOS). Manifests are unaffected because they use O(1) folder metadata. The decision
+is recorded in [ADR-0012](docs/adr/0012-fail-closed-case-insensitive-collisions.md) ([#96](https://github.com/johkoenig/nextcloud-webdavbackup/issues/96)).
+
 The endpoint runs through Nextcloud's `remote.php` entry point, which bootstraps the server without running the core login handling. This is required because
 the core would otherwise reject the app-specific Basic Auth credentials with a 401 before routing
 ([#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23)). The service registration is declared in `appinfo/info.xml`

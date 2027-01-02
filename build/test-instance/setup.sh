@@ -122,6 +122,30 @@ for i in 1 2 3; do
     fail "could not initialize the synthetic user session (HTTP $code)"
   fi
 
+  # Remove any pre-existing case-variant of the documents fixture folder so the
+  # synthetic fixture stays free of case-insensitive name collisions. The backup
+  # tree fails closed on such collisions (issue #96), and the test instance must
+  # not accidentally contain one (the pinned image may provision a case-variant
+  # of the fixture folder).
+  listing=$(curl -s --max-time 20 -u "$auth" -X PROPFIND -H 'Depth: 1' \
+    -H 'Content-Type: application/xml; charset=utf-8' \
+    --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
+    "$user_base/")
+  variants=$(printf '%s' "$listing" | python3 -c '
+import re, sys
+xml = sys.stdin.read()
+for href in re.findall(r"<d:href>([^<]+)</d:href>", xml):
+    name = href.rstrip("/").rsplit("/", 1)[-1]
+    if name.lower() == "documents" and name != "documents":
+        print(name)
+')
+  for variant in $variants; do
+    code=$(curl -s --max-time 20 -u "$auth" -X DELETE -o /dev/null -w '%{http_code}' "$user_base/$variant")
+    if [[ "$code" != "204" ]]; then
+      fail "could not remove pre-existing case-variant collection $variant (HTTP $code)"
+    fi
+  done
+
   code=$(curl -s --max-time 20 -u "$auth" -X MKCOL \
     -o /dev/null -w '%{http_code}' "$user_base/documents")
   if [[ "$code" != "201" && "$code" != "405" ]]; then

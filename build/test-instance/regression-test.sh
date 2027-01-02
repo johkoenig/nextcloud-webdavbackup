@@ -1254,6 +1254,58 @@ if [[ "$encryption_mode" != "per-user" ]]; then
 fi
 record_measurement "deleted home: user, direct file URL, and manifest are not exposed after deletion"
 
+echo "=== Case-insensitive name collisions fail closed (issue #96) ==="
+# Negative control: a case-variant sibling (Documents vs documents) must make
+# every PROPFIND at or below the colliding collection fail closed with HTTP 403
+# and name both colliding DAV paths (ADR-0012). The fixture is created through
+# the synthetic user's own WebDAV and removed again so later checks stay clean.
+collision_user_base="http://localhost:${port}/remote.php/dav/files/testuser1"
+collision_user_auth='testuser1:testuser1-pass'
+
+code=$(curl -s --max-time 15 -u "$collision_user_auth" -X MKCOL \
+  -o /dev/null -w '%{http_code}' "$collision_user_base/Documents")
+if [[ "$code" != "201" && "$code" != "405" ]]; then
+  fail "could not create the synthetic case-colliding collection (HTTP $code)"
+fi
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
+  -H 'Content-Type: application/xml; charset=utf-8' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
+  -o /tmp/regression-collision.xml -w '%{http_code}' "$base/files/testuser1/data/")
+assert_no_server_error "$code" "case-colliding data PROPFIND"
+assert_status 403 "$code" "case-colliding data PROPFIND fails closed"
+if ! grep -q 'Case-insensitive name collision detected' /tmp/regression-collision.xml; then
+  fail "case-colliding data PROPFIND did not return the collision error message"
+fi
+if ! grep -q 'files/testuser1/data/Documents/' /tmp/regression-collision.xml; then
+  fail "case-colliding data PROPFIND did not name the first colliding path"
+fi
+if ! grep -q 'files/testuser1/data/documents/' /tmp/regression-collision.xml; then
+  fail "case-colliding data PROPFIND did not name the second colliding path"
+fi
+record_measurement "case-insensitive collision: HTTP 403 naming both colliding DAV paths"
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
+  -H 'Content-Type: application/xml; charset=utf-8' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
+  -o /dev/null -w '%{http_code}' "$base/files/testuser1/data/Documents/")
+assert_no_server_error "$code" "case-colliding nested PROPFIND"
+assert_status 403 "$code" "case-colliding nested PROPFIND fails closed"
+
+code=$(curl -s --max-time 15 -u "$collision_user_auth" -X DELETE \
+  -o /dev/null -w '%{http_code}' "$collision_user_base/Documents")
+if [[ "$code" != "204" ]]; then
+  fail "could not remove the synthetic case-colliding collection (HTTP $code)"
+fi
+
+code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 1' \
+  -H 'Content-Type: application/xml; charset=utf-8' \
+  --data-binary '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><prop><displayname/></prop></propfind>' \
+  -o /dev/null -w '%{http_code}' "$base/files/testuser1/data/")
+assert_no_server_error "$code" "recovered data PROPFIND"
+assert_status 207 "$code" "data PROPFIND recovers after collision removal"
+record_measurement "case-insensitive collision: tree recovers after manual resolution"
+
 echo "=== Invalid exposed-home configuration fails closed ==="
 # This is the single intentional 5xx negative control. Every valid-config check
 # above still forbids 5xx; invalid configuration must never become an empty or
