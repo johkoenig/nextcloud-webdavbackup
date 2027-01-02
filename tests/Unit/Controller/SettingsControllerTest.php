@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Unit\Controller;
 
+use OCA\Files\Service\SettingsService as FilesSettingsService;
 use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\Account\PasswordGenerator;
 use OCA\WebdavBackup\Account\PasswordPolicy;
@@ -32,6 +33,7 @@ final class SettingsControllerTest extends TestCase {
      * @param IHasher|null $hasher Optional password hasher stub
      * @param IEventDispatcher|null $dispatcher Optional event dispatcher stub
      * @param ISecureRandom|null $random Optional secure-random stub
+     * @param FilesSettingsService|null $filesSettings Optional files-settings stub
      * @return SettingsController Controller wired with the supplied collaborators
      */
 	private function makeController(
@@ -40,12 +42,14 @@ final class SettingsControllerTest extends TestCase {
 		?IHasher $hasher = null,
 		?IEventDispatcher $dispatcher = null,
 		?ISecureRandom $random = null,
+		?FilesSettingsService $filesSettings = null,
 	): SettingsController {
 		$config ??= $this->createStub(IAppConfig::class);
 		$request ??= $this->createStub(IRequest::class);
 		$hasher ??= $this->createStub(IHasher::class);
 		$dispatcher ??= $this->createStub(IEventDispatcher::class);
 		$random ??= $this->createStub(ISecureRandom::class);
+		$filesSettings ??= $this->createStub(FilesSettingsService::class);
 		return new SettingsController(
 			'webdavbackup',
 			$request,
@@ -53,6 +57,7 @@ final class SettingsControllerTest extends TestCase {
 			new PasswordPolicy($dispatcher),
 			new PasswordGenerator($random),
 			$hasher,
+			$filesSettings,
 		);
 	}
 
@@ -87,6 +92,22 @@ final class SettingsControllerTest extends TestCase {
 		$data = $controller->status()->getData();
 		self::assertSame('backup', $data['handle']);
 		self::assertFalse($data['hasPassword']);
+	}
+
+	public function testStatusReportsWindowsCompatibilityEnabled(): void {
+		$filesSettings = $this->createStub(FilesSettingsService::class);
+		$filesSettings->method('hasFilesWindowsSupport')->willReturn(true);
+		$controller = $this->makeController(filesSettings: $filesSettings);
+		$data = $controller->status()->getData();
+		self::assertTrue($data['windowsCompatibility']);
+	}
+
+	public function testStatusReportsWindowsCompatibilityDisabled(): void {
+		$filesSettings = $this->createStub(FilesSettingsService::class);
+		$filesSettings->method('hasFilesWindowsSupport')->willReturn(false);
+		$controller = $this->makeController(filesSettings: $filesSettings);
+		$data = $controller->status()->getData();
+		self::assertFalse($data['windowsCompatibility']);
 	}
 
 	public function testSetPasswordRejectsMissingPassword(): void {

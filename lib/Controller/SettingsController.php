@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Controller;
 
+use OCA\Files\Service\SettingsService as FilesSettingsService;
 use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\Account\PasswordGenerator;
 use OCA\WebdavBackup\Account\PasswordPolicy;
@@ -20,18 +21,26 @@ use OCP\IRequest;
 use OCP\Security\IHasher;
 
 /**
- * API endpoints backing the admin settings page (issue #91).
+ * API endpoints backing the admin settings page (issues #91, #97).
  *
  * All endpoints require an authenticated Nextcloud administrator with a valid
  * CSRF token (app framework defaults; no @NoAdminRequired / @NoCSRFRequired).
  * Secrets are never logged and never returned except exactly once directly
  * after being set or generated.
  *
+ * The Windows-compatibility status is read through the files app's
+ * SettingsService, the same canonical source used by the `occ
+ * files:windows-compatible-filenames` command and the Nextcloud administration
+ * UI. There is no OCP API exposing the derived boolean; the files app is a
+ * core app present on every supported Nextcloud version (34–35), and the
+ * method has been stable across that window.
+ *
  * @api Instantiated by the Nextcloud DI container.
  */
 final class SettingsController extends Controller {
 	/**
-	 * Creates the admin API with its account, policy, generator, and hash collaborators.
+	 * Creates the admin API with its account, policy, generator, hash, and
+	 * files-settings collaborators.
 	 *
 	 * @param string $appName Nextcloud application ID passed to the framework controller
 	 * @param IRequest $request Current admin request used for parameters and CSRF checks
@@ -39,6 +48,7 @@ final class SettingsController extends Controller {
 	 * @param PasswordPolicy $passwordPolicy Validator for administrator-supplied passwords
 	 * @param PasswordGenerator $passwordGenerator Secure generator for one-time passwords
 	 * @param IHasher $hasher Nextcloud hash boundary used before persistence
+	 * @param FilesSettingsService $filesSettingsService Canonical reader for the Nextcloud Windows-compatibility setting
 	 */
 	public function __construct(
 		string $appName,
@@ -47,20 +57,23 @@ final class SettingsController extends Controller {
 		private readonly PasswordPolicy $passwordPolicy,
 		private readonly PasswordGenerator $passwordGenerator,
 		private readonly IHasher $hasher,
+		private readonly FilesSettingsService $filesSettingsService,
 	) {
 		parent::__construct($appName, $request);
 	}
 
 	/**
-	 * Returns whether the M1 backup account currently has a password set.
+	 * Returns the backup account state and the Windows-compatibility setting.
 	 *
-	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, hasPassword: bool}, array{}>
-	 *          Current handle and whether a password hash is configured.
+	 * @return JSONResponse<Http::STATUS_OK, array{handle: string, hasPassword: bool, windowsCompatibility: bool}, array{}>
+	 *          Current handle, whether a password hash is configured, and whether
+	 *          Nextcloud enforces Windows-compatible filenames.
 	 */
 	public function status(): JSONResponse {
 		return new JSONResponse([
 			'handle' => BackupAccountList::M1_HANDLE,
 			'hasPassword' => $this->accountList->findByHandle(BackupAccountList::M1_HANDLE) !== null,
+			'windowsCompatibility' => $this->filesSettingsService->hasFilesWindowsSupport(),
 		]);
 	}
 
