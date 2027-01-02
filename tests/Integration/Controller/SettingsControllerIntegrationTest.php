@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\WebdavBackup\Tests\Integration\Controller;
 
+use OCA\Files\Service\SettingsService as FilesSettingsService;
 use OCA\WebdavBackup\Account\BackupAccountList;
 use OCA\WebdavBackup\AppInfo\Application;
 use OCA\WebdavBackup\Controller\SettingsController;
@@ -65,6 +66,7 @@ final class SettingsControllerIntegrationTest extends TestCase {
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordPolicy::class),
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordGenerator::class),
 			$this->hasher,
+			\OCP\Server::get(FilesSettingsService::class),
 		);
 	}
 
@@ -81,6 +83,14 @@ final class SettingsControllerIntegrationTest extends TestCase {
 		self::assertFalse($data['hasPassword']);
 	}
 
+	public function testStatusReportsWindowsCompatibilityAsBool(): void {
+		$response = $this->controller->status();
+		self::assertSame(Http::STATUS_OK, $response->getStatus());
+		$data = $response->getData();
+		self::assertArrayHasKey('windowsCompatibility', $data);
+		self::assertIsBool($data['windowsCompatibility']);
+	}
+
 	public function testStatusReportsPasswordAfterSetPassword(): void {
 		// First set a password via the controller.
 		$password = 'integration-test-password-16'; // secrets-scan: allow (synthetic fixture)
@@ -94,6 +104,7 @@ final class SettingsControllerIntegrationTest extends TestCase {
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordPolicy::class),
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordGenerator::class),
 			$this->hasher,
+			\OCP\Server::get(FilesSettingsService::class),
 		);
 		$setResponse = $controller->setPassword();
 		self::assertSame(Http::STATUS_OK, $setResponse->getStatus());
@@ -116,6 +127,7 @@ final class SettingsControllerIntegrationTest extends TestCase {
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordPolicy::class),
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordGenerator::class),
 			$this->hasher,
+			\OCP\Server::get(FilesSettingsService::class),
 		);
 		$response = $controller->setPassword();
 		self::assertSame(Http::STATUS_OK, $response->getStatus());
@@ -157,6 +169,7 @@ final class SettingsControllerIntegrationTest extends TestCase {
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordPolicy::class),
 			\OCP\Server::get(\OCA\WebdavBackup\Account\PasswordGenerator::class),
 			$this->hasher,
+			\OCP\Server::get(FilesSettingsService::class),
 		);
 		$response = $controller->setPassword();
 		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());

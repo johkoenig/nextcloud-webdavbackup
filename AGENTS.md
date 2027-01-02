@@ -25,11 +25,10 @@
   Semgrep remains the blocking EG-SEC-20 gate in `eg-pipeline.yml`.
 - Never commit secrets, tokens, or personal data. Synthetic data only in tests, issues, docs, and examples (EG-SEC-10, EG-SEC-11).
 - Commit messages follow Conventional Commits: mandatory scope, English imperative subject, at most 72 characters, no trailing period (EG-DEV-10). AI-assisted
-  commits carry the EG-DEV-40 attribution: when the human developer is the Author (git metadata), crediting a known AI tool via `Co-Authored-By` is sufficient
-  (an `Assisted-by: <model>` or `AI: <model>` line is recommended); when the AI tool is the Author, the human operator must be credited via
-  `Co-Authored-By: <Name> <Email>`. CI checks the attribution.
+  commits carry the EG-DEV-40 attribution defined in [AI-assisted contributions](#ai-assisted-contributions).
 - SemVer versions; release tags `vX.Y.Z` on `main`; snapshots and pre-releases (`-dev`, `-alpha`, `-rc`) are marked as pre-releases on GitHub and never
   published to the App Store (EG-DEV-11).
+- Rule conflicts are escalated in an issue instead of being resolved silently; the owner decides when the instruction hierarchy does not resolve them.
 
 ## AI-assisted contributions
 
