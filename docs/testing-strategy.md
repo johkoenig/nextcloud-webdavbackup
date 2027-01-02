@@ -201,8 +201,8 @@ the repository root unless noted.
 - **Frontend gates** (Product / `frontend`): `npm ci`, `npm run lint`, `npm run stylelint`, `npm test`, `npm run test:coverage`, and `npm run build` verify the
   Vue sources, unit behavior, and generated assets. The `ui-e2e` matrix in Nextcloud runs `npm run test:e2e -- --reporter=github,html` against NC 34 and NC 35
   with synthetic credentials. Its always-on artifact contains only the HTML report and diagnostics filtered by `build/test-instance/print-sanitized-log.sh`;
-  traces, screenshots, videos, raw logs, and request data are not uploaded. The job summary records the exact app SHA, server ref, NC version, Node version,
-  and Playwright version.
+  traces, screenshots, videos, raw logs, and request data are not uploaded. The job summary records the exact app SHA, server ref, NC version, Node version, and
+  Playwright version.
 - **Python contract and tool gates** (EG / `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
   `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): strict typing (mypy
   --strict), distinct return types, exception handling, assertion rigor, complete documentation, repository layout, and accompanying-code scope each run in
