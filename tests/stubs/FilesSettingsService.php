@@ -23,6 +23,8 @@ class SettingsService {
 
 	/**
 	 * Whether Nextcloud enforces Windows-compatible filenames.
+	 *
+	 * @return bool True when Windows-compatible filenames are enforced
 	 */
 	public function hasFilesWindowsSupport(): bool {
 		return false;
