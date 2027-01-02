@@ -122,10 +122,14 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. `tests/E2E/admin-settings.spec.js` covers the Vue admin UI on a
   real NC 35 instance: rendering, status, generation, password set/rotation, minimum length and one-time secret display. The `ui-e2e` job in
   `.github/workflows/nextcloud.yml` runs it on the exact PR head; ESLint, Stylelint and the Vite build run in the Product `frontend` job.
+- [Issue #108](https://github.com/johkoenig/nextcloud-webdavbackup/issues/108): `build/test-instance/settings-api-test.py` exercises the real settings routes
+  over HTTP on NC 34 and NC 35, including admin authentication, version-correct CSRF failures, JSON schemas, hash-only persistence, credential rotation, and
+  synthetic instance-policy rejection. The `settings-api` matrix uses the shared exact-revision provisioning and sanitized diagnostics; the existing PHPUnit and
+  DAV/rclone suites remain authoritative for their protocol coverage.
 - [Issue #106](https://github.com/johkoenig/nextcloud-webdavbackup/issues/106): `build/test-instance/install-app.sh` is the shared exact-revision installer for
-  DAV, full-cycle, and UI provisioning. It copies all required app directories and runner-built assets and verifies SHA-256 provenance; `app-readiness.sh`
-  checks the app settings route, generated asset, and DAV response with bounded polling. The `ui-e2e` matrix runs on NC 34 and NC 35 with `fail-fast: false`,
-  exact app and pinned harness revisions, and always-on teardown and sanitized evidence.
+  DAV, full-cycle, settings-API, and UI provisioning. It copies all required app directories and runner-built assets and verifies SHA-256 provenance;
+  `app-readiness.sh` checks the app settings route, generated asset, and DAV response with bounded polling. The `ui-e2e` and `settings-api` matrices run on NC
+  34 and NC 35 with `fail-fast: false`, exact app and pinned harness revisions, and always-on teardown and sanitized evidence.
 - [Issue #96](https://github.com/johkoenig/nextcloud-webdavbackup/issues/96): unit tests in `tests/Unit/Dav/` cover the shared `CaseCollisionGuard` (folder and
   file collisions, Unicode case folding, identical names, trailing-slash rendering) and its use in `HomeDirectoryNode` (nested full-path messages, path
   threading through the collection chain) and `FilesAppCollection` (user home colliding with the app manifest), plus the `DavInvoker` message pass-through while
