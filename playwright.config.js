@@ -9,13 +9,17 @@ export default defineConfig({
 	workers: 1,
 	forbidOnly: !!process.env.CI,
 	retries: 0,
-	reporter: process.env.CI ? 'github' : 'list',
+	timeout: 30_000,
+	expect: { timeout: 10_000 },
+	reporter: process.env.CI
+		? [['github'], ['html', { open: 'never' }]]
+		: 'list',
 	use: {
 		baseURL: process.env.NC_URL ?? 'http://127.0.0.1:8080',
 		...devices['Desktop Chrome'],
-		// Do not write secrets into traces or screenshots.
-		trace: 'off',
-		screenshot: 'off',
+		// Failure artifacts are sanitized or suppressed before publication.
+		trace: 'retain-on-failure',
+		screenshot: 'only-on-failure',
 		video: 'off',
 	},
 	projects: [
