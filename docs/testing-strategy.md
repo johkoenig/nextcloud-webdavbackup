@@ -82,37 +82,50 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
 - [Issue #12](https://github.com/johkoenig/nextcloud-webdavbackup/issues/12): `tests/Unit/Dav/DavEndpointTest.php` covers authentication, read-only methods,
   home listing, GET, and SSE refusal. The real-HTTP suites (encryption test and full cycle) cover the same spike contract with master keys; per-user keys are
   tracked in a follow-up issue. Private-infrastructure repetition remains tracked by #29 and is not claimed here.
+
 - [Issue #15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15): the `full-cycle` job in `.github/workflows/nextcloud.yml` runs the exact app
   revision with the pinned Compose harness on NC 34/35. It installs the app, pulls with pinned rclone, verifies SHA-256 manifests and an unchanged second pull,
   records both revisions, sanitizes diagnostics, and always tears down the instance.
+
 - [Issue #23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23): the `encryption-test` job in `.github/workflows/nextcloud.yml` verifies the
   `remote.php` endpoint, direct-entry refusal, and removed app routes on NC 35 with master-key encryption; per-user mode is tracked in a follow-up issue.
+
 - [Issue #25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25): unit tests cover OPTIONS, HEAD, Range headers, Content-Length-limited emission,
   and encoded/decoded traversal. Real-HTTP tests cover authentication, every phase 1 write method, exact home sets, disabled/deleted users, trash/version
   exclusion, and exact Range bytes. Full Cycle additionally covers empty directories, Unicode and reserved-character names, extra-file/directory negative
   controls, zero-change and single-file modification pulls, and a 32 MiB streamed GET with HEAD and Range checks.
+
 - [Issue #60](https://github.com/johkoenig/nextcloud-webdavbackup/issues/60): unit tests cover the `files` app, per-app user listing, and per-user `data`
   collection. Real-HTTP and rclone tests use `files/<user-id>/data/`, reject old user-centric paths, and repeat traversal checks at the new depth.
+
 - [Issue #61](https://github.com/johkoenig/nextcloud-webdavbackup/issues/61): generator and node tests cover global/app/user JSON schemas, payload consistency,
   and encryption refusal. Real-HTTP tests compare every manifest with the source inventory and verify GET, HEAD, PROPFIND, and write refusal. The original v1
   format with per-file SHA-256 inventory was replaced by v2 O(1) metadata in #68.
+
 - [Issue #62](https://github.com/johkoenig/nextcloud-webdavbackup/issues/62) and [#63](https://github.com/johkoenig/nextcloud-webdavbackup/issues/63): unit and
   real-HTTP tests verify exact root/app/user child sets including manifests, old-path and traversal negative controls, and per-user encryption refusals. Full
   Cycle includes all five manifests in the initial pull, compares their JSON semantically while ignoring only `generated`, proves a zero-byte unchanged
   user-data pull with on-demand manifests excluded, and verifies one modified user file plus refreshed manifests.
+
 - [Issue #68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68): unit tests cover the v2 O(1) manifest schemas (totalBytes, lastModified, no
   per-file inventory). Real-HTTP tests validate v2 schema and source totals. ADR-0009 records the format decision.
+
 - [Issue #84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84): `tests/Unit/Routing/ServiceRouterTest.php` covers the `/dav/` prefix split, the
   reserved service root, and encoded lookalike segments; `tests/Unit/Dav/DavEndpointTest.php` and `tests/Unit/Dav/DavServerFactoryTest.php` run against the
   prefixed base URI. Real-HTTP tests probe the DAV tree below `/dav/` and verify that every unprefixed service-root path returns 404 without data (with and
   without credentials, including writes and encoded traversal), that traversal against `/dav/../` returns 404, and that write methods on DAV paths keep
   returning 403. ADR-0010 records the namespace decision.
+
 - [Issue #95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95): parser-based PHP gates enforce layers (COD-10), layout (COD-11), return and
   thrown-exception types (COD-31), exception handling (COD-40), and complete documentation (COD-60) in their respective owning jobs.
   `tests/Unit/Tools/PhpContractTest.php` covers positive and negative synthetic fixtures and CLI exit codes 0/1/2. Python file layout, return types, exception
   handling, and documentation use the adopted EG gates; DOC-32, LAW-20, SEC-10, and SEC-12 use their repository gates, with redaction tests for authorship
   failures. ADR-0011 records the layer, layout, package, and accompanying-code contracts plus fail-closed configuration behavior; unit and real-HTTP tests cover
   the strict configuration contract.
+
+- [Issue #24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24): the PHPUnit unit and integration suites and the NC 34/35 `phpunit` matrix remain
+  authoritative for the existing PHP test pyramid.
+
 - [Issue #91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91): `tests/Unit/Account/` covers the account list model (`BackupAccountListTest`,
   `BackupAccountTest`), password policy (`PasswordPolicyTest`: minimum length 16, instance policy event honoured), and password generation
   (`PasswordGeneratorTest`: 32 characters, no `:` in the alphabet). `tests/Unit/Auth/BackupAccountAuthTest.php` covers credential verification against the
@@ -123,14 +136,21 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   browser journeys on real NC 34 and NC 35 instances through issue #109: rendering, status, generation, password set/rotation, minimum length and one-time
   secret display. The `ui-e2e` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head; ESLint, Stylelint and the Vite build run in the Product
   `frontend` job.
+
 - [Issue #108](https://github.com/johkoenig/nextcloud-webdavbackup/issues/108): `build/test-instance/settings-api-test.py` exercises the real settings routes
   over HTTP on NC 34 and NC 35, including admin authentication, version-correct CSRF failures, JSON schemas, hash-only persistence, credential rotation, and
   synthetic instance-policy rejection. The `settings-api` matrix uses the shared exact-revision provisioning and sanitized diagnostics; the existing PHPUnit and
   DAV/rclone suites remain authoritative for their protocol coverage.
+
 - [Issue #106](https://github.com/johkoenig/nextcloud-webdavbackup/issues/106): `build/test-instance/install-app.sh` is the shared exact-revision installer for
   DAV, full-cycle, settings-API, and UI provisioning. It copies all required app directories and runner-built assets and verifies SHA-256 provenance;
   `app-readiness.sh` checks the app settings route, generated asset, and DAV response with bounded polling. The `ui-e2e` and `settings-api` matrices run on NC
   34 and NC 35 with `fail-fast: false`, exact app and pinned harness revisions, and always-on teardown and sanitized evidence.
+
+- [Issue #105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105): the aggregate gate and shared needs evaluator make every Nextcloud suite
+  blocking. `tests/pipeline/test_check_aggregate_gate.py` covers success, failure, cancellation, unexpected skip, and legitimate pull-request-only skips;
+  sanitized evidence requirements are enforced in `.github/workflows/nextcloud.yml`.
+
 - [Issue #96](https://github.com/johkoenig/nextcloud-webdavbackup/issues/96): unit tests in `tests/Unit/Dav/` cover the shared `CaseCollisionGuard` (folder and
   file collisions, Unicode case folding, identical names, trailing-slash rendering) and its use in `HomeDirectoryNode` (nested full-path messages, path
   threading through the collection chain) and `FilesAppCollection` (user home colliding with the app manifest), plus the `DavInvoker` message pass-through while
@@ -138,23 +158,38 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   nodes: PROPFIND on a directory with `Documents` and `documents` returns 403 naming both colliding paths. `build/test-instance/regression-test.sh` adds the
   real-HTTP negative control: it creates a case-variant sibling through the synthetic user's own WebDAV, asserts the 403 with both DAV paths at and below the
   colliding collection, removes the fixture, and verifies recovery. ADR-0012 records the fail-closed decision.
+
 - [Issue #97](https://github.com/johkoenig/nextcloud-webdavbackup/issues/97): `tests/Unit/Controller/SettingsControllerTest.php` covers the status endpoint's
   `windowsCompatibility` field for both the enabled and disabled states via a stubbed files `SettingsService`.
   `tests/Integration/Controller/SettingsControllerIntegrationTest.php` verifies the field is present and boolean against the real Nextcloud services.
   `tests/E2E/admin-settings.spec.js` covers the warning banner on a real NC 35 instance whose fresh install has Windows-compatible filenames disabled by
   default: the banner is visible and shows the occ enable command. The `ui-e2e` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head.
+
 - [Issue #109](https://github.com/johkoenig/nextcloud-webdavbackup/issues/109): the Playwright suite uses shared NC 34/35 login, synthetic reset, and
-  response-wait helpers. `workers: 1`, disabled retries, `cache_app_config=false`, and `--repeat-each=2` make order and repetition deterministic. Only the
-  integrated settings-to-DAV authentication smoke remains in `tests/E2E/`; duplicate general-purpose DAV specs stay in the authoritative curl/rclone suites.
-  Failure output and artifacts are sanitized or suppressed before publication.
+  response-wait helpers. `playwright.config.js` sets `workers: 1` and disabled retries; the CI job sets `cache_app_config=false` and passes `--repeat-each=2`,
+  making order and repetition deterministic. Before every test, `resetSyntheticAccount()` deletes the synthetic `accounts` and `exposed_home_users` keys through
+  `occ` in the disposable server checkout; local runs must set `E2E_SERVER_ROOT`. Only the integrated settings-to-DAV authentication smoke remains in
+  `tests/E2E/`; duplicate general-purpose DAV specs stay in the authoritative curl/rclone suites. Failure output and artifacts are sanitized or suppressed
+  before publication.
+
 - [Issue #107](https://github.com/johkoenig/nextcloud-webdavbackup/issues/107): `tests/Unit/App.spec.js` and `tests/Unit/settingsApi.spec.js` run in Vitest with
   jsdom and Vue Test Utils. They cover password validation, URL generation with and without `OC.generateUrl`, successful and failed API responses,
   busy/duplicate-action prevention, and status, success, error, and one-time-secret transitions. `npm test` and `npm run test:coverage` run in the Product
   `frontend` job without a frontend coverage threshold.
 
-Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
-permission, and IP-pinning behavior is not implemented, so no coverage is claimed for it. Each later M1 security feature requires its adversarial automated test
-before its own merge.
+- [Issues #98](https://github.com/johkoenig/nextcloud-webdavbackup/issues/98) and [#99](https://github.com/johkoenig/nextcloud-webdavbackup/issues/99) are
+  closed as `Duplicate` and do not add independent coverage. The implemented Vue/Vite admin frontend is covered by #91 and #107; the Playwright suite is owned
+  by #109. The original general-purpose WebDAV scope stays in the authoritative curl/rclone suites rather than duplicate Playwright specs.
+
+- [Issue #35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35) remains open and planned: private acceptance on reproducible private infrastructure
+  is not replaced by the public NC 34/35 suites.
+
+- [Issue #110](https://github.com/johkoenig/nextcloud-webdavbackup/issues/110): this document is the authoritative alignment of the final test pyramid,
+  commands, matrices, reset and artifact rules, and issue-to-test map; exact-head CI evidence is linked from its pull request.
+
+Every matrix uses `fail-fast: false`; the exact app revision and sanitized measurements are recorded in the job summary, and Compose-based jobs also record the
+pinned harness revision. Later M1 account, permission, and IP-pinning behavior is not implemented, so no coverage is claimed for it. Each later M1 security
+feature requires its adversarial automated test before its own merge.
 
 ## Pipeline ownership
 
@@ -188,30 +223,35 @@ The dedicated `EG PR Metadata` workflow triggers on `pull_request` actions `open
 changes do not rerun the full quality and product pipelines. On `opened` and `unlabeled`, the metadata helpers wait 30 seconds and re-fetch current pull request
 state through the GitHub API before validation. Other actions validate their event snapshots without sleeping. API and configuration failures fail closed.
 
-CodeQL default setup is supplemental, non-blocking platform scanning. Semgrep is the blocking EG-SEC-20 gate in `eg-pipeline.yml`; no deviation is required for
-the additional CodeQL signal.
+Semgrep is the blocking EG-SEC-20 gate in `eg-pipeline.yml`. No separate CodeQL workflow or CodeQL evidence is claimed in this repository.
 
 ## Test pyramid and gate ownership
 
 Every gate and acceptance layer has an owning issue and a current verification command. Workflow names refer to `.github/workflows/`; local commands run from
-the repository root unless noted.
+the repository root unless noted. The `encryption-test`, `full-cycle`, `settings-api`, and `ui-e2e` jobs explicitly use the exact pull-request head or push SHA
+for the app; the `phpunit` job uses the event checkout ref (the pull-request merge ref on `pull_request` events). Compose-based acceptance jobs also use the
+pinned harness. Mutable branch provisioning is not used, and job summaries record the app, Nextcloud, and tool revisions; Compose-based jobs also record the
+pinned harness revision.
 
-- **PHP quality gates** (EG / `COD-10: code is organized in clear layers`, `COD-20: PHP static analysis and contracts pass`,
-  `COD-51: productive code coverage meets floor`, `SEC-20: Semgrep PHP SAST gate is green`, `SEC-32: known vulnerabilities are handled by state`): Composer
-  validation, locked install, the COD-10, COD-11, COD-31, COD-40, and COD-60 parser-based contracts, PHPStan at maximum level with strict rules, unit tests with
-  the 80% productive-code coverage floor, pip, Composer and npm dependency audit, and Semgrep SAST. Owning issues:
-  [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3), [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4),
-  [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
-  `composer run lint`, `composer run phpstan`, `composer run test:unit`, `composer run test:coverage`, `composer run test:coverage:floor`,
-  `python3 .github/workflows/tools/check_dependency_audit.py`, and `php .github/workflows/tools/check_php_contracts.php <rule>`. The npm leg uses
-  `npm audit --package-lock-only --json` against the locked dependency tree. Targeted overrides keep the Nextcloud toolchain on fixed transitive releases. The
-  sole current known-unfixed finding is `elliptic` / `GHSA-848j-6mx2-7j84`, tracked by [#133](https://github.com/johkoenig/nextcloud-webdavbackup/issues/133);
-  fix availability is re-evaluated on every run.
+- **PHP quality gates** (EG / `COD-10: code is organized in clear layers`, `COD-20: strict typing is enforced`, `COD-51: productive code coverage meets floor`,
+  `SEC-20: Semgrep PHP SAST gate is green`, `SEC-32: known vulnerabilities are handled by state`): Composer validation, locked install, the COD-10, COD-11,
+  COD-31, COD-40, and COD-60 parser-based contracts, PHPStan at maximum level with strict rules, unit tests with the 80% productive-code coverage floor, pip,
+  Composer and npm dependency audit, and Semgrep SAST. Owning issues: [#3](https://github.com/johkoenig/nextcloud-webdavbackup/issues/3),
+  [#4](https://github.com/johkoenig/nextcloud-webdavbackup/issues/4), [#6](https://github.com/johkoenig/nextcloud-webdavbackup/issues/6),
+  [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification: `composer run lint`, `composer run phpstan`, `composer run test:unit`,
+  `composer run test:coverage`, `composer run test:coverage:floor`, `python3 .github/workflows/tools/check_dependency_audit.py`, and
+  `php .github/workflows/tools/check_php_contracts.php <rule>`. The npm leg uses `npm audit --package-lock-only --json` against the locked dependency tree.
+  Targeted overrides keep the Nextcloud toolchain on fixed transitive releases. The sole current known-unfixed finding is `elliptic` / `GHSA-848j-6mx2-7j84`,
+  tracked by [#133](https://github.com/johkoenig/nextcloud-webdavbackup/issues/133); fix availability is re-evaluated on every run.
 - **Frontend gates** (Product / `frontend`): `npm ci`, `npm run lint`, `npm run stylelint`, `npm test`, `npm run test:coverage`, and `npm run build` verify the
-  Vue sources, unit behavior, and generated assets. The `ui-e2e` matrix in Nextcloud runs `npm run test:e2e -- --reporter=github,html` against NC 34 and NC 35
-  with synthetic credentials. Its always-on artifact contains only the HTML report and diagnostics filtered by `build/test-instance/print-sanitized-log.sh`;
-  traces, screenshots, videos, raw logs, and request data are not uploaded. The job summary records the exact app SHA, server ref, NC version, Node version, and
-  Playwright version.
+  Vue sources, unit behavior, and generated assets. The `ui-e2e` matrix in Nextcloud runs `npm run test:e2e -- --repeat-each=2 --reporter=github,html` against
+  NC 34 and NC 35 with synthetic credentials. Its always-on artifact is produced only after `tests/E2E/support/sanitize_artifacts.py` and contains at most the
+  HTML report and sanitized diagnostics; failure reports, screenshots, traces, videos, archives, raw logs, request data, and cookies are suppressed or never
+  uploaded. The job summary records the exact app SHA, server ref, NC version, Node version, and Playwright version.
+- **Settings HTTP API on NC 34 and NC 35** (Nextcloud / `settings-api NC 34`, `settings-api NC 35`). Owning issue:
+  [#108](https://github.com/johkoenig/nextcloud-webdavbackup/issues/108). Verification: `python3 build/test-instance/settings-api-test.py` with `NC_URL`,
+  `SERVER_ROOT`, and synthetic admin and non-admin credentials. The job uses the shared exact-revision installer and readiness probe; the existing PHPUnit and
+  DAV/rclone suites remain authoritative for their protocol coverage.
 - **Python contract and tool gates** (EG / `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
   `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): strict typing (mypy
   --strict), distinct return types, exception handling, assertion rigor, complete documentation, repository layout, and accompanying-code scope each run in
@@ -220,18 +260,18 @@ the repository root unless noted.
   root): `python3 -m unittest discover -s tests/pipeline -p 'test_*.py'`, `python3 .github/workflows/tools/check_strict_typing.py`,
   `python3 .github/workflows/tools/check_return_types.py`, `python3 .github/workflows/tools/check_exception_handling.py`,
   `python3 .github/workflows/tools/check_test_assertions.py`, and `python3 .github/workflows/tools/check_docstrings.py`.
-- **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34`, `phpunit NC stable35`). Owning issue:
+- **Unit and integration suites on NC 34 and NC 35** (Nextcloud / `phpunit NC stable34 PHP 8.3.16`, `phpunit NC stable35 PHP 8.3.16`). Owning issue:
   [#24](https://github.com/johkoenig/nextcloud-webdavbackup/issues/24). Verification: `composer run test:unit`, `composer run test:integration` (integration
   requires a server checkout with the app under `apps/webdavbackup`).
-- **Repository contract and generic quality gates** (EG / `DOC-30: Markdown lint, formatting, and examples are canonical`,
-  `DOC-31: Markdown tables are compact`, `LAW-11: SPDX headers are present`): required files, SPDX headers, markdownlint, mdformat, CommonMark example fences,
-  read-only table compaction, commit messages, documentation language and links (DOC-11/DOC-32), contributor completeness (LAW-20), secret and PII scanning
-  (SEC-10/SEC-11), and authorship placement (SEC-12). Pull request labels and `Refs #NN` issue references are separate blocking gates in `EG PR Metadata`
-  (DEV-30/DEV-31). Owning issues: [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5),
-  [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7), [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification:
-  `python3 .github/workflows/tools/check_spdx_headers.py`, `npx --yes @commitlint/cli@19.8.1 --from <base> --to <head>`, `markdownlint-cli2`,
-  `mdformat --check`, `python3 .github/workflows/tools/compact_tables.py --check <files>`, `check_doc_links.py`, `check_authors.py`, `check_secrets.py`,
-  `check_pii.py`, and `check_authorship.py`.
+- **Repository contract and generic quality gates** (EG / `DOC-30: markdown files are lint-clean and formatted`, `DOC-31: tables are compact`,
+  `LAW-11: SPDX headers are present`): required files, SPDX headers, markdownlint, mdformat, CommonMark example fences, read-only table compaction, commit
+  messages, documentation language and links (DOC-11/DOC-32), contributor completeness (LAW-20), secret and PII scanning (SEC-10/SEC-11), and authorship
+  placement (SEC-12). Pull request labels and `Refs #NN` issue references are separate blocking gates in `EG PR Metadata` (DEV-30/DEV-31). Owning issues:
+  [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5), [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7),
+  [#95](https://github.com/johkoenig/nextcloud-webdavbackup/issues/95). Verification: `python3 .github/workflows/tools/check_spdx_headers.py`,
+  `npx --yes @commitlint/cli@19.8.1 --from <base> --to <head>`, `markdownlint-cli2`, `mdformat --check`,
+  `python3 .github/workflows/tools/compact_tables.py --check <files>`, `check_doc_links.py`, `check_authors.py`, `check_secrets.py`, `check_pii.py`, and
+  `check_authorship.py`.
 - **Coding-direct checks** (Product / `product: PHP syntax and manifest are valid`): PHP lint and info.xml validation only. Owning issues:
   [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5) and [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
   `composer run lint`.
@@ -241,6 +281,8 @@ the repository root unless noted.
 - **Full-cycle pull verification** on NC 34/35 with pinned rclone (Nextcloud / `full cycle NC 34`, `full cycle NC 35`). Owning issues:
   [#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25). Verification:
   `RUN_RCLONE=1 ./regression-test.sh ... master` and `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` from `build/test-instance/`.
+- **Performance evidence** is limited to the full-cycle 32 MiB streamed GET, HEAD, and Range checks. No dedicated performance or soak suite is implemented or
+  claimed; representative scale and soak verification remains a roadmap item.
 - **Private acceptance** on reproducible private infrastructure (planned, no public workflow yet). Owning issues:
   [#29](https://github.com/johkoenig/nextcloud-webdavbackup/issues/29) and [#35](https://github.com/johkoenig/nextcloud-webdavbackup/issues/35). Verification:
   planned; the environment must be reproducible from synthetic inputs and pin the tested app revision. The local Docker deployment tooling completed in #32
@@ -248,6 +290,11 @@ the repository root unless noted.
   private acceptance run itself is still planned.
 - **Pre-public audit** before any visibility change (planned, no CI gate). Owning issue: [#14](https://github.com/johkoenig/nextcloud-webdavbackup/issues/14).
   Verification: planned; audit evidence must be reproducible before the repository becomes public.
+
+### Documentation accuracy gate
+
+- Before merge, a named human reviewer checks every documented command and job name against the exact head SHA. Automated Markdown, link, SPDX, secret, and PII
+  gates do not replace this review.
 
 ## Synthetic data rules
 
@@ -282,3 +329,33 @@ the repository root unless noted.
 - **Rejected**: A single `phpunit.xml` mixing unit and integration tests would either require a server checkout for all tests (slow feedback loop) or fake the
   server boundary for integration tests (violates EG-COD-50). Separate configurations keep fast unit tests independent from the server-dependent integration
   tests.
+
+### Cypress
+
+- **Rejected**: Playwright is the existing pinned browser runner with Nextcloud community patterns and the implemented admin-settings suite. Introducing a
+  second browser framework would add tooling and coverage overlap without a demonstrated benefit.
+
+### Duplicate Playwright DAV coverage
+
+- **Rejected**: The curl and rclone suites remain authoritative for protocol, byte, encryption, and negative-control verification. Playwright retains only the
+  integrated settings-to-DAV authentication smoke; duplicating general-purpose DAV specs would create two sources of protocol truth.
+
+### Unchanged `local-docker` CI
+
+- **Deferred**: The self-contained `local-docker` deployments remain a developer option and are not an additional CI gate. CI continues to use the pinned
+  harness and exact app revision; changing the local-docker CI model requires a separate, reproducibility-focused change.
+
+### Immediate `@nextcloud/e2e-test-server` adoption
+
+- **Deferred**: The current server-checkout and pinned Compose harness remain the verified acceptance path. Adoption of `@nextcloud/e2e-test-server` requires a
+  separate compatibility and reproducibility review; it is not assumed by this strategy.
+
+### Component and visual tests
+
+- **Deferred**: Vitest covers frontend unit behavior and Playwright covers admin UI journeys. No component-test or visual-regression coverage is claimed; adding
+  either requires a separate test design, fixture model, and artifact policy.
+
+### Sharding
+
+- **Deferred**: The admin-settings suite intentionally uses one worker, isolated synthetic reset, and no retries. Sharding is considered only after state
+  isolation and exact-head evidence show that parallel execution remains deterministic; speed must not weaken the reset model.

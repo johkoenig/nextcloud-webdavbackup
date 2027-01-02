@@ -9,6 +9,12 @@ See [AGENTS.md](AGENTS.md) for the working rules of this repository. Shared conv
 
 Enable the pre-commit SPDX header check locally: `git config core.hooksPath .githooks`.
 
+## Testing
+
+Run the implemented unit, integration, real-HTTP, and admin UI suites using the authoritative
+[Testing Strategy](docs/testing-strategy.md#test-pyramid-and-gate-ownership) and [Local test instance](build/test-instance/README.md) guides. They define the NC
+34/35 matrix, exact-revision rules, synthetic reset model, and artifact policy.
+
 ## AI-assisted contributions
 
 AI-assisted coding is welcome, but the guidelines apply without exception. This repository aligns with the

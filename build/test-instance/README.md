@@ -4,17 +4,18 @@
 
 # Local test instance
 
-Reproducible Nextcloud 34 and 35 test instances (Docker Compose) with synthetic data only. All development and tests run against these instances; nothing here
-touches a production system. This directory separates the pinned pipeline and development harness from the self-contained local Docker deployments. All images
-are pinned by digest.
+Reproducible Nextcloud 34 and 35 test instances (Docker Compose) with synthetic data only. The Compose harness runs the local DAV and full-cycle suites against
+these instances; the CI `settings-api` and `ui-e2e` jobs use server checkouts with `php -S`. Nothing here touches a production system. This directory separates
+the pinned pipeline and development harness from the self-contained local Docker deployments. All images are pinned by digest.
 
 ## Pipeline and development harness
 
 The pipeline uses `docker-compose.nc34.yml` for NC 34 on port 8080 and `docker-compose.nc35.yml` for NC 35 on port 8081. Workflows copy these files from the
 revision pinned in `PINNED_HARNESS_SHA`; rename them only together with a coordinated pin update. The harness also contains `setup.sh`, `regression-test.sh`,
-`install-app.sh`, `app-readiness.sh`, and `print-sanitized-log.sh`. Build the frontend assets on the runner or development machine with `npm ci` and
-`npm run build` before running the regression suite. `install-app.sh` copies the complete app revision, including `templates/`, `img/`, and generated `js/` and
-`css/` assets, and verifies SHA-256 provenance before tests start. Run `install-app.sh --self-test` for its deliberate-mismatch negative control.
+`settings-api-test.py`, `install-app.sh`, `app-readiness.sh`, and `print-sanitized-log.sh`. Build the frontend assets on the runner or development machine with
+`npm ci` and `npm run build` before running the acceptance suites. `install-app.sh` copies the complete app revision, including `templates/`, `img/`, and
+generated `js/` and `css/` assets, and verifies SHA-256 provenance before tests start. Run `install-app.sh --self-test` for its deliberate-mismatch negative
+control.
 
 ### Usage
 
@@ -24,7 +25,7 @@ Run `npm ci` and `npm run build` from the repository root first so the exact app
 NC 34:
 
 ```sh
-docker compose up -d
+docker compose -f docker-compose.nc34.yml up -d
 ./setup.sh
 ./regression-test.sh
 ```
@@ -49,7 +50,52 @@ docker compose -p test-instance-nc35 -f docker-compose.nc35.yml up -d
   content with 403. Old user-centric paths must return 404. CI records the sanitized measurements in the job summary. DynDNS is not applicable to the phase 1
   spike because IP pinning is not implemented.
 
-Tear down these instances with `docker compose down -v` or `docker compose -p test-instance-nc35 -f docker-compose.nc35.yml down -v`.
+Tear down these instances with `docker compose -f docker-compose.nc34.yml down -v` or `docker compose -p test-instance-nc35 -f docker-compose.nc35.yml down -v`.
+
+### Settings HTTP API and admin UI
+
+The `settings-api` and `ui-e2e` suites use a disposable Nextcloud server checkout rather than the Compose container. From the repository root, install the exact
+app and its frontend assets:
+
+```sh
+npm ci
+npm run build
+composer install --no-interaction --no-progress --prefer-dist
+build/test-instance/install-app.sh --self-test
+build/test-instance/install-app.sh --destination <server>/apps/webdavbackup . webdavbackup
+```
+
+`<server>` must be a disposable Nextcloud 34 or 35 checkout with PHP available. Start that server with the CI `php -S` router, then verify app readiness with
+bounded polling:
+
+```sh
+build/test-instance/app-readiness.sh http://127.0.0.1:8080 webdavbackup
+```
+
+The probe checks the core status, settings route, generated asset, and unauthenticated DAV response. Stop the `php -S` process when finished; CI uses an
+always-on teardown step.
+
+Run the real-HTTP settings suite with:
+
+```sh
+NC_URL=http://127.0.0.1:8080 SERVER_ROOT=<server> NC_ADMIN_USER=admin NC_ADMIN_PASSWORD=admin python3 build/test-instance/settings-api-test.py
+```
+
+`SERVER_ROOT` is required for the real `IAppConfig` and `IHasher` state inspection. Synthetic non-admin credentials can be overridden with `NC_NONADMIN_USER`
+and `NC_NONADMIN_PASSWORD`.
+
+Run the admin UI suite with:
+
+```sh
+NC_URL=http://127.0.0.1:8080 NC_ADMIN_USER=admin NC_ADMIN_PASSWORD=admin E2E_SERVER_ROOT=<server> npm run test:e2e -- --repeat-each=2
+```
+
+`E2E_SERVER_ROOT` is required so each test can reset the synthetic account through `occ`. CI passes `--repeat-each=2` on both NC 34 and NC 35; local runs may
+omit it for a single pass.
+
+Logs must pass through `build/test-instance/print-sanitized-log.sh`. Playwright artifacts are sanitized by `tests/E2E/support/sanitize_artifacts.py` before
+upload: failure reports, screenshots, traces, archives, and sensitive content are suppressed. Raw logs, request data, cookies, and unsanitized artifacts are not
+published.
 
 ### rclone full cycle
 
