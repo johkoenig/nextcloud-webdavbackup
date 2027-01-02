@@ -46,21 +46,21 @@ final class BackupAccountAuthTest extends TestCase {
 		self::assertTrue($auth->verify(new BasicCredentials('backup', 's3cret')));
 	}
 
-	public function testVerifyFailsWithWrongHandleWithoutConsultingHasher(): void {
+	public function testVerifyFailsWithWrongHandleAfterDummyVerification(): void {
 		$config = $this->makeConfig(
 			json_encode([['handle' => 'backup', 'passwordHash' => '$2y$somehash']], JSON_THROW_ON_ERROR),
 		);
 		$hasher = $this->createMock(IHasher::class);
-		$hasher->expects(self::never())->method('verify');
+		$hasher->expects(self::once())->method('verify')->willReturn(false);
 
 		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
 		self::assertFalse($auth->verify(new BasicCredentials('other-handle', 's3cret')));
 	}
 
-	public function testVerifyFailsWhenAccountListIsEmpty(): void {
+	public function testVerifyFailsWhenAccountListIsEmptyAfterDummyVerification(): void {
 		$config = $this->makeConfig('');
 		$hasher = $this->createMock(IHasher::class);
-		$hasher->expects(self::never())->method('verify');
+		$hasher->expects(self::once())->method('verify')->willReturn(false);
 
 		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
 		self::assertFalse($auth->verify(new BasicCredentials('backup', 's3cret')));
@@ -94,10 +94,34 @@ final class BackupAccountAuthTest extends TestCase {
 		self::assertFalse($auth->verify(new BasicCredentials('first', 's3cret')));
 	}
 
-	public function testVerifyFailsClosedOnInvalidJsonInConfig(): void {
+	public function testVerifyUsesDummyHashForEveryNonMatchingAccount(): void {
+		$config = $this->makeConfig(
+			json_encode([
+				['handle' => 'first', 'passwordHash' => '$2y$hash1'],
+				['handle' => 'backup', 'passwordHash' => '$2y$hash2'],
+			], JSON_THROW_ON_ERROR),
+		);
+		$hashes = [];
+		$hasher = $this->createMock(IHasher::class);
+		$hasher->expects(self::exactly(2))->method('verify')->willReturnCallback(
+			static function (string $password, string $hash) use (&$hashes): bool {
+				$hashes[] = $hash;
+				return false;
+			},
+		);
+
+		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
+		self::assertFalse($auth->verify(new BasicCredentials('other-handle', 's3cret')));
+		self::assertCount(2, $hashes);
+		self::assertNotContains('$2y$hash1', $hashes);
+		self::assertNotContains('$2y$hash2', $hashes);
+		self::assertSame($hashes[0], $hashes[1]);
+	}
+
+	public function testVerifyFailsClosedOnInvalidJsonInConfigAfterDummyVerification(): void {
 		$config = $this->makeConfig('not-valid-json{');
 		$hasher = $this->createMock(IHasher::class);
-		$hasher->expects(self::never())->method('verify');
+		$hasher->expects(self::once())->method('verify')->willReturn(false);
 
 		$auth = new BackupAccountAuth(new BackupAccountList($config), $hasher);
 		self::assertFalse($auth->verify(new BasicCredentials('backup', 's3cret')));

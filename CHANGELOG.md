@@ -33,6 +33,11 @@ follow SemVer, and final release tags are `vX.Y.Z` on `main`.
 
 ### Security
 
+- Prevent CI command injection through pull-request branch-name interpolation ([#151](https://github.com/johkoenig/nextcloud-webdavbackup/issues/151))
+- Equalize backup-account hash verification for unknown handles ([#152](https://github.com/johkoenig/nextcloud-webdavbackup/issues/152))
+- Enforce encryption policy for per-file DAV metadata ([#153](https://github.com/johkoenig/nextcloud-webdavbackup/issues/153))
+- Return sanitized HTTP 500 responses for non-DAV exceptions ([#154](https://github.com/johkoenig/nextcloud-webdavbackup/issues/154))
+
 ## [0.1.0-alpha.1] - 2026-12-22
 
 ### Added

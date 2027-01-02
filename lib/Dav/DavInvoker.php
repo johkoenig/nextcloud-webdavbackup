@@ -41,6 +41,11 @@ final class DavInvoker {
             }
             $response->setHeader('Content-Type', 'application/xml; charset=utf-8');
             $response->setBody($this->errorBody($e));
+        } catch (\Throwable $e) {
+            error_log('WebDAV backup request failed: ' . $e::class);
+            $response->setStatus(500);
+            $response->setHeader('Content-Type', 'application/xml; charset=utf-8');
+            $response->setBody($this->internalErrorBody());
         }
         return $response;
     }
@@ -52,13 +57,35 @@ final class DavInvoker {
      * @return string XML error document with escaped exception class and message
      */
     private function errorBody(DavException $e): string {
+        return $this->xmlErrorBody($e::class, $this->safeMessage($e));
+    }
+
+    /**
+     * Builds a sanitized generic error body for a non-DAV exception.
+     *
+     * @return string XML error document without exception details
+     */
+    private function internalErrorBody(): string {
+        return $this->xmlErrorBody(null, 'Internal server error');
+    }
+
+    /**
+     * Builds an XML error document with only explicitly safe fields.
+     *
+     * @param string|null $exceptionClass Public exception class, or null for a generic failure
+     * @param string $message Safe public message
+     * @return string XML error document
+     */
+    private function xmlErrorBody(?string $exceptionClass, string $message): string {
         $dom = new \DOMDocument('1.0', 'utf-8');
         $error = $dom->createElementNS('DAV:', 'd:error');
         $error->setAttribute('xmlns:s', SabreServer::NS_SABREDAV);
         $dom->appendChild($error);
         $escape = static fn (string $value): string => htmlspecialchars($value, ENT_NOQUOTES, 'UTF-8');
-        $error->appendChild($dom->createElement('s:exception', $escape($e::class)));
-        $error->appendChild($dom->createElement('s:message', $escape($this->safeMessage($e))));
+        if ($exceptionClass !== null) {
+            $error->appendChild($dom->createElement('s:exception', $escape($exceptionClass)));
+        }
+        $error->appendChild($dom->createElement('s:message', $escape($message)));
         return (string)$dom->saveXML();
     }
 

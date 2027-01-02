@@ -106,17 +106,25 @@ $endpoint = new DavEndpoint(
     new DavInvoker(),
 );
 
-$response = $endpoint->handle(
-    (new AuthorizationHeaderReader())->read(),
-    $request->getMethod(),
-    $davPath,
-    $headers,
-    $body === false ? null : $body,
-    $davBaseUri,
-);
-
-if (is_resource($body)) {
-    fclose($body);
+try {
+    $response = $endpoint->handle(
+        (new AuthorizationHeaderReader())->read(),
+        $request->getMethod(),
+        $davPath,
+        $headers,
+        $body === false ? null : $body,
+        $davBaseUri,
+    );
+} catch (\Throwable $e) {
+    error_log('WebDAV backup endpoint failed: ' . $e::class);
+    http_response_code(500);
+    header('Content-Type: application/xml; charset=utf-8');
+    echo '<?xml version="1.0"?><d:error xmlns:d="DAV:" xmlns:s="http://sabre.io/dav"><s:message>Internal server error</s:message></d:error>';
+    return;
+} finally {
+    if (is_resource($body)) {
+        fclose($body);
+    }
 }
 
 (new DavResponseEmitter())->emit($response);

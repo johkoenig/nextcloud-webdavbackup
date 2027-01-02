@@ -281,9 +281,10 @@ pinned harness revision.
 - **Coding-direct checks** (Product / `product: PHP syntax and manifest are valid`): PHP lint and info.xml validation only. Owning issues:
   [#5](https://github.com/johkoenig/nextcloud-webdavbackup/issues/5) and [#7](https://github.com/johkoenig/nextcloud-webdavbackup/issues/7). Verification:
   `composer run lint`.
-- **Focused real-HTTP verification** of the exact app revision with master-key encryption on NC 35 (Nextcloud / `verify NC 35 encryption=master`). Owning issue:
-  [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23). Verification: `cd build/test-instance && ./regression-test.sh` (encryption modes per
-  [build/test-instance/README.md](../build/test-instance/README.md)).
+- **Focused real-HTTP verification** of the exact app revision with master-key encryption on NC 35 (Nextcloud / `verify NC 35 encryption=master`). Owning
+  issues: [#23](https://github.com/johkoenig/nextcloud-webdavbackup/issues/23) and [#153](https://github.com/johkoenig/nextcloud-webdavbackup/issues/153).
+  Verification: `cd build/test-instance && ./regression-test.sh` (encryption modes per [build/test-instance/README.md](../build/test-instance/README.md)),
+  including the per-user per-file metadata refusal negative control.
 - **Full-cycle pull verification** on NC 34/35 with pinned rclone (Nextcloud / `full cycle NC 34`, `full cycle NC 35`). Owning issues:
   [#15](https://github.com/johkoenig/nextcloud-webdavbackup/issues/15), [#25](https://github.com/johkoenig/nextcloud-webdavbackup/issues/25). Verification:
   `RUN_RCLONE=1 ./regression-test.sh ... master` and `NC_LARGE_FILE_BYTES=33554432 ./regression-test.sh ... master` from `build/test-instance/`.

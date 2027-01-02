@@ -93,6 +93,22 @@ final class DavInvokerTest extends TestCase {
         self::assertStringContainsString('Not found', $body);
     }
 
+    public function testNonDavExceptionReturnsSanitizedHttp500(): void {
+        $invoker = new DavInvoker();
+        $server = $this->makeServerThrowing(new \RuntimeException('Sensitive internal path: /var/www/html/data/secret'));
+
+        $response = $invoker->invoke($server);
+
+        self::assertSame(500, $response->getStatus());
+        $body = $response->getBody();
+        self::assertIsString($body);
+        self::assertStringContainsString('Internal server error', $body);
+        self::assertStringNotContainsString('Sensitive internal path', $body);
+        self::assertStringNotContainsString('/var/www/html', $body);
+        self::assertStringNotContainsString('RuntimeException', $body);
+        self::assertSame(['application/xml; charset=utf-8'], $response->getHeaders()['Content-Type'] ?? null);
+    }
+
     public function testFileStreamFailureReturnsSanitizedHttp500(): void {
         $invoker = new DavInvoker();
         $server = $this->makeServerThrowing(new FileContentUnavailable());

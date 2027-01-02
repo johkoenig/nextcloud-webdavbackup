@@ -210,7 +210,9 @@ jobs:
         with:
           python-version: "3.12.16"
       - name: Branch name check (DEV-21)
-        run: python3 .github/workflows/tools/check_branch_name.py "${{ github.head_ref }}"
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: python3 .github/workflows/tools/check_branch_name.py "$BRANCH_NAME"
 
   branch-updated:
     name: "DEV-23: pull request branches contain the latest main"
