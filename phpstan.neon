@@ -11,3 +11,4 @@ parameters:
         - lib
     bootstrapFiles:
         - tests/stubs/OCHooksEmitter.php
+        - tests/stubs/FilesSettingsService.php

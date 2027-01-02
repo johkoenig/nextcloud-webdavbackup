@@ -29,6 +29,17 @@ test('renders the Nextcloud settings components and account status', async ({ pa
 	await expect(page.getByTestId('generate-password')).toBeVisible()
 })
 
+test('shows the Windows-compatibility warning when the setting is disabled', async ({ page }) => {
+	// A fresh Nextcloud test instance has Windows-compatible filenames disabled
+	// by default, so the warning is expected to be visible.
+	const warning = page.getByTestId('windows-compatibility-warning')
+	await expect(warning).toBeVisible()
+	await expect(warning).toContainText('Windows-compatible filenames are not enforced')
+	await expect(page.getByTestId('windows-compatibility-occ')).toHaveText(
+		'occ files:windows-compatible-filenames --enable',
+	)
+})
+
 test('generates a 32-character password and shows it only once', async ({ page }) => {
 	await page.getByTestId('generate-password').click()
 	const secret = page.getByTestId('one-time-secret')

@@ -131,6 +131,11 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   nodes: PROPFIND on a directory with `Documents` and `documents` returns 403 naming both colliding paths. `build/test-instance/regression-test.sh` adds the
   real-HTTP negative control: it creates a case-variant sibling through the synthetic user's own WebDAV, asserts the 403 with both DAV paths at and below the
   colliding collection, removes the fixture, and verifies recovery. ADR-0012 records the fail-closed decision.
+- [Issue #97](https://github.com/johkoenig/nextcloud-webdavbackup/issues/97): `tests/Unit/Controller/SettingsControllerTest.php` covers the status endpoint's
+  `windowsCompatibility` field for both the enabled and disabled states via a stubbed files `SettingsService`.
+  `tests/Integration/Controller/SettingsControllerIntegrationTest.php` verifies the field is present and boolean against the real Nextcloud services.
+  `tests/E2E/admin-settings.spec.js` covers the warning banner on a real NC 35 instance whose fresh install has Windows-compatible filenames disabled by
+  default: the banner is visible and shows the occ enable command. The `admin-ui` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head.
 
 Every matrix uses `fail-fast: false`; the exact app and harness revisions and sanitized measurements are recorded in the job summary. Later M1 account,
 permission, and IP-pinning behavior is not implemented, so no coverage is claimed for it. Each later M1 security feature requires its adversarial automated test
