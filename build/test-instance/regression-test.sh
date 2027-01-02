@@ -19,7 +19,7 @@
 #     source totals (totalBytes); no per-file inventory (issue #68)
 #   - per-user encrypted app/user manifests -> 403; global app list remains readable
 #   - unencrypted/master-key GET -> 200 with byte-identical content (cmp)
-#   - per-user encrypted GET -> 403 with unsupported-encryption header
+#   - per-user encrypted GET and per-file metadata -> 403 with unsupported-encryption header
 #   - Range -> exact partial content; invalid Range -> 416
 #   - PUT/DELETE/MKCOL/PROPPATCH/COPY/MOVE/LOCK/UNLOCK -> 403
 #   - RUN_RCLONE=1: complete file/directory/manifest inventory with SHA-256,
@@ -1031,9 +1031,37 @@ fi
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -I \
   -D /tmp/regression-head.headers -o /tmp/regression-head.bin -w '%{http_code}' "$base/files/testuser1/data/documents/readme.txt")
-assert_status 200 "$code" "HEAD metadata"
-assert_header /tmp/regression-head.headers Content-Length '21' "HEAD content length"
-assert_head_has_no_body /tmp/regression-head.headers /tmp/regression-head.bin "HEAD response"
+if [[ "$encryption_mode" == "per-user" ]]; then
+  assert_status 403 "$code" "per-user encrypted HEAD metadata is refused"
+  assert_header /tmp/regression-head.headers X-WebDAV-Backup-Status 'unsupported-encryption' "per-user HEAD status header"
+  if grep -qi '^Content-Length:[[:space:]]*21' /tmp/regression-head.headers; then
+    fail "per-user encrypted HEAD disclosed the file size"
+  fi
+else
+  assert_status 200 "$code" "HEAD metadata"
+  assert_header /tmp/regression-head.headers Content-Length '21' "HEAD content length"
+  assert_head_has_no_body /tmp/regression-head.headers /tmp/regression-head.bin "HEAD response"
+fi
+
+if [[ "$encryption_mode" == "per-user" ]]; then
+  cat > /tmp/regression-metadata-request.xml <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop><d:getcontentlength/><d:getetag/><d:getcontenttype/><d:getlastmodified/></d:prop>
+</d:propfind>
+XML
+  code=$(curl -s --max-time 15 -u "$handle:$password" -X PROPFIND -H 'Depth: 0' \
+    -H 'Content-Type: application/xml; charset=utf-8' \
+    --data-binary @/tmp/regression-metadata-request.xml \
+    -D /tmp/regression-metadata.headers -o /tmp/regression-metadata-response.xml -w '%{http_code}' \
+    "$base/files/testuser1/data/documents/readme.txt")
+  assert_no_server_error "$code" "per-user encrypted metadata PROPFIND"
+  assert_status 403 "$code" "per-user encrypted metadata PROPFIND is refused"
+  assert_header /tmp/regression-metadata.headers X-WebDAV-Backup-Status 'unsupported-encryption' "per-user metadata status header"
+  if grep -qi 'getcontentlength\|getetag\|getcontenttype\|getlastmodified' /tmp/regression-metadata-response.xml; then
+    fail "per-user encrypted metadata PROPFIND disclosed protected properties"
+  fi
+fi
 
 code=$(curl -s --max-time 15 -u "$handle:$password" -H 'Range: bytes=0-4' \
   -D /tmp/regression-range.headers -o /tmp/regression-range.bin -w '%{http_code}' "$base/files/testuser1/data/documents/readme.txt")

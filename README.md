@@ -93,11 +93,11 @@ user-centric `/<user-id>/...` paths return 404. Authenticated `OPTIONS` requests
 metadata without a body; `GET` supports byte ranges with `206` and `Content-Range`, while unsatisfiable ranges return `416`.
 
 Unencrypted files and files protected by a master key are streamed as plaintext in bounded chunks, limited to the declared `Content-Length`. Files protected by
-per-user keys are not supported in phase 1: content reads fail closed with HTTP 403 and `X-WebDAV-Backup-Status: unsupported-encryption`. App and per-user
-manifests fail closed the same way because folder sizes would reflect ciphertext bytes. The global manifest remains readable because it contains only the app
-list. These files are not part of a usable content backup. If Nextcloud cannot open a requested file stream, the endpoint fails closed with a sanitized HTTP 500
-DAV error instead of emitting an invalid response. The long-term recovery design is tracked in
-[#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
+per-user keys are not supported in phase 1: content reads and per-file metadata reads fail closed with HTTP 403 and
+`X-WebDAV-Backup-Status: unsupported-encryption`. App and per-user manifests fail closed the same way because folder sizes would reflect ciphertext bytes. The
+global manifest remains readable because it contains only the app list. These files are not part of a usable content backup. If Nextcloud cannot open a
+requested file stream or another non-DAV failure occurs, the endpoint fails closed with a sanitized HTTP 500 DAV error without internal exception details. The
+long-term recovery design is tracked in [#41](https://github.com/johkoenig/nextcloud-webdavbackup/issues/41).
 
 When two sibling entries in one folder differ only by letter case (for example `Documents/` and `documents/`), the backup tree fails closed: every PROPFIND,
 GET, or HEAD at or below the colliding collection returns HTTP 403 with a DAV error message that names both colliding paths relative to the backup root (for

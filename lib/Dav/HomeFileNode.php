@@ -53,9 +53,7 @@ final class HomeFileNode extends DAV\File {
      */
     #[\Override]
     public function get() {
-        if ($this->file->isEncrypted() && !$this->canDecrypt()) {
-            throw new UnsupportedEncryptedContent();
-        }
+        $this->assertReadableEncryption();
         $stream = $this->file->fopen('r');
         if (!is_resource($stream)) {
             throw new FileContentUnavailable();
@@ -67,9 +65,11 @@ final class HomeFileNode extends DAV\File {
      * Returns the file size from the Nextcloud file cache.
      *
      * @return int File size in bytes
+     * @throws UnsupportedEncryptedContent When per-user encryption prevents metadata reads
      */
     #[\Override]
     public function getSize(): int {
+        $this->assertReadableEncryption();
         return (int)$this->file->getSize();
     }
 
@@ -77,9 +77,11 @@ final class HomeFileNode extends DAV\File {
      * Returns the Nextcloud entity tag.
      *
      * @return string Entity tag supplied by the file cache
+     * @throws UnsupportedEncryptedContent When per-user encryption prevents metadata reads
      */
     #[\Override]
     public function getETag(): string {
+        $this->assertReadableEncryption();
         return $this->file->getEtag();
     }
 
@@ -87,9 +89,11 @@ final class HomeFileNode extends DAV\File {
      * Returns the Nextcloud MIME type.
      *
      * @return string MIME type supplied by the file cache
+     * @throws UnsupportedEncryptedContent When per-user encryption prevents metadata reads
      */
     #[\Override]
     public function getContentType(): string {
+        $this->assertReadableEncryption();
         return $this->file->getMimeType();
     }
 
@@ -97,10 +101,23 @@ final class HomeFileNode extends DAV\File {
      * Returns the file modification time from the Nextcloud file cache.
      *
      * @return int Unix timestamp of the last file modification
+     * @throws UnsupportedEncryptedContent When per-user encryption prevents metadata reads
      */
     #[\Override]
     public function getLastModified(): int {
+        $this->assertReadableEncryption();
         return $this->file->getMTime();
+    }
+
+    /**
+     * Refuses metadata and content reads when encryption policy forbids them.
+     *
+     * @throws UnsupportedEncryptedContent When per-user encryption prevents reads
+     */
+    private function assertReadableEncryption(): void {
+        if ($this->file->isEncrypted() && !$this->canDecrypt()) {
+            throw new UnsupportedEncryptedContent();
+        }
     }
 
     /**

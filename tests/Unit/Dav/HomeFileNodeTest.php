@@ -14,6 +14,7 @@ use OCA\WebdavBackup\Dav\HomeFileNode;
 use OCA\WebdavBackup\Dav\UnsupportedEncryptedContent;
 use OCP\Files\File;
 use OCP\IAppConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sabre\DAV\Exception\Forbidden;
 
@@ -54,6 +55,34 @@ final class HomeFileNodeTest extends TestCase {
     public function testReadProperties(): void {
         $node = $this->makeNode();
         self::assertSame('notes.txt', $node->getName());
+        self::assertSame(123, $node->getSize());
+        self::assertSame('abc123', $node->getETag());
+        self::assertSame('text/plain', $node->getContentType());
+        self::assertSame(1700000000, $node->getLastModified());
+    }
+
+    /**
+     * Provides metadata methods that must enforce the encryption policy.
+     *
+     * @return array<string, array{string}> Metadata method names
+     */
+    public static function metadataMethods(): array {
+        return [
+            'size' => ['getSize'],
+            'ETag' => ['getETag'],
+            'content type' => ['getContentType'],
+            'last modified' => ['getLastModified'],
+        ];
+    }
+
+    #[DataProvider('metadataMethods')]
+    public function testMetadataFailsClosedForUnsupportedEncryption(string $method): void {
+        $this->expectException(UnsupportedEncryptedContent::class);
+        $this->makeNode(true, true, false)->{$method}();
+    }
+
+    public function testMasterKeyEncryptedMetadataRemainsReadable(): void {
+        $node = $this->makeNode(true, true, true);
         self::assertSame(123, $node->getSize());
         self::assertSame('abc123', $node->getETag());
         self::assertSame('text/plain', $node->getContentType());
