@@ -549,6 +549,14 @@ jobs:
           cat > router.php <<'PHP'
           <?php
           $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+          if ($path === '/remote.php' || str_starts_with($path, '/remote.php/')) {
+              $_SERVER['SCRIPT_NAME'] = '/remote.php';
+              $_SERVER['PHP_SELF'] = '/remote.php';
+              $_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/remote.php';
+              $_SERVER['PATH_INFO'] = substr($path, strlen('/remote.php'));
+              require __DIR__ . '/remote.php';
+              return true;
+          }
           if ($path !== '/' && is_file(__DIR__ . $path)) {
               return false;
           }
