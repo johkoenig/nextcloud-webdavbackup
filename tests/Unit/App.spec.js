@@ -83,7 +83,7 @@ describe('admin settings component', () => {
 	})
 
 	it('sets a password and shows the one-time secret and success state', async () => {
-		api.setAccountPassword.mockResolvedValue({ handle: 'backup', password: 'synthetic-secret' })
+		api.setAccountPassword.mockResolvedValue({ handle: 'backup', password: 'synthetic-secret' }) // secrets-scan: allow (synthetic fixture)
 		const wrapper = await mountReady()
 		await wrapper.get('#webdavbackup-password').setValue('synthetic-password')
 		await wrapper.get('form').trigger('submit')
@@ -96,7 +96,7 @@ describe('admin settings component', () => {
 	})
 
 	it('generates a password and renders the secret transition', async () => {
-		api.generateAccountPassword.mockResolvedValue({ handle: 'backup', password: 'synthetic-generated' })
+		api.generateAccountPassword.mockResolvedValue({ handle: 'backup', password: 'synthetic-generated' }) // secrets-scan: allow (synthetic fixture)
 		const wrapper = await mountReady()
 		await wrapper.get('[data-testid="generate-password"]').trigger('click')
 		await flushPromises()
@@ -128,12 +128,12 @@ describe('admin settings component', () => {
 		await wrapper.get('form').trigger('submit')
 
 		expect(api.setAccountPassword).toHaveBeenCalledOnce()
-		resolveRequest({ handle: 'backup', password: 'synthetic-secret' })
+		resolveRequest({ handle: 'backup', password: 'synthetic-secret' }) // secrets-scan: allow (synthetic fixture)
 		await flushPromises()
 	})
 
 	it('clears stale secrets and errors when a new action starts', async () => {
-		api.generateAccountPassword.mockResolvedValueOnce({ handle: 'backup', password: 'synthetic-old' })
+		api.generateAccountPassword.mockResolvedValueOnce({ handle: 'backup', password: 'synthetic-old' }) // secrets-scan: allow (synthetic fixture)
 		const wrapper = await mountReady()
 		await wrapper.get('[data-testid="generate-password"]').trigger('click')
 		await flushPromises()
@@ -148,7 +148,7 @@ describe('admin settings component', () => {
 
 		expect(wrapper.find('[data-testid="one-time-secret"]').exists()).toBe(false)
 		expect(wrapper.find('[role="status"]').exists()).toBe(false)
-		resolveRequest({ handle: 'backup', password: 'synthetic-new' })
+		resolveRequest({ handle: 'backup', password: 'synthetic-new' }) // secrets-scan: allow (synthetic fixture)
 		await flushPromises()
 	})
 })

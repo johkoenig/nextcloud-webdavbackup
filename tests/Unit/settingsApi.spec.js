@@ -54,21 +54,21 @@ describe('settings API', () => {
 
 	it('returns successful status, set, and generate responses', async () => {
 		axios.get.mockResolvedValue({ data: { handle: 'backup', hasPassword: false } })
-		axios.put.mockResolvedValue({ data: { handle: 'backup', password: 'synthetic-secret' } })
-		axios.post.mockResolvedValue({ data: { handle: 'backup', password: 'synthetic-generated' } })
+		axios.put.mockResolvedValue({ data: { handle: 'backup', password: 'synthetic-secret' } }) // secrets-scan: allow (synthetic fixture)
+		axios.post.mockResolvedValue({ data: { handle: 'backup', password: 'synthetic-generated' } }) // secrets-scan: allow (synthetic fixture)
 
 		await expect(getSettingsStatus()).resolves.toEqual({ handle: 'backup', hasPassword: false })
 		await expect(setAccountPassword('synthetic-password')).resolves.toEqual({
 			handle: 'backup',
-			password: 'synthetic-secret',
+			password: 'synthetic-secret', // secrets-scan: allow (synthetic fixture)
 		})
 		await expect(generateAccountPassword()).resolves.toEqual({
 			handle: 'backup',
-			password: 'synthetic-generated',
+			password: 'synthetic-generated', // secrets-scan: allow (synthetic fixture)
 		})
 		expect(axios.get).toHaveBeenCalledWith('/index.php/apps/webdavbackup/api/v1/settings/status')
 		expect(axios.put).toHaveBeenCalledWith('/index.php/apps/webdavbackup/api/v1/settings/password', {
-			password: 'synthetic-password',
+			password: 'synthetic-password', // secrets-scan: allow (synthetic fixture)
 		})
 		expect(axios.post).toHaveBeenCalledWith('/index.php/apps/webdavbackup/api/v1/settings/password/generate')
 	})
