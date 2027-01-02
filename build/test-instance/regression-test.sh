@@ -811,10 +811,7 @@ fi
 echo "ok: container $container"
 
 echo "=== Installing app from checkout ==="
-docker exec -u root "$container" mkdir -p /var/www/html/apps/webdavbackup
-docker cp "$repo_root/appinfo" "$container:/var/www/html/apps/webdavbackup/"
-docker cp "$repo_root/lib" "$container:/var/www/html/apps/webdavbackup/"
-docker exec -u root "$container" chown -R www-data:www-data /var/www/html/apps/webdavbackup
+"$repo_root/build/test-instance/install-app.sh" --container "$container" "$repo_root" webdavbackup
 run_occ app:enable webdavbackup
 
 echo "=== Verifying automatic service registration ==="
