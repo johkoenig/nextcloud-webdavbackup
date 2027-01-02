@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 WebDAV Backup contributors -->
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+    <id>synthetic_password_policy</id>
+    <name>Synthetic password policy fixture</name>
+    <summary>Synthetic test listener for the settings API acceptance suite.</summary>
+    <description>This fixture rejects one synthetic password through the Nextcloud password-policy event. It is installed only in disposable test instances.</description>
+    <version>1.0.0</version>
+    <licence>agpl</licence>
+    <author>WebDAV Backup contributors</author>
+    <namespace>Synthetic_Password_Policy</namespace>
+    <dependencies>
+        <nextcloud min-version="34" max-version="35"/>
+    </dependencies>
+</info>

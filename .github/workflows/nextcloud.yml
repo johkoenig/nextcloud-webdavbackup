@@ -43,6 +43,7 @@ jobs:
     needs:
       - phpunit
       - ui-e2e
+      - settings-api
       - encryption-test
       - full-cycle
     runs-on: ubuntu-24.04
@@ -440,6 +441,195 @@ jobs:
         if: always()
         working-directory: app/build/test-instance
         run: docker compose -p "full-cycle-nc${{ matrix.nc }}" -f "${{ matrix.compose_file }}" down -v
+
+  settings-api:
+    name: "settings-api NC ${{ matrix.nc }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nc: '34'
+            server_ref: stable34
+            port: 8080
+          - nc: '35'
+            server_ref: stable35
+            port: 8081
+    steps:
+      - name: Resolve revisions
+        id: revs
+        env:
+          EVENT_APP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          echo "app_sha=${EVENT_APP_SHA}" >> "$GITHUB_OUTPUT"
+          echo "harness_sha=${PINNED_HARNESS_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Checkout server
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: nextcloud/server
+          ref: ${{ matrix.server_ref }}
+          path: server
+          submodules: true
+      - name: Checkout app at exact revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.revs.outputs.app_sha }}
+          path: app
+      - name: Checkout harness at pinned revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.revs.outputs.harness_sha }}
+          path: harness
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3.16"
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
+          coverage: none
+          ini-file: development
+          ini-values: disable_functions=
+          tools: composer:2.11.4
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install app and frontend dependencies
+        working-directory: app
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Run installer provenance negative control
+        run: app/build/test-instance/install-app.sh --self-test
+      - name: Install exact app into the server
+        run: app/build/test-instance/install-app.sh --destination "server/apps/${APP_NAME}" app "${APP_NAME}"
+      - name: Record exact revisions and tool evidence
+        working-directory: app
+        env:
+          APP_SHA: ${{ steps.revs.outputs.app_sha }}
+          HARNESS_SHA: ${{ steps.revs.outputs.harness_sha }}
+          NC_VERSION: ${{ matrix.nc }}
+          SERVER_REF: ${{ matrix.server_ref }}
+        run: |
+          {
+            echo "app_sha=$APP_SHA"
+            echo "harness_sha=$HARNESS_SHA"
+            echo "nc_version=$NC_VERSION"
+            echo "server_ref=$SERVER_REF"
+            echo "node_version=$(node --version)"
+            echo "npm_version=$(npm --version)"
+            echo "python_version=$(python3 --version)"
+            echo "frontend_asset_sha256=$(sha256sum js/webdavbackup-main.mjs | awk '{print $1}')"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install Nextcloud with SQLite
+        working-directory: server
+        run: |
+          mkdir -p data
+          php occ maintenance:install --verbose \
+            --database=sqlite \
+            --database-name=nextcloud \
+            --admin-user=admin \
+            --admin-pass=admin
+      - name: Enable app and create synthetic identities
+        working-directory: server
+        env:
+          NC_NONADMIN_PASSWORD: testuser1-pass # secrets-scan: allow (synthetic fixture)
+        run: |
+          php occ app:enable --force "$APP_NAME"
+          php occ app:list --enabled | grep -q "$APP_NAME"
+          php occ config:system:set trusted_domains 0 --value=127.0.0.1
+          mkdir -p apps/synthetic_password_policy
+          cp -R "../app/build/test-instance/fixtures/synthetic-password-policy/." apps/synthetic_password_policy/
+          php occ app:enable --force synthetic_password_policy
+          OC_PASS="$NC_NONADMIN_PASSWORD" php occ user:add --password-from-env testuser1
+      - name: Start Nextcloud
+        working-directory: server
+        run: |
+          cat > router.php <<'PHP'
+          <?php
+          $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+          if ($path === '/remote.php' || str_starts_with($path, '/remote.php/')) {
+              $_SERVER['SCRIPT_NAME'] = '/remote.php';
+              $_SERVER['PHP_SELF'] = '/remote.php';
+              $_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/remote.php';
+              $_SERVER['PATH_INFO'] = substr($path, strlen('/remote.php'));
+              require __DIR__ . '/remote.php';
+              return true;
+          }
+          if ($path !== '/' && is_file(__DIR__ . $path)) {
+              return false;
+          }
+          require __DIR__ . '/index.php';
+          PHP
+          php -S 127.0.0.1:${{ matrix.port }} router.php > /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server.log 2>&1 &
+          echo $! > /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server.pid
+      - name: Wait for app readiness
+        run: app/build/test-instance/app-readiness.sh "http://127.0.0.1:${{ matrix.port }}" "$APP_NAME"
+      - name: Run settings API real-HTTP suite
+        working-directory: app
+        env:
+          NC_URL: http://127.0.0.1:${{ matrix.port }}
+          NC_ADMIN_USER: admin
+          NC_ADMIN_PASSWORD: admin
+          NC_NONADMIN_USER: testuser1
+          NC_NONADMIN_PASSWORD: testuser1-pass # secrets-scan: allow (synthetic fixture)
+          SERVER_ROOT: ../server
+          NC_VERSION: ${{ matrix.nc }}
+        run: python3 build/test-instance/settings-api-test.py
+      - name: Print sanitized diagnostics on failure
+        if: failure()
+        working-directory: server
+        run: |
+          diagnostics="../app/test-results/settings-api-sanitized-diagnostics.txt"
+          mkdir -p "$(dirname "$diagnostics")"
+          : > "$diagnostics"
+          if [ -f data/nextcloud.log ]; then
+            tail -n 100 data/nextcloud.log > /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-nextcloud.log
+            if ../app/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-nextcloud.log > /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-nextcloud-sanitized.log; then
+              cat /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-nextcloud-sanitized.log >> "$diagnostics"
+            else
+              echo "Nextcloud log suppressed because sensitive material was detected." >> "$diagnostics"
+            fi
+          fi
+          if [ -f /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server.log ]; then
+            if ../app/build/test-instance/print-sanitized-log.sh /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server.log > /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server-sanitized.log; then
+              cat /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server-sanitized.log >> "$diagnostics"
+            else
+              echo "Server log suppressed because sensitive material was detected." >> "$diagnostics"
+            fi
+          fi
+          cat "$diagnostics"
+      - name: Prepare sanitized diagnostics artifact
+        if: always()
+        working-directory: server
+        run: |
+          mkdir -p ../app/test-results
+          touch ../app/test-results/settings-api-sanitized-diagnostics.txt
+      - name: Upload sanitized settings API diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-api-nc${{ matrix.nc }}-sanitized-diagnostics
+          path: app/test-results/settings-api-sanitized-diagnostics.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Stop Nextcloud
+        if: always()
+        run: |
+          if [ -f /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server.pid ]; then
+            kill "$(cat /tmp/webdavbackup-settings-api-nc${{ matrix.nc }}-server.pid)" 2>/dev/null || true
+          fi
 
   ui-e2e:
     name: "ui-e2e NC ${{ matrix.nc }}"
