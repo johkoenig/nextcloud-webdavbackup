@@ -16,6 +16,7 @@ follow SemVer, and final release tags are `vX.Y.Z` on `main`.
 
 ### Changed
 
+- CI aggregate gates enforce workflow membership and preserve sanitized admin UI test evidence ([#105](https://github.com/johkoenig/nextcloud-webdavbackup/issues/105))
 - Backup accounts authenticate against the app-config account list ([#91](https://github.com/johkoenig/nextcloud-webdavbackup/issues/91))
 - DAV tree moved below `/dav/`; the service root is reserved and unprefixed paths return 404 ([#84](https://github.com/johkoenig/nextcloud-webdavbackup/issues/84))
 - Manifest v2 uses O(1) metadata from the file cache ([#68](https://github.com/johkoenig/nextcloud-webdavbackup/issues/68))

@@ -152,9 +152,10 @@ Every one of the 39 pipeline-enforced EG 3.0 rules has exactly one complete, exc
 
 Only two rules have more than one owner, both for a documented reason. DEV-50 requires independent full and pull request metadata aggregates; DEV-31 separates
 blocking pull request metadata from non-blocking issue triage. `check_pipeline_ownership.py` rejects every other missing, duplicate, unexpected, or misnamed
-owner. The EG workflow retains the reference job and step names except for documented consumer adaptations and product-specific consolidated jobs such as
-`semgrep`. DOC-30 owns Markdown lint, canonical formatting, and the CommonMark example-fence check; DOC-31 separately owns read-only table-compaction
-verification.
+owner. The same gate validates that every multi-job workflow has exactly one `if: always()` aggregate whose `needs` list covers all other jobs. Synthetic
+regression tests live in `tests/pipeline/test_check_pipeline_ownership.py`; no separate static workflow checker is maintained. The EG workflow retains the
+reference job and step names except for documented consumer adaptations and product-specific consolidated jobs such as `semgrep`. DOC-30 owns Markdown lint,
+canonical formatting, and the CommonMark example-fence check; DOC-31 separately owns read-only table-compaction verification.
 
 Pipeline-script tests are optional because the scripts themselves are executable checks; writing tests for them would otherwise be tests for tests. The owner
 explicitly approved this optionality and removal of the reference's central `tool-tests` job. This is a documented reference-implementation deviation, not a
@@ -190,7 +191,9 @@ the repository root unless noted.
   sole current known-unfixed finding is `elliptic` / `GHSA-848j-6mx2-7j84`, tracked by [#133](https://github.com/johkoenig/nextcloud-webdavbackup/issues/133);
   fix availability is re-evaluated on every run.
 - **Frontend gates** (Product / `frontend`): `npm ci`, `npm run lint`, `npm run stylelint`, and `npm run build` verify the Vue sources and generated assets. The
-  `admin-ui` suite in Nextcloud runs `npm run test:e2e` against NC 35 with synthetic credentials and no secret-bearing browser artifacts.
+  `admin-ui` suite in Nextcloud runs `npm run test:e2e -- --reporter=github,html` against NC 35 with synthetic credentials. Its always-on artifact contains only
+  the HTML report and diagnostics filtered by `build/test-instance/print-sanitized-log.sh`; traces, screenshots, videos, raw logs, and request data are not
+  uploaded. The job summary records the exact app SHA, server ref, NC version, Node version, and Playwright version.
 - **Python contract and tool gates** (EG / `COD-20: strict typing is enforced`, `COD-31: return values use distinct types`,
   `COD-40: exceptions are never swallowed`, `COD-52: tests assert defined expectations`, `COD-60: code is fully documented at every level`): strict typing (mypy
   --strict), distinct return types, exception handling, assertion rigor, complete documentation, repository layout, and accompanying-code scope each run in
