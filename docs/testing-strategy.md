@@ -119,9 +119,10 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   account list (wrong handle, wrong password, empty list, invalid JSON all fail closed). `tests/Unit/Controller/SettingsControllerTest.php` covers the admin API
   endpoints (status, set password with policy rejection, generate password). `tests/Unit/Settings/` covers the admin section and settings form.
   `tests/Integration/Account/BackupAccountListIntegrationTest.php` and `tests/Integration/Auth/BackupAccountAuthIntegrationTest.php` exercise the real
-  `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. `tests/E2E/admin-settings.spec.js` covers the Vue admin UI on a
-  real NC 35 instance: rendering, status, generation, password set/rotation, minimum length and one-time secret display. The `ui-e2e` job in
-  `.github/workflows/nextcloud.yml` runs it on the exact PR head; ESLint, Stylelint and the Vite build run in the Product `frontend` job.
+  `IAppConfig` and `IHasher` services including password rotation invalidating the old secret. `tests/E2E/admin-settings.spec.js` covers the Vue admin UI
+  browser journeys on real NC 34 and NC 35 instances through issue #109: rendering, status, generation, password set/rotation, minimum length and one-time
+  secret display. The `ui-e2e` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head; ESLint, Stylelint and the Vite build run in the Product
+  `frontend` job.
 - [Issue #108](https://github.com/johkoenig/nextcloud-webdavbackup/issues/108): `build/test-instance/settings-api-test.py` exercises the real settings routes
   over HTTP on NC 34 and NC 35, including admin authentication, version-correct CSRF failures, JSON schemas, hash-only persistence, credential rotation, and
   synthetic instance-policy rejection. The `settings-api` matrix uses the shared exact-revision provisioning and sanitized diagnostics; the existing PHPUnit and
@@ -142,6 +143,10 @@ changes; CI runs on Ubuntu with UTF-8 defaults and is unaffected.
   `tests/Integration/Controller/SettingsControllerIntegrationTest.php` verifies the field is present and boolean against the real Nextcloud services.
   `tests/E2E/admin-settings.spec.js` covers the warning banner on a real NC 35 instance whose fresh install has Windows-compatible filenames disabled by
   default: the banner is visible and shows the occ enable command. The `ui-e2e` job in `.github/workflows/nextcloud.yml` runs it on the exact PR head.
+- [Issue #109](https://github.com/johkoenig/nextcloud-webdavbackup/issues/109): the Playwright suite uses shared NC 34/35 login, synthetic reset, and
+  response-wait helpers. `workers: 1`, disabled retries, `cache_app_config=false`, and `--repeat-each=2` make order and repetition deterministic. Only the
+  integrated settings-to-DAV authentication smoke remains in `tests/E2E/`; duplicate general-purpose DAV specs stay in the authoritative curl/rclone suites.
+  Failure output and artifacts are sanitized or suppressed before publication.
 - [Issue #107](https://github.com/johkoenig/nextcloud-webdavbackup/issues/107): `tests/Unit/App.spec.js` and `tests/Unit/settingsApi.spec.js` run in Vitest with
   jsdom and Vue Test Utils. They cover password validation, URL generation with and without `OC.generateUrl`, successful and failed API responses,
   busy/duplicate-action prevention, and status, success, error, and one-time-secret transitions. `npm test` and `npm run test:coverage` run in the Product

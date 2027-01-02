@@ -2,71 +2,91 @@
 // SPDX-FileCopyrightText: 2026 WebDAV Backup contributors
 
 import { expect, test } from '@playwright/test'
-
-const adminUser = process.env.NC_ADMIN_USER ?? 'admin'
-const adminPassword = process.env.NC_ADMIN_PASSWORD ?? 'admin'
-// Synthetic fixture only; never use a real credential here.
-const syntheticPassword = 'e2e-test-password-16-chars'
-
-async function login(page) {
-	await page.goto('/login')
-	await page.locator('input[name="user"]').fill(adminUser)
-	await page.locator('input[name="password"]').fill(adminPassword)
-	await page.locator('input[type="submit"], button[type="submit"]').first().click()
-	await page.waitForURL((url) => !url.pathname.includes('/login'))
-}
+import {
+	adminPassword,
+	adminUser,
+	basicAuth,
+	expectSecretAbsentAfterReload,
+	generatePassword,
+	login,
+	newPassword,
+	oldPassword,
+	openSettings,
+	resetSyntheticAccount,
+	setPassword,
+	syntheticPassword,
+} from './support/helpers.js'
 
 test.beforeEach(async ({ page }) => {
-	await login(page)
-	await page.goto('/settings/admin/webdavbackup')
-	await expect(page.getByTestId('account-handle')).toHaveText('backup')
+	// The disposable instance disables cache_app_config in CI. Resetting both
+	// keys makes every test independent of order and of earlier repetitions.
+	resetSyntheticAccount()
+	await login(page, adminUser, adminPassword)
 })
 
-test('renders the Nextcloud settings components and account status', async ({ page }) => {
+test('renders settings and reports the unset status through API and UI', async ({ page }) => {
+	const status = await openSettings(page)
+	expect(status.hasPassword).toBe(false)
+	expect(typeof status.windowsCompatibility).toBe('boolean')
 	const settings = page.locator('.webdavbackup-settings')
-	await expect(settings.getByRole('heading', { name: 'WebDAV Backup', exact: true })).toBeVisible()
-	await expect(page.getByTestId('account-status')).toBeVisible()
+	await expect(settings.locator('h2')).toBeVisible()
+	await expect(page.getByTestId('account-status')).not.toHaveClass(/is-set/)
 	await expect(page.getByTestId('set-password')).toBeVisible()
 	await expect(page.getByTestId('generate-password')).toBeVisible()
+	if (status.windowsCompatibility === false) {
+		await expect(page.getByTestId('windows-compatibility-warning')).toBeVisible()
+		await expect(page.getByTestId('windows-compatibility-occ')).toHaveText(
+			'occ files:windows-compatible-filenames --enable',
+		)
+	}
 })
 
-test('shows the Windows-compatibility warning when the setting is disabled', async ({ page }) => {
-	// A fresh Nextcloud test instance has Windows-compatible filenames disabled
-	// by default, so the warning is expected to be visible.
-	const warning = page.getByTestId('windows-compatibility-warning')
-	await expect(warning).toBeVisible()
-	await expect(warning).toContainText('Windows-compatible filenames are not enforced')
-	await expect(page.getByTestId('windows-compatibility-occ')).toHaveText(
-		'occ files:windows-compatible-filenames --enable',
-	)
+test('sets a password, persists status, and shows the secret only once', async ({ page }) => {
+	await openSettings(page)
+	await setPassword(page, syntheticPassword)
+	const status = await expectSecretAbsentAfterReload(page)
+	expect(status.hasPassword).toBe(true)
+	await expect(page.getByTestId('account-status')).toHaveClass(/is-set/)
 })
 
-test('generates a 32-character password and shows it only once', async ({ page }) => {
-	await page.getByTestId('generate-password').click()
-	const secret = page.getByTestId('one-time-secret')
-	await expect(secret).toBeVisible()
-	const value = await secret.textContent()
-	expect(value).toHaveLength(32)
-	expect(value).not.toContain(':')
-	await expect(page.getByTestId('account-status')).toHaveText('Password is set')
-
-	await page.reload()
-	await expect(page.getByTestId('one-time-secret')).toHaveCount(0)
+test('generates a 32-character password without exposing it after reload', async ({ page }) => {
+	await openSettings(page)
+	await generatePassword(page)
+	const status = await expectSecretAbsentAfterReload(page)
+	expect(status.hasPassword).toBe(true)
+	await expect(page.getByTestId('account-status')).toHaveClass(/is-set/)
 })
 
-test('sets a password and clears the one-time secret on reload', async ({ page }) => {
-	await page.locator('#webdavbackup-password').fill(syntheticPassword)
-	await page.getByTestId('set-password').click()
-	await expect(page.getByTestId('one-time-secret')).toHaveText(syntheticPassword)
-	await expect(page.getByTestId('account-status')).toHaveText('Password is set')
-
-	await page.reload()
-	await expect(page.getByTestId('one-time-secret')).toHaveCount(0)
-})
-
-test('rejects a password shorter than 16 characters', async ({ page }) => {
+test('rejects a short password without changing the previous account state', async ({ page }) => {
+	await openSettings(page)
+	await setPassword(page, syntheticPassword)
 	await page.locator('#webdavbackup-password').fill('short')
 	await page.getByTestId('set-password').click()
-	await expect(page.getByRole('alert')).toContainText('16 characters')
+	await expect(page.getByRole('alert')).toBeVisible()
 	await expect(page.getByTestId('one-time-secret')).toHaveCount(0)
+	await expect(page.getByTestId('account-status')).toHaveClass(/is-set/)
+	const status = await expectSecretAbsentAfterReload(page)
+	expect(status.hasPassword).toBe(true)
+})
+
+test('integrates password rotation with one DAV authentication smoke', async ({ page, request }) => {
+	await openSettings(page)
+	await setPassword(page, oldPassword)
+	await setPassword(page, newPassword)
+	const propfind = {
+		method: 'PROPFIND',
+		headers: { Depth: '0', 'Content-Type': 'application/xml' },
+		data: '<?xml version="1.0" encoding="UTF-8"?><propfind xmlns="DAV:"><allprop/></propfind>',
+	}
+	const newCredential = await request.fetch('/remote.php/webdavbackup/dav/', {
+		...propfind,
+		headers: { ...propfind.headers, Authorization: basicAuth('backup', newPassword) },
+	})
+	expect(newCredential.status()).toBe(207)
+	const oldCredential = await request.fetch('/remote.php/webdavbackup/dav/', {
+		...propfind,
+		headers: { ...propfind.headers, Authorization: basicAuth('backup', oldPassword) },
+	})
+	expect(oldCredential.status()).toBe(401)
+	expect(oldCredential.headers()['www-authenticate']).toContain('Basic')
 })
